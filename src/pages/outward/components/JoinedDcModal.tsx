@@ -375,9 +375,9 @@ export const JoinedDcModal: React.FC<JoinedDcModalProps> = ({
               <input
                 type="text"
                 value={vehicleNumber}
-                onChange={(e) => setVehicleNumber(e.target.value)}
+                onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
                 placeholder="e.g. TN11BR0688"
-                className="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-black"
+                className="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 uppercase placeholder:normal-case focus:outline-none focus:ring-1 focus:ring-black"
               />
             </div>
 

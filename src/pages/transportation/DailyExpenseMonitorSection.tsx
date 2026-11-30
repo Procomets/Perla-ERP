@@ -15,7 +15,10 @@ import { VehicleService } from '../../services/vehicleService';
 import { Modal } from '../../components/ui/Modal';
 import { LoadingOverlay } from '../../components/ui/LoadingOverlay';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../components/ui/TableMaximizeWrapper';
+import { PdfExportButton, ExcelExportButton } from '../../components/ui/ExportButtons';
 import { formatDate, formatCurrency } from '../../utils/formatters';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import {
   Plus,
   Search,
@@ -629,54 +632,118 @@ export const DailyExpenseMonitorSection: React.FC<DailyExpenseMonitorSectionProp
     }
   };
 
-  // Export to Excel
+  // Export to Excel with company header & totals
   const handleExportExcel = async () => {
     try {
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Daily Vehicle Expenses');
 
+      const totalDist = filteredEntries.reduce((s, e) => s + (Number(e.distanceCovered ?? e.totalDistance) || 0), 0);
+      const totalSpent = filteredEntries.reduce((s, e) => s + (Number(e.amountSpent) || 0), 0);
+
+      worksheet.mergeCells('A1:R1');
+      const titleCell = worksheet.getCell('A1');
+      titleCell.value = 'PERLA TEXTILES PROCESSOR — DAILY VEHICLE EXPENSE & MONITOR REPORT';
+      titleCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+      titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } };
+      titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      worksheet.getRow(1).height = 28;
+
+      worksheet.mergeCells('A2:R2');
+      const subCell = worksheet.getCell('A2');
+      subCell.value = `Generated: ${formatDate(new Date().toISOString().split('T')[0])} | Trips: ${filteredEntries.length} | Total Distance: ${totalDist.toLocaleString('en-IN')} km | Total Spent: ${formatCurrency(totalSpent)}`;
+      subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF1F4E79' } };
+      subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF3FA' } };
+      subCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      worksheet.getRow(2).height = 20;
+
       worksheet.columns = [
-        { header: 'S.No.', key: 'sNo', width: 8 },
-        { header: 'ENTRY NUMBER', key: 'entryNumber', width: 18 },
-        { header: 'TRIP DATE', key: 'tripDate', width: 14 },
-        { header: 'VEHICLE NUMBER', key: 'vehicleNumber', width: 16 },
-        { header: 'TYPE / MAKE', key: 'vehicleType', width: 22 },
-        { header: 'FUEL TYPE', key: 'fuelType', width: 12 },
-        { header: 'START KM', key: 'startKm', width: 14 },
-        { header: 'START TIME', key: 'startTime', width: 14 },
-        { header: 'END KM', key: 'endKm', width: 14 },
-        { header: 'END TIME', key: 'endTime', width: 14 },
-        { header: 'DISTANCE COVERED (km)', key: 'distanceCovered', width: 22 },
-        { header: 'TIME TAKEN', key: 'timeTaken', width: 14 },
-        { header: 'MILEAGE', key: 'mileage', width: 14 },
-        { header: 'FUEL RATE (₹)', key: 'fuelRate', width: 14 },
-        { header: 'AMOUNT SPENT (₹)', key: 'amountSpent', width: 18 },
-        { header: 'DRIVER NAME', key: 'driverName', width: 20 },
-        { header: 'STATUS', key: 'status', width: 14 },
-        { header: 'REMARKS', key: 'remarks', width: 26 }
+        { key: 'sNo', width: 8 },
+        { key: 'entryNumber', width: 18 },
+        { key: 'tripDate', width: 14 },
+        { key: 'vehicleNumber', width: 16 },
+        { key: 'vehicleType', width: 22 },
+        { key: 'fuelType', width: 12 },
+        { key: 'startKm', width: 14 },
+        { key: 'startTime', width: 14 },
+        { key: 'endKm', width: 14 },
+        { key: 'endTime', width: 14 },
+        { key: 'distanceCovered', width: 20 },
+        { key: 'timeTaken', width: 14 },
+        { key: 'mileage', width: 14 },
+        { key: 'fuelRate', width: 14 },
+        { key: 'amountSpent', width: 18 },
+        { key: 'driverName', width: 20 },
+        { key: 'status', width: 14 },
+        { key: 'remarks', width: 26 }
       ];
 
+      const hRow = worksheet.addRow([
+        'S.No.', 'ENTRY NUMBER', 'TRIP DATE', 'VEHICLE NUMBER', 'TYPE / MAKE', 'FUEL TYPE',
+        'START KM', 'START TIME', 'END KM', 'END TIME', 'DISTANCE (km)', 'TIME TAKEN',
+        'MILEAGE', 'FUEL RATE (₹)', 'AMOUNT SPENT (₹)', 'DRIVER NAME', 'STATUS', 'REMARKS'
+      ]);
+      hRow.height = 24;
+      hRow.eachCell((cell) => {
+        cell.font = { bold: true, size: 10, color: { argb: 'FF1F4E79' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCE9F5' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          bottom: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          left: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          right: { style: 'thin', color: { argb: 'FF93C5FD' } }
+        };
+      });
+
       filteredEntries.forEach((e, idx) => {
-        worksheet.addRow({
-          sNo: idx + 1,
-          entryNumber: e.entryNumber || e.entryId,
-          tripDate: formatDate(e.tripDate || e.date),
-          vehicleNumber: e.vehicleNumber || e.vehicleNo,
-          vehicleType: `${e.typeOfVehicle || ''} ${e.modelMake ? `(${e.modelMake})` : ''}`.trim(),
-          fuelType: e.fuelType,
-          startKm: e.startKm,
-          startTime: VehicleMonitoringService.format12HourTime(e.startTime),
-          endKm: e.endKm,
-          endTime: VehicleMonitoringService.format12HourTime(e.endTime),
-          distanceCovered: e.distanceCovered ?? e.totalDistance,
-          timeTaken: e.timeTaken || e.timeTakenFormatted,
-          mileage: `${e.mileage} ${e.fuelType === 'Electric' ? 'km/chg' : 'km/L'}`,
-          fuelRate: e.fuelRate ?? DEFAULT_FUEL_RATES[e.fuelType as VehicleFuelType],
-          amountSpent: e.amountSpent,
-          driverName: e.driverName,
-          status: e.status || 'completed',
-          remarks: e.remarks || ''
+        const row = worksheet.addRow([
+          idx + 1,
+          e.entryNumber || e.entryId,
+          formatDate(e.tripDate || e.date),
+          e.vehicleNumber || e.vehicleNo,
+          `${e.typeOfVehicle || ''} ${e.modelMake ? `(${e.modelMake})` : ''}`.trim(),
+          e.fuelType,
+          e.startKm,
+          VehicleMonitoringService.format12HourTime(e.startTime),
+          e.endKm,
+          VehicleMonitoringService.format12HourTime(e.endTime),
+          e.distanceCovered ?? e.totalDistance,
+          e.timeTaken || e.timeTakenFormatted,
+          `${e.mileage} ${e.fuelType === 'Electric' ? 'km/chg' : 'km/L'}`,
+          e.fuelRate ?? DEFAULT_FUEL_RATES[e.fuelType as VehicleFuelType],
+          e.amountSpent,
+          e.driverName,
+          e.status || 'completed',
+          e.remarks || ''
+        ]);
+        row.eachCell((cell, col) => {
+          cell.font = { size: 10, color: { argb: 'FF1E293B' } };
+          if (col === 14 || col === 15) cell.numFmt = '₹#,##0.00';
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+          };
         });
+      });
+
+      const tRow = worksheet.addRow([
+        'TOTAL', `${filteredEntries.length} trips`, '', '', '', '', '', '', '', '',
+        totalDist, '', '', '', totalSpent, '', '', ''
+      ]);
+      tRow.height = 24;
+      tRow.eachCell((cell, col) => {
+        cell.font = { bold: true, size: 10, color: { argb: 'FF1F4E79' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF3FA' } };
+        if (col === 15) cell.numFmt = '₹#,##0.00';
+        cell.border = {
+          top: { style: 'medium', color: { argb: 'FF1F4E79' } },
+          bottom: { style: 'medium', color: { argb: 'FF1F4E79' } },
+          left: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          right: { style: 'thin', color: { argb: 'FF93C5FD' } }
+        };
       });
 
       const buffer = await workbook.xlsx.writeBuffer();
@@ -693,6 +760,67 @@ export const DailyExpenseMonitorSection: React.FC<DailyExpenseMonitorSectionProp
     } catch (err) {
       console.error('Error exporting daily vehicle entries to Excel:', err);
     }
+  };
+
+  // Export to PDF
+  const handleExportPdf = () => {
+    if (filteredEntries.length === 0) return;
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const totalDist = filteredEntries.reduce((s, e) => s + (Number(e.distanceCovered ?? e.totalDistance) || 0), 0);
+    const totalSpent = filteredEntries.reduce((s, e) => s + (Number(e.amountSpent) || 0), 0);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(31, 78, 121);
+    doc.text('PERLA TEXTILES PROCESSOR', pageWidth / 2, 12, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text('Daily Expense & Vehicle Monitoring Report', pageWidth / 2, 17.5, { align: 'center' });
+
+    doc.setFontSize(8);
+    doc.text(
+      `Generated: ${formatDate(new Date().toISOString().split('T')[0])}  |  Trips: ${filteredEntries.length}  |  Total Distance: ${totalDist.toLocaleString('en-IN')} km  |  Total Spent: Rs. ${totalSpent.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      pageWidth / 2,
+      22.5,
+      { align: 'center' }
+    );
+
+    const bodyRows: any[][] = filteredEntries.map((e, idx) => [
+      String(idx + 1),
+      e.entryNumber || e.entryId || '—',
+      formatDate(e.tripDate || e.date),
+      e.vehicleNumber || e.vehicleNo || '—',
+      e.fuelType || '—',
+      `${e.startKm} - ${e.endKm}`,
+      `${e.distanceCovered ?? e.totalDistance} km`,
+      e.timeTaken || e.timeTakenFormatted || '—',
+      `Rs. ${Number(e.amountSpent || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      e.driverName || '—'
+    ]);
+
+    bodyRows.push([
+      { content: 'GRAND TOTAL', colSpan: 6, styles: { fontStyle: 'bold', fillColor: [235, 243, 250], textColor: [31, 78, 121] } },
+      { content: `${totalDist.toLocaleString('en-IN')} km`, styles: { fontStyle: 'bold', fillColor: [235, 243, 250], textColor: [31, 78, 121], halign: 'right' } },
+      { content: '', styles: { fillColor: [235, 243, 250] } },
+      { content: `Rs. ${totalSpent.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, styles: { fontStyle: 'bold', fillColor: [235, 243, 250], textColor: [31, 78, 121], halign: 'right' } },
+      { content: '', styles: { fillColor: [235, 243, 250] } }
+    ]);
+
+    autoTable(doc, {
+      startY: 26,
+      margin: { left: 8, right: 8 },
+      head: [['#', 'Entry No', 'Trip Date', 'Vehicle No', 'Fuel', 'Start - End Km', 'Distance', 'Time Taken', 'Amount Spent', 'Driver']],
+      body: bodyRows,
+      theme: 'grid',
+      styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [186, 210, 234], lineWidth: 0.2 },
+      headStyles: { fillColor: [235, 243, 250], textColor: [31, 78, 121], fontStyle: 'bold', fontSize: 7.5 },
+      columnStyles: { 6: { halign: 'right', fontStyle: 'bold' }, 8: { halign: 'right', fontStyle: 'bold' } }
+    });
+
+    doc.save(`Perla_Vehicle_Daily_Expenses_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
   return (
@@ -718,15 +846,14 @@ export const DailyExpenseMonitorSection: React.FC<DailyExpenseMonitorSectionProp
             <span>Reload</span>
           </button>
 
-          <button
-            type="button"
+          <PdfExportButton
+            onClick={handleExportPdf}
+            disabled={filteredEntries.length === 0}
+          />
+          <ExcelExportButton
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-medium hover:bg-slate-50 transition cursor-pointer"
-            title="Export Excel"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Export Excel</span>
-          </button>
+            disabled={filteredEntries.length === 0}
+          />
         </div>
       </div>
 

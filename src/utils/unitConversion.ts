@@ -83,9 +83,10 @@ export function getCompatibleUnits(baseUnit: string): UnitOption[] {
 
   if (WEIGHT_TO_KG[norm] !== undefined) {
     return [
-      { value: 't', label: 't (Tonnes)', symbol: 't' },
+      { value: 'g', label: 'g (Grams)', symbol: 'g' },
       { value: 'kg', label: 'kg (Kilograms)', symbol: 'kg' },
-      { value: 'qtl', label: 'qtl (Quintals)', symbol: 'qtl' }
+      { value: 'qtl', label: 'qtl (Quintals)', symbol: 'qtl' },
+      { value: 't', label: 't (Tonnes)', symbol: 't' }
     ];
   }
 

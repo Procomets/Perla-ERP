@@ -8,7 +8,9 @@ import {
 import { MasterItem } from '../../types/item';
 import { Vendor } from '../../types/vendor';
 import { PurchaseOrder } from '../../types/po';
+import { InwardEntry } from '../../types/inward';
 import { ChemicalEntryService } from '../../services/chemicalEntryService';
+import { InwardService } from '../../services/inwardService';
 import { MachineMasterService } from '../../services/machineMasterService';
 import { MachineItem } from '../../types/machineMaster';
 import {
@@ -19,6 +21,7 @@ import {
   UnitOption
 } from '../../utils/unitConversion';
 import { Modal } from '../../components/ui/Modal';
+import { ProcessEntryReport } from './components/ProcessEntryReport';
 import { LoadingOverlay } from '../../components/ui/LoadingOverlay';
 import {
   TableMaximizeWrapper,
@@ -28,6 +31,7 @@ import { formatDate, formatCurrency, formatQuantity } from '../../utils/formatte
 import {
   FlaskConical,
   Flame,
+  BarChart3,
   Plus,
   Search,
   RefreshCw,
@@ -98,13 +102,21 @@ const SearchableChemicalSelect: React.FC<SearchableChemicalSelectProps> = ({
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
-      (it) =>
-        it.itemName.toLowerCase().includes(q) ||
-        it.itemCode.toLowerCase().includes(q) ||
-        (it.chemicalDetails?.chemicalDisplayName || '').toLowerCase().includes(q) ||
-        (it.categoryName || '').toLowerCase().includes(q)
+    const list = !q
+      ? items
+      : items.filter(
+          (it) =>
+            it.itemName.toLowerCase().includes(q) ||
+            it.itemCode.toLowerCase().includes(q) ||
+            (it.chemicalDetails?.chemicalDisplayName || '').toLowerCase().includes(q) ||
+            (it.categoryName || '').toLowerCase().includes(q)
+        );
+    return [...list].sort((a, b) =>
+      (a.chemicalDetails?.chemicalDisplayName || a.itemName || '').localeCompare(
+        b.chemicalDetails?.chemicalDisplayName || b.itemName || '',
+        undefined,
+        { numeric: true, sensitivity: 'base' }
+      )
     );
   }, [items, searchQuery]);
 
@@ -114,7 +126,7 @@ const SearchableChemicalSelect: React.FC<SearchableChemicalSelectProps> = ({
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setIsOpen((prev) => !prev)}
-        className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-left flex items-center justify-between gap-1.5 transition focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer disabled:opacity-50"
+        className="w-full h-9 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-2.5 py-1 text-xs text-left flex items-center justify-between gap-1.5 transition focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer disabled:opacity-50"
       >
         {selectedItem ? (
           <div className="flex items-center gap-1.5 truncate">
@@ -280,7 +292,7 @@ const SearchableWoodSelect: React.FC<SearchableWoodSelectProps> = ({
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setIsOpen((prev) => !prev)}
-        className="w-full h-10 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-left flex items-center justify-between gap-1.5 transition focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer disabled:opacity-50"
+        className="w-full h-9 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-2.5 py-1 text-xs text-left flex items-center justify-between gap-1.5 transition focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer disabled:opacity-50"
       >
         {selectedItem ? (
           <div className="flex items-center gap-1.5 truncate">
@@ -412,8 +424,8 @@ export type ProcessEntrySearchColumn =
 const ChemicalEntryContent: React.FC = () => {
   const { user } = useAuth();
 
-  // Active section: 'chemical' for Chemical Process Entry, 'wood' for Raw Wood Usage
-  const [activeSection, setActiveSection] = useState<'chemical' | 'wood'>('chemical');
+  // Active section: 'chemical' for Chemical Process Entry, 'wood' for Raw Wood Usage, 'report' for Process Report
+  const [activeSection, setActiveSection] = useState<'chemical' | 'wood' | 'report'>('chemical');
 
   // Live Data State
   const [entries, setEntries] = useState<ChemicalEntryRecord[]>([]);
@@ -421,6 +433,7 @@ const ChemicalEntryContent: React.FC = () => {
   const [woodItems, setWoodItems] = useState<MasterItem[]>([]);
   const [suppliers, setSuppliers] = useState<Vendor[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+  const [inwardEntries, setInwardEntries] = useState<InwardEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
@@ -470,8 +483,104 @@ const ChemicalEntryContent: React.FC = () => {
   const [consumptionEndTime, setConsumptionEndTime] = useState('11:00');
   const [consumptionOperatorName, setConsumptionOperatorName] = useState('');
   const [consumptionRemarks, setConsumptionRemarks] = useState('');
+  const [consumptionPoId, setConsumptionPoId] = useState('');
+  const [consumptionColourBlocks, setConsumptionColourBlocks] = useState<
+    {
+      id: string;
+      poLineId: string;
+      chemicalLines: {
+        id: string;
+        itemId: string;
+        quantity: number | '';
+        unit: string;
+        rate: number | '';
+      }[];
+    }[]
+  >([]);
   const [consumptionSubmitting, setConsumptionSubmitting] = useState(false);
   const [consumptionError, setConsumptionError] = useState<string | null>(null);
+
+  // Process Entry Drafts (persisted in localStorage so operator can edit End Time & add chemicals before finalizing)
+  interface ChemicalProcessDraft {
+    id: string;
+    date: string;
+    processType: string;
+    machineNo: string;
+    operatorName: string;
+    startTime: string;
+    endTime: string;
+    poId: string;
+    remarks: string;
+    colourBlocks: {
+      id: string;
+      poLineId: string;
+      chemicalLines: {
+        id: string;
+        itemId: string;
+        quantity: number | '';
+        unit: string;
+        rate: number | '';
+      }[];
+    }[];
+    updatedAt: string;
+  }
+
+  const DRAFT_STORAGE_KEY = 'perla_chemical_process_drafts_v1';
+  const [processDrafts, setProcessDrafts] = useState<ChemicalProcessDraft[]>(() => {
+    try {
+      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+
+  const saveProcessDrafts = (next: ChemicalProcessDraft[]) => {
+    setProcessDrafts(next);
+    try {
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+  };
+
+  // Raw Wood Usage Drafts (persisted in localStorage so operator can edit End Time & quantity before deducting stock)
+  interface WoodUsageDraft {
+    id: string;
+    date: string;
+    itemId: string;
+    quantity: number | '';
+    unit: string;
+    boilerStage: string;
+    boilerNo: string;
+    isCustomBoiler: boolean;
+    startTime: string;
+    endTime: string;
+    operatorName: string;
+    remarks: string;
+    updatedAt: string;
+  }
+
+  const WOOD_DRAFT_STORAGE_KEY = 'perla_wood_usage_drafts_v1';
+  const [woodDrafts, setWoodDrafts] = useState<WoodUsageDraft[]>(() => {
+    try {
+      const raw = localStorage.getItem(WOOD_DRAFT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+  const [editingWoodDraftId, setEditingWoodDraftId] = useState<string | null>(null);
+
+  const saveWoodDrafts = (next: WoodUsageDraft[]) => {
+    setWoodDrafts(next);
+    try {
+      localStorage.setItem(WOOD_DRAFT_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+  };
 
   // Raw Wood Consumption Modal State
   const [isWoodModalOpen, setIsWoodModalOpen] = useState(false);
@@ -576,12 +685,13 @@ const ChemicalEntryContent: React.FC = () => {
     else setLoading(true);
 
     try {
-      const [fetchedEntries, fetchedChemicals, fetchedWood, fetchedSuppliers, fetchedPos, fetchedMachines] = await Promise.all([
+      const [fetchedEntries, fetchedChemicals, fetchedWood, fetchedSuppliers, fetchedPos, fetchedInwardsRes, fetchedMachines] = await Promise.all([
         ChemicalEntryService.getChemicalEntries(),
         ChemicalEntryService.getChemicalItems(),
         ChemicalEntryService.getWoodItems(),
         ChemicalEntryService.getSuppliers(),
         ChemicalEntryService.getPurchaseOrders(),
+        InwardService.getInwardEntries({}, { page: 1, pageSize: 1000 }, false).catch(() => ({ inwards: [] as InwardEntry[] })),
         MachineMasterService.getMachines().catch(() => [])
       ]);
 
@@ -590,6 +700,7 @@ const ChemicalEntryContent: React.FC = () => {
       setWoodItems(fetchedWood);
       setSuppliers(fetchedSuppliers);
       setPurchaseOrders(fetchedPos);
+      setInwardEntries(fetchedInwardsRes.inwards || []);
       setMachines(fetchedMachines);
     } catch (err) {
       console.error('Failed to load process entries data:', err);
@@ -1035,6 +1146,24 @@ const ChemicalEntryContent: React.FC = () => {
   };
 
   // Handlers for Consumption Modal
+  const createEmptyChemLine = () => {
+    const firstChem = chemicals[0];
+    const initRate = firstChem?.defaultPurchaseRate || 0;
+    return {
+      id: `cl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      itemId: firstChem?.id || firstChem?.itemId || '',
+      quantity: '' as number | '',
+      unit: firstChem?.baseUnit || 'kg',
+      rate: (initRate > 0 ? initRate : '') as number | ''
+    };
+  };
+
+  const createEmptyColourBlock = (poLineId: string = '') => ({
+    id: `cb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    poLineId,
+    chemicalLines: [createEmptyChemLine()]
+  });
+
   const openConsumptionModal = () => {
     setConsumptionDate(new Date().toISOString().split('T')[0]);
     const firstChem = chemicals[0];
@@ -1051,8 +1180,124 @@ const ChemicalEntryContent: React.FC = () => {
     setConsumptionEndTime('');
     setConsumptionOperatorName('');
     setConsumptionRemarks('');
+    setConsumptionPoId('');
+    setConsumptionColourBlocks([createEmptyColourBlock('')]);
+    setEditingDraftId(null);
     setConsumptionError(null);
     setIsConsumptionModalOpen(true);
+  };
+
+  const handleOpenDraft = (draft: ChemicalProcessDraft) => {
+    setConsumptionDate(draft.date || new Date().toISOString().split('T')[0]);
+    setConsumptionProcessType(draft.processType || 'Dyeing');
+    setConsumptionMachineNo(draft.machineNo || '');
+    setIsCustomConsumptionMachine(false);
+    setConsumptionOperatorName(draft.operatorName || '');
+    setConsumptionStartTime(draft.startTime || '');
+    setConsumptionEndTime(draft.endTime || '');
+    setConsumptionPoId(draft.poId || '');
+    setConsumptionRemarks(draft.remarks || '');
+    setConsumptionColourBlocks(
+      draft.colourBlocks && draft.colourBlocks.length > 0
+        ? draft.colourBlocks
+        : [createEmptyColourBlock('')]
+    );
+    setEditingDraftId(draft.id);
+    setConsumptionError(null);
+    setIsConsumptionModalOpen(true);
+  };
+
+  const handleSaveAsDraft = () => {
+    const draftId = editingDraftId || `draft_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const draft: ChemicalProcessDraft = {
+      id: draftId,
+      date: consumptionDate,
+      processType: consumptionProcessType,
+      machineNo: consumptionMachineNo,
+      operatorName: consumptionOperatorName,
+      startTime: consumptionStartTime,
+      endTime: consumptionEndTime,
+      poId: consumptionPoId,
+      remarks: consumptionRemarks,
+      colourBlocks: consumptionColourBlocks,
+      updatedAt: new Date().toISOString()
+    };
+    const next = [draft, ...processDrafts.filter((d) => d.id !== draftId)];
+    saveProcessDrafts(next);
+    setEditingDraftId(null);
+    setIsConsumptionModalOpen(false);
+  };
+
+  const handleDeleteDraft = (draftId: string) => {
+    saveProcessDrafts(processDrafts.filter((d) => d.id !== draftId));
+  };
+
+  const selectedConsumptionPo = useMemo(() => {
+    if (!consumptionPoId) return undefined;
+    return purchaseOrders.find((p) => p.id === consumptionPoId || p.poId === consumptionPoId);
+  }, [purchaseOrders, consumptionPoId]);
+
+  const matchingPoInwards = useMemo(() => {
+    if (!selectedConsumptionPo) return [];
+    const poKeyId = selectedConsumptionPo.id || selectedConsumptionPo.poId;
+    const poKeyNum = (selectedConsumptionPo.poNumber || '').trim().toLowerCase();
+    return inwardEntries.filter(
+      (inw) =>
+        inw.status !== 'cancelled' &&
+        inw.status !== 'reversed' &&
+        (inw.poId === poKeyId ||
+          (inw.poNumberSnapshot && inw.poNumberSnapshot.trim().toLowerCase() === poKeyNum) ||
+          (inw.poNumber && inw.poNumber.trim().toLowerCase() === poKeyNum))
+    );
+  }, [selectedConsumptionPo, inwardEntries]);
+
+  const totalPoInwardQty = useMemo(() => {
+    return matchingPoInwards.reduce(
+      (sum, inw) => sum + (Number(inw.totalQuantity) || (inw.lines || []).reduce((ls, l) => ls + (Number(l.receivedQty) || 0), 0)),
+      0
+    );
+  }, [matchingPoInwards]);
+
+  const getColourLineInwardInfo = (poLineId: string) => {
+    if (!selectedConsumptionPo || !poLineId) return null;
+    const poLines = selectedConsumptionPo.colourLines || selectedConsumptionPo.lines || [];
+    const line = poLines.find((l) => (l.id || l.lineId) === poLineId);
+    if (!line) return null;
+    const colourLower = (line.colourName || '').trim().toLowerCase();
+
+    let inwardQty = 0;
+    const dcDetails: { inwardNo: string; customerDcNo: string; inwardDate: string; qty: number }[] = [];
+
+    matchingPoInwards.forEach((inw) => {
+      let lineQtyInInw = 0;
+      (inw.lines || []).forEach((il) => {
+        const matchById = il.poLineId && il.poLineId === (line.id || line.lineId);
+        const matchByColour = (il.colourNameSnapshot || il.colour || '').trim().toLowerCase() === colourLower;
+        if (matchById || matchByColour) {
+          lineQtyInInw += Number(il.receivedQty) || 0;
+        }
+      });
+      if (lineQtyInInw > 0) {
+        inwardQty += lineQtyInInw;
+        dcDetails.push({
+          inwardNo: inw.inwardNo || inw.entryId || 'INW',
+          customerDcNo: (inw as any).customerDcNo || (inw as any).dcNo || '—',
+          inwardDate: (inw as any).inwardDate || '',
+          qty: lineQtyInInw
+        });
+      }
+    });
+
+    return {
+      line,
+      colourName: line.colourName || 'Standard',
+      processType: line.processType || selectedConsumptionPo.processCategory || 'Washing',
+      orderedQty: Number(line.quantity) || 0,
+      unit: line.unit || 'piece',
+      rate: Number(line.rate) || 0,
+      inwardQty,
+      dcDetails
+    };
   };
 
   const handleSelectConsumptionChemical = (item: MasterItem) => {
@@ -1134,64 +1379,163 @@ const ChemicalEntryContent: React.FC = () => {
 
   const handleConsumptionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!consumptionItemId) {
-      setConsumptionError('Please select a chemical item from the Chemical Master.');
+
+    if (!consumptionDate) {
+      setConsumptionError('Process Date is required.');
       return;
     }
-    const qty = parseFloat(String(consumptionQuantity));
-    if (isNaN(qty) || qty <= 0) {
-      setConsumptionError('Consumed quantity must be greater than zero.');
+    if (!consumptionProcessType) {
+      setConsumptionError('Process Stage is required.');
+      return;
+    }
+    if (!consumptionMachineNo.trim()) {
+      setConsumptionError('Machine / Washer No is required.');
+      return;
+    }
+    if (!consumptionOperatorName.trim()) {
+      setConsumptionError('Operator Name is required.');
+      return;
+    }
+    if (!consumptionStartTime || !consumptionEndTime) {
+      setConsumptionError('Both Start Time and End Time are required.');
+      return;
+    }
+    if (!consumptionPoId) {
+      setConsumptionError('Please select a Style No. / PO.');
       return;
     }
 
-    if (qty > availableStockInSelectedChemUnit) {
-      setConsumptionError(
-        `Insufficient stock! Requested: ${qty.toLocaleString('en-IN')} ${consumptionUnit}, but only ${availableStockInSelectedChemUnit.toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${consumptionUnit} is available in warehouse stock.`
-      );
+    if (consumptionColourBlocks.length === 0) {
+      setConsumptionError('Please add at least one colour / chemical line.');
       return;
     }
 
-    const baseUnit = selectedConsumptionChemical?.baseUnit || 'kg';
-    const qtyInBaseUnit = convertQuantity(qty, consumptionUnit, baseUnit);
+    // Flatten and validate all chemical lines across all colour blocks
+    const flattenedLines: {
+      colourName: string;
+      processType: string;
+      itemId: string;
+      qty: number;
+      unit: string;
+      baseQty: number;
+      baseUnit: string;
+      rateVal: number;
+      totalAmt: number;
+    }[] = [];
 
-    const rateVal =
-      parseFloat(String(consumptionRate)) > 0
-        ? parseFloat(String(consumptionRate))
-        : avgRateInSelectedChemUnit;
-    const totalAmt = Math.round(qty * rateVal * 100) / 100;
+    const requestedBaseByChem = new Map<string, number>();
+
+    for (let bIdx = 0; bIdx < consumptionColourBlocks.length; bIdx++) {
+      const block = consumptionColourBlocks[bIdx];
+      if (selectedConsumptionPo && !block.poLineId) {
+        setConsumptionError(`Please select a Colour Line for Colour Block #${bIdx + 1}.`);
+        return;
+      }
+      const colourInfo = getColourLineInwardInfo(block.poLineId);
+      const colourLabel = colourInfo?.colourName || 'General';
+      const stageLabel = colourInfo?.processType || consumptionProcessType;
+
+      for (let cIdx = 0; cIdx < block.chemicalLines.length; cIdx++) {
+        const cl = block.chemicalLines[cIdx];
+        if (!cl.itemId) {
+          setConsumptionError(`Please select a Chemical in ${colourLabel} (Row #${cIdx + 1}).`);
+          return;
+        }
+        const qty = parseFloat(String(cl.quantity));
+        if (isNaN(qty) || qty <= 0) {
+          setConsumptionError(`Consumed quantity must be greater than zero in ${colourLabel} (Row #${cIdx + 1}).`);
+          return;
+        }
+
+        const chemObj = chemicals.find((c) => c.id === cl.itemId || c.itemId === cl.itemId);
+        const baseUnit = chemObj?.baseUnit || 'kg';
+        const qtyInBaseUnit = convertQuantity(qty, cl.unit, baseUnit);
+        requestedBaseByChem.set(cl.itemId, (requestedBaseByChem.get(cl.itemId) || 0) + qtyInBaseUnit);
+
+        const avgBaseRate = Number(chemObj?.defaultPurchaseRate || 0);
+        const avgUnitRate = convertRate(avgBaseRate, baseUnit, cl.unit);
+        const rateVal = parseFloat(String(cl.rate)) > 0 ? parseFloat(String(cl.rate)) : avgUnitRate;
+        const totalAmt = Math.round(qty * rateVal * 100) / 100;
+
+        flattenedLines.push({
+          colourName: colourLabel,
+          processType: stageLabel,
+          itemId: cl.itemId,
+          qty,
+          unit: cl.unit,
+          baseQty: qtyInBaseUnit,
+          baseUnit,
+          rateVal,
+          totalAmt
+        });
+      }
+    }
+
+    // Verify warehouse stock per chemical across all lines combined
+    for (const [chemId, totalBaseReq] of requestedBaseByChem.entries()) {
+      const chemObj = chemicals.find((c) => c.id === chemId || c.itemId === chemId);
+      const avail = Number(chemObj?.currentStock || 0);
+      if (totalBaseReq > avail + 0.0001) {
+        setConsumptionError(
+          `Insufficient stock for "${chemObj?.itemName || 'Chemical'}"! Requested total: ${totalBaseReq.toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${chemObj?.baseUnit || 'kg'}, available: ${avail.toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${chemObj?.baseUnit || 'kg'}.`
+        );
+        return;
+      }
+    }
 
     setConsumptionSubmitting(true);
     setConsumptionError(null);
 
     try {
-      const payload: CreateChemicalEntryPayload = {
-        materialType: 'chemical',
-        entryType: 'Consumption',
-        itemId: consumptionItemId,
-        date: consumptionDate,
-        quantity: qty,
-        unit: consumptionUnit,
-        baseQuantity: qtyInBaseUnit,
-        baseUnit: baseUnit,
-        rate: rateVal,
-        totalAmount: totalAmt,
-        processType: consumptionProcessType,
-        machineNo: consumptionMachineNo.trim() || undefined,
-        startTime: consumptionStartTime || undefined,
-        endTime: consumptionEndTime || undefined,
-        operatorName: consumptionOperatorName.trim() || undefined,
-        remarks: consumptionRemarks.trim() || undefined
-      };
+      const createdEntries: ChemicalEntryRecord[] = [];
+      const companyLabel =
+        selectedConsumptionPo?.customerName ||
+        selectedConsumptionPo?.customerCompanyNameSnapshot ||
+        '';
 
-      const newEntry = await ChemicalEntryService.recordEntry(payload, {
-        uid: user?.uid || 'user-1',
-        displayName: user?.displayName || user?.email || 'Authorized User'
-      });
+      for (const line of flattenedLines) {
+        const remarkParts = [
+          companyLabel ? `Company: ${companyLabel}` : '',
+          line.colourName && line.colourName !== 'General' ? `Colour: ${line.colourName}` : '',
+          consumptionRemarks.trim()
+        ].filter(Boolean);
 
-      setEntries((prev) => [newEntry, ...prev]);
+        const payload: CreateChemicalEntryPayload = {
+          materialType: 'chemical',
+          entryType: 'Consumption',
+          itemId: line.itemId,
+          date: consumptionDate,
+          quantity: line.qty,
+          unit: line.unit,
+          baseQuantity: line.baseQty,
+          baseUnit: line.baseUnit,
+          rate: line.rateVal,
+          totalAmount: line.totalAmt,
+          poId: selectedConsumptionPo?.id || selectedConsumptionPo?.poId || undefined,
+          poNumber: selectedConsumptionPo?.poNumber || undefined,
+          styleNo: selectedConsumptionPo?.styleNo || selectedConsumptionPo?.styleNumber || undefined,
+          batchNo: line.colourName !== 'General' ? line.colourName : undefined,
+          processType: line.processType || consumptionProcessType,
+          machineNo: consumptionMachineNo.trim() || undefined,
+          startTime: consumptionStartTime || undefined,
+          endTime: consumptionEndTime || undefined,
+          operatorName: consumptionOperatorName.trim() || undefined,
+          remarks: remarkParts.join(' | ') || undefined
+        };
+
+        const newEntry = await ChemicalEntryService.recordEntry(payload, {
+          uid: user?.uid || 'user-1',
+          displayName: user?.displayName || user?.email || 'Authorized User'
+        });
+        createdEntries.push(newEntry);
+      }
+
+      setEntries((prev) => [...createdEntries, ...prev]);
+      if (editingDraftId) {
+        saveProcessDrafts(processDrafts.filter((d) => d.id !== editingDraftId));
+        setEditingDraftId(null);
+      }
       setIsConsumptionModalOpen(false);
-
-      // Refresh stock balance
       loadData(true);
     } catch (err: any) {
       console.error('Error saving chemical consumption:', err);
@@ -1219,8 +1563,53 @@ const ChemicalEntryContent: React.FC = () => {
     setWoodEndTime('');
     setWoodOperatorName(''); // NO DEFAULT VALUE
     setWoodRemarks('');
+    setEditingWoodDraftId(null);
     setWoodError(null);
     setIsWoodModalOpen(true);
+  };
+
+  const handleOpenWoodDraft = (draft: WoodUsageDraft) => {
+    setWoodDate(draft.date || new Date().toISOString().split('T')[0]);
+    setWoodItemId(draft.itemId || woodItems[0]?.id || woodItems[0]?.itemId || '');
+    setWoodUnit(draft.unit || 't');
+    setWoodQuantity(draft.quantity ?? '');
+    setWoodBoilerStage(draft.boilerStage || 'Steam Generation (Boiler)');
+    setWoodBoilerNo(draft.boilerNo || '');
+    setIsCustomWoodBoiler(Boolean(draft.isCustomBoiler));
+    setWoodStartTime(draft.startTime || '');
+    setWoodEndTime(draft.endTime || '');
+    setWoodOperatorName(draft.operatorName || '');
+    setWoodRemarks(draft.remarks || '');
+    setEditingWoodDraftId(draft.id);
+    setWoodError(null);
+    setIsWoodModalOpen(true);
+  };
+
+  const handleSaveWoodAsDraft = () => {
+    const draftId = editingWoodDraftId || `wood_draft_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const draft: WoodUsageDraft = {
+      id: draftId,
+      date: woodDate,
+      itemId: woodItemId,
+      quantity: woodQuantity,
+      unit: woodUnit,
+      boilerStage: woodBoilerStage,
+      boilerNo: woodBoilerNo,
+      isCustomBoiler: isCustomWoodBoiler,
+      startTime: woodStartTime,
+      endTime: woodEndTime,
+      operatorName: woodOperatorName,
+      remarks: woodRemarks,
+      updatedAt: new Date().toISOString()
+    };
+    const next = [draft, ...woodDrafts.filter((d) => d.id !== draftId)];
+    saveWoodDrafts(next);
+    setEditingWoodDraftId(null);
+    setIsWoodModalOpen(false);
+  };
+
+  const handleDeleteWoodDraft = (draftId: string) => {
+    saveWoodDrafts(woodDrafts.filter((d) => d.id !== draftId));
   };
 
   const handleSelectWoodItem = (item: MasterItem) => {
@@ -1296,10 +1685,7 @@ const ChemicalEntryContent: React.FC = () => {
     const baseUnit = selectedConsumptionWood?.baseUnit || 't';
     const qtyInBaseUnit = convertQuantity(qty, woodUnit, baseUnit);
 
-    const rateVal =
-      parseFloat(String(woodRate)) > 0
-        ? parseFloat(String(woodRate))
-        : avgRateInSelectedWoodUnit;
+    const rateVal = avgRateInSelectedWoodUnit;
     const totalAmt = Math.round(qty * rateVal * 100) / 100;
 
     setWoodSubmitting(true);
@@ -1332,6 +1718,10 @@ const ChemicalEntryContent: React.FC = () => {
       });
 
       setEntries((prev) => [newEntry, ...prev]);
+      if (editingWoodDraftId) {
+        saveWoodDrafts(woodDrafts.filter((d) => d.id !== editingWoodDraftId));
+        setEditingWoodDraftId(null);
+      }
       setIsWoodModalOpen(false);
 
       // Refresh stock balance
@@ -1507,6 +1897,131 @@ const ChemicalEntryContent: React.FC = () => {
     );
   }, [sortedEntries]);
 
+  // Grouped 2-level nested rowSpan structure for Chemical Process Entry ledger
+  const groupedChemicalLedger = useMemo(() => {
+    if (activeSection !== 'chemical') {
+      return { outerGroups: [], qtySummary: '', uniqueMaterialsCount: 0 };
+    }
+
+    const poLookup = new Map<string, PurchaseOrder>();
+    purchaseOrders.forEach((p) => {
+      if (p.id) poLookup.set(p.id, p);
+      if (p.poId) poLookup.set(p.poId, p);
+      if (p.poNumber) poLookup.set(p.poNumber, p);
+    });
+
+    const extractRemark = (remarks: string | null | undefined, prefix: string) => {
+      if (!remarks) return '';
+      const match = remarks
+        .split('|')
+        .map((p) => p.trim())
+        .find((p) => p.toLowerCase().startsWith(prefix.toLowerCase()));
+      return match ? match.slice(prefix.length).trim() : '';
+    };
+
+    type ChemLedgerRow = {
+      entry: ChemicalEntryRecord;
+      companyName: string;
+      styleNo: string;
+      poNumber: string;
+      colourName: string;
+      processType: string;
+      machineNo: string;
+      timing: string;
+      operatorName: string;
+      quantity: number;
+      unit: string;
+      rate: number;
+      totalAmount: number;
+      outerKey: string;
+      colourKey: string;
+    };
+
+    type ColourSubGroup = { colourKey: string; rows: ChemLedgerRow[] };
+    type OuterGroup = { outerKey: string; totalRows: number; colourGroups: ColourSubGroup[] };
+
+    const unitTotals = new Map<string, number>();
+    const materialIds = new Set<string>();
+    const outerGroups: OuterGroup[] = [];
+    const outerIdxMap = new Map<string, number>();
+
+    sortedEntries.forEach((e) => {
+      const linkedPo =
+        (e.poId && poLookup.get(e.poId)) ||
+        (e.poNumber && poLookup.get(e.poNumber)) ||
+        undefined;
+
+      const companyName =
+        linkedPo?.customerName ||
+        linkedPo?.customerCompanyNameSnapshot ||
+        extractRemark(e.remarks, 'Company:') ||
+        '—';
+
+      const styleNo = e.styleNo || linkedPo?.styleNo || linkedPo?.styleNumber || '';
+      const poNumber = e.poNumber || linkedPo?.poNumber || '';
+      const colourName = e.batchNo || extractRemark(e.remarks, 'Colour:') || 'General';
+      const processType = e.processType || (e.entryType === 'Purchase' ? 'Purchase' : 'Processing');
+      const machineNo = e.machineNo || e.boilerNo || '—';
+      const timing =
+        e.startTime && e.endTime
+          ? `${e.startTime} - ${e.endTime}`
+          : e.startTime || e.endTime || '—';
+      const operatorName = e.operatorName || '—';
+      const quantity = Number(e.quantity) || 0;
+      const unit = e.unit || 'kg';
+      const rate = Number(e.rate) || 0;
+      const totalAmount = Number(e.totalAmount) || Math.round(quantity * rate * 100) / 100;
+
+      unitTotals.set(unit, (unitTotals.get(unit) || 0) + quantity);
+      materialIds.add(e.itemId || e.itemCode || e.chemicalName);
+
+      // Only span outer rows when Date, Company, and Style No are all present & identical
+      const hasValidOuterKey = Boolean(e.date) && companyName !== '—' && Boolean(styleNo);
+      const outerKey = hasValidOuterKey ? [e.date, companyName, styleNo].join('__') : `single_${e.id}`;
+      const colourKey = [colourName, processType, machineNo, timing, operatorName].join('__');
+
+      const row: ChemLedgerRow = {
+        entry: e,
+        companyName,
+        styleNo,
+        poNumber,
+        colourName,
+        processType,
+        machineNo,
+        timing,
+        operatorName,
+        quantity,
+        unit,
+        rate,
+        totalAmount,
+        outerKey,
+        colourKey
+      };
+
+      let oIdx = outerIdxMap.get(outerKey);
+      if (oIdx === undefined) {
+        oIdx = outerGroups.length;
+        outerIdxMap.set(outerKey, oIdx);
+        outerGroups.push({ outerKey, totalRows: 0, colourGroups: [] });
+      }
+      const outer = outerGroups[oIdx];
+      outer.totalRows += 1;
+
+      const existingColour = outer.colourGroups.find((cg) => cg.colourKey === colourKey);
+      if (existingColour) {
+        existingColour.rows.push(row);
+      } else {
+        outer.colourGroups.push({ colourKey, rows: [row] });
+      }
+    });
+
+    const qtySummary = Array.from(unitTotals.entries())
+      .map(([u, q]) => `${q.toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${u}`)
+      .join(' + ');
+
+    return { outerGroups, qtySummary, uniqueMaterialsCount: materialIds.size };
+  }, [activeSection, sortedEntries, purchaseOrders]);
+
   return (
     <div className="space-y-6">
       {/* Top Header - Minimal & Airy */}
@@ -1529,32 +2044,13 @@ const ChemicalEntryContent: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${refreshing ? 'animate-spin' : ''}`} />
             <span>Reload</span>
           </button>
-
-          {activeSection === 'chemical' ? (
-            <button
-              type="button"
-              onClick={openConsumptionModal}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-medium transition cursor-pointer shadow-2xs"
-            >
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>Record Consumption</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={openWoodModal}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-medium transition cursor-pointer shadow-2xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Record Wood Usage</span>
-            </button>
-          )}
         </div>
       </div>
 
-      {/* TABS ROW: Chemical Process Entry & Raw Wood Usage */}
-      <div className="flex items-center gap-8 border-b border-slate-200/90 px-1 pt-1">
+      {/* TABS ROW: Chemical Process Entry, Raw Wood Usage & Report Generation */}
+      <div className="inline-flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80">
         <button
+          type="button"
           onClick={() => {
             setActiveSection('chemical');
             setSearchQuery('');
@@ -1572,17 +2068,17 @@ const ChemicalEntryContent: React.FC = () => {
             setSortField(null);
             setSortDirection('normal');
           }}
-          className={`pb-3 text-sm font-semibold flex items-center gap-2 transition cursor-pointer border-b-2 ${
+          className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
             activeSection === 'chemical'
-              ? 'border-slate-900 text-slate-900'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <FlaskConical className="w-4 h-4" />
-          <span>Chemical Process Entry</span>
+          Chemical Process Entry
         </button>
 
         <button
+          type="button"
           onClick={() => {
             setActiveSection('wood');
             setSearchQuery('');
@@ -1600,17 +2096,32 @@ const ChemicalEntryContent: React.FC = () => {
             setSortField(null);
             setSortDirection('normal');
           }}
-          className={`pb-3 text-sm font-semibold flex items-center gap-2 transition cursor-pointer border-b-2 ${
+          className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
             activeSection === 'wood'
-              ? 'border-slate-900 text-slate-900'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Flame className="w-4 h-4" />
-          <span>Raw Wood Usage</span>
+          Raw Wood Usage
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSection('report')}
+          className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            activeSection === 'report'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Report Generation
         </button>
       </div>
 
+      {activeSection === 'report' ? (
+        <ProcessEntryReport entries={entries} purchaseOrders={purchaseOrders} />
+      ) : (
+        <>
       {/* KPI Cards (3 in a row, clean & simple) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Card 1: Total Entries */}
@@ -1658,6 +2169,185 @@ const ChemicalEntryContent: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Draft Process Entries Card Section */}
+      {activeSection === 'chemical' && processDrafts.length > 0 && (
+        <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-700" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                Saved Process Drafts ({processDrafts.length})
+              </h3>
+              <span className="text-[11px] text-amber-700">
+                Resume a draft to update End Time, add more chemicals, and deduct stock
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {processDrafts.map((draft) => {
+              const draftPo = purchaseOrders.find((p) => p.id === draft.poId || p.poId === draft.poId);
+              const totalChemRows = (draft.colourBlocks || []).reduce(
+                (s, b) => s + (b.chemicalLines?.length || 0),
+                0
+              );
+              return (
+                <div
+                  key={draft.id}
+                  className="bg-white border border-amber-200 rounded-xl p-3.5 shadow-2xs flex flex-col justify-between gap-2.5 text-xs"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                        Draft • {draft.processType}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        {draft.date ? formatDate(draft.date) : '—'}
+                      </span>
+                    </div>
+
+                    <div className="font-bold text-slate-900 truncate">
+                      {draftPo
+                        ? `Style: ${draftPo.styleNo || draftPo.styleNumber || 'N/A'} — ${draftPo.poNumber}`
+                        : 'General Process Draft'}
+                    </div>
+                    {draftPo && (
+                      <div className="text-[11px] text-slate-600 truncate">
+                        {draftPo.customerName || draftPo.customerCompanyNameSnapshot}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px] text-slate-600">
+                      <div className="truncate">
+                        <span className="text-slate-400">Machine:</span>{' '}
+                        <strong className="text-slate-800">{draft.machineNo || '—'}</strong>
+                      </div>
+                      <div className="truncate">
+                        <span className="text-slate-400">Operator:</span>{' '}
+                        <strong className="text-slate-800">{draft.operatorName || '—'}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Time:</span>{' '}
+                        <strong className="font-mono text-slate-800">
+                          {draft.startTime || '--:--'} - {draft.endTime || '--:--'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Lines:</span>{' '}
+                        <strong className="text-slate-800">
+                          {draft.colourBlocks?.length || 0} colour, {totalChemRows} chem
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-start gap-2 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenDraft(draft)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition"
+                    >
+                      Edit / Complete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDraft(draft.id)}
+                      className="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer transition"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Draft Raw Wood Usage Card Section */}
+      {activeSection === 'wood' && woodDrafts.length > 0 && (
+        <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-700" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                Saved Raw Wood Drafts ({woodDrafts.length})
+              </h3>
+              <span className="text-[11px] text-amber-700">
+                Resume a draft to update End Time, adjust quantity, and deduct stock
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {woodDrafts.map((draft) => {
+              const draftWood = woodItems.find((w) => w.id === draft.itemId || w.itemId === draft.itemId);
+              return (
+                <div
+                  key={draft.id}
+                  className="bg-white border border-amber-200 rounded-xl p-3.5 shadow-2xs flex flex-col justify-between gap-2.5 text-xs"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                        Draft • {draft.boilerStage || 'Boiler'}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        {draft.date ? formatDate(draft.date) : '—'}
+                      </span>
+                    </div>
+
+                    <div className="font-bold text-slate-900 truncate">
+                      {draftWood ? `${draftWood.itemName} (${draftWood.itemCode})` : 'Raw Wood Draft'}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px] text-slate-600">
+                      <div className="truncate">
+                        <span className="text-slate-400">Boiler:</span>{' '}
+                        <strong className="text-slate-800">{draft.boilerNo || '—'}</strong>
+                      </div>
+                      <div className="truncate">
+                        <span className="text-slate-400">Operator:</span>{' '}
+                        <strong className="text-slate-800">{draft.operatorName || '—'}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Time:</span>{' '}
+                        <strong className="font-mono text-slate-800">
+                          {draft.startTime || '--:--'} - {draft.endTime || '--:--'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Qty:</span>{' '}
+                        <strong className="font-mono text-slate-800">
+                          {draft.quantity !== '' ? `${draft.quantity} ${draft.unit}` : '—'}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-start gap-2 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenWoodDraft(draft)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition"
+                    >
+                      Edit / Complete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteWoodDraft(draft.id)}
+                      className="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer transition"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Main Ledger Card */}
       <TableMaximizeWrapper
@@ -1753,8 +2443,8 @@ const ChemicalEntryContent: React.FC = () => {
             )}
           </div>
 
-          {/* Right: Date Range & Export Excel */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Right: Date Range & Record Entry */}
+          <div className={`flex flex-wrap items-center gap-2 ${!isMaximized ? 'pr-9' : ''}`}>
             <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 h-9">
               <span className="text-[10px] font-bold text-slate-400 uppercase">From:</span>
               <input
@@ -1775,14 +2465,25 @@ const ChemicalEntryContent: React.FC = () => {
               />
             </div>
 
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="h-9 px-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Export Excel</span>
-            </button>
+            {activeSection === 'chemical' ? (
+              <button
+                type="button"
+                onClick={openConsumptionModal}
+                className="h-9 px-3.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
+              >
+                <ArrowUpRight className="w-3.5 h-3.5" />
+                <span>Record Consumption</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={openWoodModal}
+                className="h-9 px-3.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Record Wood Usage</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1813,6 +2514,347 @@ const ChemicalEntryContent: React.FC = () => {
           data-table-scroll="true"
           className={`overflow-x-auto relative ${isMaximized ? 'flex-1 max-h-none' : 'max-h-[620px]'} overflow-y-auto`}
         >
+          {activeSection === 'chemical' ? (
+            <table className="w-full min-w-[1440px] text-left text-xs border-collapse">
+              <thead className="sticky top-0 z-20 shadow-[0_1px_3px_rgba(0,0,0,0.06)] bg-[#EBF3FA] text-[#1F4E79] font-bold uppercase tracking-wider text-[10px] border-b border-blue-200">
+                <tr>
+                  <th
+                    onClick={() => handleSort('date')}
+                    className="min-w-[110px] px-3 py-3 border-r border-blue-200/80 cursor-pointer select-none hover:bg-[#DCE9F5] transition whitespace-nowrap"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span>Date</span>
+                      {renderSortIcon('date')}
+                    </div>
+                  </th>
+                  <th className="min-w-[180px] px-3 py-3 border-r border-blue-200/80 whitespace-nowrap">
+                    Company
+                  </th>
+                  <th className="min-w-[140px] px-3 py-3 border-r border-blue-200/80 whitespace-nowrap">
+                    Style / PO
+                  </th>
+                  <th className="min-w-[120px] px-3 py-3 border-r border-blue-200/80 whitespace-nowrap">
+                    Colour
+                  </th>
+                  <th
+                    onClick={() => handleSort('process')}
+                    className="min-w-[200px] px-3 py-3 border-r border-blue-200/80 cursor-pointer select-none hover:bg-[#DCE9F5] transition whitespace-nowrap"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span>Process &amp; Machine</span>
+                      {renderSortIcon('process')}
+                    </div>
+                  </th>
+                  <th className="min-w-[145px] px-3 py-3 border-r border-blue-200/80 whitespace-nowrap">
+                    Timing &amp; Operator
+                  </th>
+                  <th
+                    onClick={() => handleSort('entryNumber')}
+                    className="min-w-[130px] px-3 py-3 border-r border-blue-200/80 cursor-pointer select-none hover:bg-[#DCE9F5] transition whitespace-nowrap"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span>Entry No</span>
+                      {renderSortIcon('entryNumber')}
+                    </div>
+                  </th>
+                  <th
+                    onClick={() => handleSort('itemName')}
+                    className="min-w-[180px] px-3 py-3 border-r border-blue-200/80 cursor-pointer select-none hover:bg-[#DCE9F5] transition whitespace-nowrap"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span>Chemical / Material</span>
+                      {renderSortIcon('itemName')}
+                    </div>
+                  </th>
+                  <th
+                    onClick={() => handleSort('quantity')}
+                    className="min-w-[105px] px-3 py-3 border-r border-blue-200/80 text-right cursor-pointer select-none hover:bg-[#DCE9F5] transition whitespace-nowrap"
+                  >
+                    <div className="flex items-center justify-end gap-1.5">
+                      <span>Qty &amp; Unit</span>
+                      {renderSortIcon('quantity')}
+                    </div>
+                  </th>
+                  <th
+                    onClick={() => handleSort('rate')}
+                    className="min-w-[110px] px-3 py-3 border-r border-blue-200/80 text-right cursor-pointer select-none hover:bg-[#DCE9F5] transition whitespace-nowrap"
+                  >
+                    <div className="flex items-center justify-end gap-1.5">
+                      <span>Rate / Unit</span>
+                      {renderSortIcon('rate')}
+                    </div>
+                  </th>
+                  <th
+                    onClick={() => handleSort('totalAmount')}
+                    className="min-w-[115px] px-3 py-3 border-r border-blue-200/80 text-right cursor-pointer select-none hover:bg-[#DCE9F5] transition whitespace-nowrap"
+                  >
+                    <div className="flex items-center justify-end gap-1.5">
+                      <span>Amount</span>
+                      {renderSortIcon('totalAmount')}
+                    </div>
+                  </th>
+                  <th className={`min-w-[110px] px-3 py-3 text-center whitespace-nowrap ${!isMaximized ? 'pr-10' : ''}`}>
+                    Actions
+                  </th>
+                </tr>
+
+                {showColumnFilters && (
+                  <tr className="bg-slate-50 border-b border-slate-200">
+                    <th className="p-1.5 border-r border-slate-200">
+                      <input
+                        type="text"
+                        placeholder="Date..."
+                        value={columnFilters.date || ''}
+                        onChange={(e) => handleColumnFilterChange('date', e.target.value)}
+                        className="w-full px-2 py-1 text-[11px] border border-slate-300 rounded bg-white text-slate-800 font-normal"
+                      />
+                    </th>
+                    <th className="p-1.5 border-r border-slate-200" />
+                    <th className="p-1.5 border-r border-slate-200" />
+                    <th className="p-1.5 border-r border-slate-200" />
+                    <th className="p-1.5 border-r border-slate-200">
+                      <input
+                        type="text"
+                        placeholder="Process, op..."
+                        value={columnFilters.process || ''}
+                        onChange={(e) => handleColumnFilterChange('process', e.target.value)}
+                        className="w-full px-2 py-1 text-[11px] border border-slate-300 rounded bg-white text-slate-800 font-normal"
+                      />
+                    </th>
+                    <th className="p-1.5 border-r border-slate-200" />
+                    <th className="p-1.5 border-r border-slate-200">
+                      <input
+                        type="text"
+                        placeholder="Entry no..."
+                        value={columnFilters.entryNumber || ''}
+                        onChange={(e) => handleColumnFilterChange('entryNumber', e.target.value)}
+                        className="w-full px-2 py-1 text-[11px] border border-slate-300 rounded bg-white text-slate-800 font-normal"
+                      />
+                    </th>
+                    <th className="p-1.5 border-r border-slate-200">
+                      <input
+                        type="text"
+                        placeholder="Chemical..."
+                        value={columnFilters.itemName || ''}
+                        onChange={(e) => handleColumnFilterChange('itemName', e.target.value)}
+                        className="w-full px-2 py-1 text-[11px] border border-slate-300 rounded bg-white text-slate-800 font-normal"
+                      />
+                    </th>
+                    <th className="p-1.5 border-r border-slate-200">
+                      <input
+                        type="text"
+                        placeholder="Qty..."
+                        value={columnFilters.quantity || ''}
+                        onChange={(e) => handleColumnFilterChange('quantity', e.target.value)}
+                        className="w-full px-2 py-1 text-[11px] border border-slate-300 rounded bg-white text-slate-800 font-normal text-right"
+                      />
+                    </th>
+                    <th className="p-1.5 border-r border-slate-200">
+                      <input
+                        type="text"
+                        placeholder="Rate..."
+                        value={columnFilters.rate || ''}
+                        onChange={(e) => handleColumnFilterChange('rate', e.target.value)}
+                        className="w-full px-2 py-1 text-[11px] border border-slate-300 rounded bg-white text-slate-800 font-normal text-right"
+                      />
+                    </th>
+                    <th className="p-1.5 border-r border-slate-200">
+                      <input
+                        type="text"
+                        placeholder="Amount..."
+                        value={columnFilters.totalAmount || ''}
+                        onChange={(e) => handleColumnFilterChange('totalAmount', e.target.value)}
+                        className="w-full px-2 py-1 text-[11px] border border-slate-300 rounded bg-white text-slate-800 font-normal text-right"
+                      />
+                    </th>
+                    <th className="p-1.5 text-center">
+                      {activeFilterCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setColumnFilters({
+                              entryNumber: '',
+                              date: '',
+                              itemName: '',
+                              quantity: '',
+                              rate: '',
+                              totalAmount: '',
+                              process: '',
+                              status: ''
+                            })
+                          }
+                          className="px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </th>
+                  </tr>
+                )}
+              </thead>
+
+              <tbody className="divide-y divide-slate-200">
+                {loading ? (
+                  <tr>
+                    <td colSpan={12} className="py-12 text-center text-xs text-slate-400">
+                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-400" />
+                      Loading chemical process entries...
+                    </td>
+                  </tr>
+                ) : groupedChemicalLedger.outerGroups.length === 0 ? (
+                  <tr>
+                    <td colSpan={12} className="py-14 text-center text-xs text-slate-400 bg-white">
+                      No matching chemical process entries found.
+                    </td>
+                  </tr>
+                ) : (
+                  groupedChemicalLedger.outerGroups.map((outer) => {
+                    let isOuterFirst = true;
+
+                    return outer.colourGroups.map((cg) => {
+                      const cgSpan = cg.rows.length;
+
+                      return cg.rows.map((r, idx) => {
+                        const renderOuterCells = isOuterFirst;
+                        if (isOuterFirst) isOuterFirst = false;
+
+                        return (
+                          <tr key={r.entry.id} className="hover:bg-blue-50/30 transition-colors">
+                            {renderOuterCells && (
+                              <>
+                                <td
+                                  rowSpan={outer.totalRows}
+                                  className="px-3 py-2.5 border-r border-slate-200 align-middle whitespace-nowrap font-medium text-slate-700 bg-white"
+                                >
+                                  {formatDate(r.entry.date)}
+                                </td>
+                                <td
+                                  rowSpan={outer.totalRows}
+                                  className="px-3 py-2.5 border-r border-slate-200 align-middle font-semibold text-slate-800 bg-white"
+                                >
+                                  {r.companyName}
+                                </td>
+                                <td
+                                  rowSpan={outer.totalRows}
+                                  className="px-3 py-2.5 border-r border-slate-200 align-middle bg-white whitespace-nowrap"
+                                >
+                                  {r.styleNo ? (
+                                    <div className="font-bold text-slate-900">Style: {r.styleNo}</div>
+                                  ) : null}
+                                  {r.poNumber ? (
+                                    <div className="text-[11px] text-slate-500 font-mono">{r.poNumber}</div>
+                                  ) : !r.styleNo ? (
+                                    <span className="text-slate-400">—</span>
+                                  ) : null}
+                                </td>
+                              </>
+                            )}
+
+                            {idx === 0 && (
+                              <>
+                                <td
+                                  rowSpan={cgSpan}
+                                  className="px-3 py-2.5 border-r border-slate-200 align-middle bg-white whitespace-nowrap"
+                                >
+                                  <div className="font-bold text-slate-900">{r.colourName}</div>
+                                  {cgSpan >= 2 && (
+                                    <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-[#1F4E79] border border-blue-200">
+                                      {cgSpan} chemicals
+                                    </span>
+                                  )}
+                                </td>
+                                <td
+                                  rowSpan={cgSpan}
+                                  className="px-3 py-2.5 border-r border-slate-200 align-middle bg-white"
+                                >
+                                  <div className="font-semibold text-slate-800 whitespace-nowrap">{r.processType}</div>
+                                  {r.machineNo !== '—' && (
+                                    <div className="text-[11px] text-slate-500 mt-0.5">{r.machineNo}</div>
+                                  )}
+                                </td>
+                                <td
+                                  rowSpan={cgSpan}
+                                  className="px-3 py-2.5 border-r border-slate-200 align-middle bg-white whitespace-nowrap"
+                                >
+                                  <div className="font-mono text-slate-700">{r.timing}</div>
+                                  {r.operatorName !== '—' && (
+                                    <div className="text-[11px] text-slate-500 mt-0.5">Op: {r.operatorName}</div>
+                                  )}
+                                </td>
+                              </>
+                            )}
+
+                            <td className="px-3 py-2.5 border-r border-slate-200 align-middle font-mono font-bold text-slate-800 whitespace-nowrap">
+                              {r.entry.entryNumber}
+                            </td>
+                            <td className="px-3 py-2.5 border-r border-slate-200 align-middle whitespace-nowrap">
+                              <div className="font-semibold text-slate-900">{r.entry.chemicalName}</div>
+                              <div className="text-[10px] font-mono text-slate-400">{r.entry.itemCode}</div>
+                            </td>
+                            <td className="px-3 py-2.5 border-r border-slate-200 align-middle text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                              {r.quantity.toLocaleString('en-IN', { maximumFractionDigits: 3 })}{' '}
+                              <span className="text-[10px] font-normal text-slate-500">{r.unit}</span>
+                            </td>
+                            <td className="px-3 py-2.5 border-r border-slate-200 align-middle text-right font-mono text-slate-700 whitespace-nowrap">
+                              ₹{r.rate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
+                              <span className="text-[10px] text-slate-400">/{r.unit}</span>
+                            </td>
+                            <td className="px-3 py-2.5 border-r border-slate-200 align-middle text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                              {formatCurrency(r.totalAmount)}
+                            </td>
+                            <td className="px-3 py-2.5 align-middle text-center whitespace-nowrap">
+                              <div className="flex items-center justify-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setViewEntry(r.entry)}
+                                  className="px-2 py-0.5 rounded text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+                                >
+                                  View
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteEntry(r.entry)}
+                                  className="px-2 py-0.5 rounded text-[11px] font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      });
+                    });
+                  })
+                )}
+              </tbody>
+
+              {groupedChemicalLedger.outerGroups.length > 0 && (
+                <tfoot>
+                  <tr className="bg-[#EBF3FA] border-t-2 border-blue-300 font-bold text-[#1F4E79]">
+                    <td colSpan={6} className="px-3 py-3 border-r border-blue-200 text-xs uppercase tracking-wider">
+                      Grand Total
+                    </td>
+                    <td className="px-3 py-3 border-r border-blue-200 font-mono text-xs whitespace-nowrap">
+                      {sortedEntries.length} entries
+                    </td>
+                    <td className="px-3 py-3 border-r border-blue-200 text-xs font-semibold whitespace-nowrap">
+                      {groupedChemicalLedger.uniqueMaterialsCount} materials
+                    </td>
+                    <td className="px-3 py-3 border-r border-blue-200 text-right font-mono text-xs whitespace-nowrap">
+                      {groupedChemicalLedger.qtySummary}
+                    </td>
+                    <td className="px-3 py-3 border-r border-blue-200 text-right text-xs">
+                      Total:
+                    </td>
+                    <td className="px-3 py-3 border-r border-blue-200 text-right font-mono text-sm font-black text-[#1F4E79] whitespace-nowrap">
+                      {formatCurrency(chemicalTotals.totalAmount)}
+                    </td>
+                    <td className="px-3 py-3" />
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          ) : (
           <table className="w-full text-left text-xs border-collapse">
             <thead className="sticky top-0 z-20 shadow-[0_1px_3px_rgba(0,0,0,0.06)] bg-[#EEF5FB] text-[#1F4E79] font-bold uppercase tracking-wider text-[11px] border-b-2 border-slate-300">
               <tr>
@@ -2259,6 +3301,7 @@ const ChemicalEntryContent: React.FC = () => {
               ]}
             />
           </table>
+          )}
         </div>
 
         {/* All Records Summary Bar - One Stretch */}
@@ -2280,6 +3323,8 @@ const ChemicalEntryContent: React.FC = () => {
       </div>
         )}
       </TableMaximizeWrapper>
+        </>
+      )}
 
       {/* MODAL 1: New Chemical Purchase */}
       <Modal
@@ -2364,8 +3409,8 @@ const ChemicalEntryContent: React.FC = () => {
               <div className="flex items-center gap-1.5">
                 <input
                   type="number"
-                  step="0.01"
-                  min="0.01"
+                  step="any"
+                  min="0"
                   value={purchaseQuantity}
                   onChange={(e) =>
                     setPurchaseQuantity(e.target.value === '' ? '' : parseFloat(e.target.value))
@@ -2481,10 +3526,10 @@ const ChemicalEntryContent: React.FC = () => {
       <Modal
         isOpen={isConsumptionModalOpen}
         onClose={() => !consumptionSubmitting && setIsConsumptionModalOpen(false)}
-        title="Record Process Entry"
-        maxWidth="lg"
+        title={editingDraftId ? 'Edit Draft Process Entry' : 'Record Process Entry'}
+        maxWidth="5xl"
       >
-        <form onSubmit={handleConsumptionSubmit} className="space-y-4">
+        <form onSubmit={handleConsumptionSubmit} className="space-y-4 pb-16">
           {consumptionError && (
             <div className="flex items-center gap-2 p-3 bg-rose-50 text-rose-700 text-xs rounded-xl border border-rose-200">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -2492,10 +3537,10 @@ const ChemicalEntryContent: React.FC = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Process Date */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+          {/* Section 1: Date, Stage, Machine, Operator, Start-End Time */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+            <div className="lg:col-span-2">
+              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
                 Process Date <span className="text-rose-500">*</span>
               </label>
               <input
@@ -2503,19 +3548,19 @@ const ChemicalEntryContent: React.FC = () => {
                 value={consumptionDate}
                 onChange={(e) => setConsumptionDate(e.target.value)}
                 required
-                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
               />
             </div>
 
-            {/* Process Stage */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Process Stage
+            <div className="lg:col-span-2">
+              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                Process Stage <span className="text-rose-500">*</span>
               </label>
               <select
                 value={consumptionProcessType}
                 onChange={(e) => handleProcessStageChange(e.target.value)}
-                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
+                required
+                className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
               >
                 <option value="Dyeing">Dyeing</option>
                 <option value="Bleaching">Bleaching</option>
@@ -2529,190 +3574,41 @@ const ChemicalEntryContent: React.FC = () => {
               </select>
             </div>
 
-            {/* Chemical Master Item Selector */}
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Select Chemical <span className="text-rose-500">*</span>
-              </label>
-              <SearchableChemicalSelect
-                value={consumptionItemId}
-                items={chemicals}
-                onSelect={handleSelectConsumptionChemical}
-              />
-
-              {/* Real-time stock display */}
-              {selectedConsumptionChemical && (
-                <div
-                  className={`mt-2 p-2.5 rounded-lg border flex items-center justify-between text-xs ${
-                    availableStockForSelected <= 0
-                      ? 'bg-rose-50 border-rose-200 text-rose-800'
-                      : availableStockForSelected <=
-                        (selectedConsumptionChemical.reorderLevel ||
-                          selectedConsumptionChemical.minimumStockLevel ||
-                          0)
-                      ? 'bg-amber-50 border-amber-200 text-amber-800'
-                      : 'bg-slate-50 border-slate-200 text-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <Factory className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span>
-                      Warehouse Stock:{' '}
-                      <strong className="font-mono text-slate-900 text-sm">
-                        {availableStockInSelectedChemUnit.toLocaleString('en-IN', { maximumFractionDigits: 3 })}{' '}
-                        {consumptionUnit}
-                      </strong>
-                      {normalizeUnit(consumptionUnit) !== normalizeUnit(selectedConsumptionChemical.baseUnit || 'kg') && (
-                        <span className="text-slate-500 font-normal ml-1.5 text-[11px]">
-                          (= {availableStockForSelected.toLocaleString('en-IN', { maximumFractionDigits: 3 })}{' '}
-                          {selectedConsumptionChemical.baseUnit || 'kg'} in warehouse base unit)
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                  {availableStockForSelected <= 0 && (
-                    <span className="text-[11px] font-bold text-rose-600">
-                      Out of stock! Cannot consume.
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Consumed Quantity */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Consumed Quantity <span className="text-rose-500">*</span>
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  step={consumptionUnit === 'g' || consumptionUnit === 'ml' ? '1' : '0.01'}
-                  min="0.001"
-                  max={availableStockInSelectedChemUnit > 0 ? availableStockInSelectedChemUnit : undefined}
-                  value={consumptionQuantity}
-                  onChange={(e) =>
-                    setConsumptionQuantity(e.target.value === '' ? '' : parseFloat(e.target.value))
-                  }
-                  placeholder="0.00"
-                  required
-                  className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-bold text-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                />
-                <select
-                  value={consumptionUnit}
-                  onChange={(e) => handleConsumptionUnitChange(e.target.value)}
-                  className="h-10 w-28 sm:w-32 px-2.5 bg-slate-100 hover:bg-slate-200/80 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer transition shadow-2xs shrink-0"
-                  title="Change unit"
-                >
-                  {compatibleChemicalUnits.map((u) => (
-                    <option key={u.value} value={u.value}>
-                      {u.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Rate / Unit */}
-            <div>
+            <div className="lg:col-span-3">
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                  Rate / Unit (₹)
-                </label>
-                {avgRateInSelectedChemUnit > 0 ? (
-                  <span className="text-[10px] text-slate-500 font-medium">
-                    Avg: ₹{(avgRateInSelectedChemUnit >= 1 ? avgRateInSelectedChemUnit.toFixed(2) : avgRateInSelectedChemUnit.toFixed(4))}/{consumptionUnit}
-                  </span>
-                ) : null}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-10 h-10 flex items-center justify-center bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 shrink-0">
-                  ₹
-                </span>
-                <input
-                  type="number"
-                  step="0.0001"
-                  min="0"
-                  value={consumptionRate}
-                  onChange={(e) =>
-                    setConsumptionRate(e.target.value === '' ? '' : parseFloat(e.target.value))
-                  }
-                  placeholder={
-                    avgRateInSelectedChemUnit > 0
-                      ? String(avgRateInSelectedChemUnit >= 1 ? avgRateInSelectedChemUnit.toFixed(2) : avgRateInSelectedChemUnit.toFixed(4))
-                      : '0.00'
-                  }
-                  className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-bold font-mono text-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Total Material Worth Highlight */}
-            <div className="md:col-span-2 bg-gradient-to-r from-slate-50 to-slate-100/70 border border-slate-200 rounded-xl p-3 flex items-center justify-between shadow-2xs">
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Total Material Worth
-                </span>
-                <span className="text-xs text-slate-600 font-medium">
-                  {Number(consumptionQuantity) || 0} {consumptionUnit} @ ₹
-                  {(
-                    Number(consumptionRate) ||
-                    avgRateInSelectedChemUnit ||
-                    0
-                  ).toLocaleString('en-IN', { maximumFractionDigits: 4 })}
-                  /{consumptionUnit}
-                </span>
-              </div>
-              <div className="text-base font-black text-slate-900 font-mono">
-                {formatCurrency(
-                  Math.round(
-                    (Number(consumptionQuantity) || 0) *
-                      (Number(consumptionRate) ||
-                        avgRateInSelectedChemUnit ||
-                        0) *
-                      100
-                  ) / 100
-                )}
-              </div>
-            </div>
-
-            {/* Machine / Washer No - Fetched from Machine Master */}
-            <div className="md:col-span-2">
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                  Machine / Washer No
+                <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider">
+                  Machine / Washer No <span className="text-rose-500">*</span>
                 </label>
                 <span className="text-[10px] text-slate-400 font-medium">
-                  General Settings &gt; Machine Master
+                  Machine Master
                 </span>
               </div>
-
               {isCustomConsumptionMachine ? (
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={consumptionMachineNo}
-                      onChange={(e) => setConsumptionMachineNo(e.target.value)}
-                      placeholder="e.g. Washer-03"
-                      className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCustomConsumptionMachine(false);
-                        const initialMach = matchingProcessMachines[0] || activeMachines[0];
-                        setConsumptionMachineNo(initialMach ? `${initialMach.machineId} - ${initialMach.name}` : '');
-                      }}
-                      className="h-10 px-2.5 text-xs text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 cursor-pointer"
-                    >
-                      Choose from Master
-                    </button>
-                  </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={consumptionMachineNo}
+                    onChange={(e) => setConsumptionMachineNo(e.target.value)}
+                    required
+                    placeholder="e.g. Washer-03"
+                    className="flex-1 h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCustomConsumptionMachine(false);
+                      const initialMach = matchingProcessMachines[0] || activeMachines[0];
+                      setConsumptionMachineNo(initialMach ? `${initialMach.machineId} - ${initialMach.name}` : '');
+                    }}
+                    className="h-9 px-2.5 text-xs text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 cursor-pointer"
+                  >
+                    Master
+                  </button>
                 </div>
               ) : (
                 <select
                   value={consumptionMachineNo}
+                  required
                   onChange={(e) => {
                     if (e.target.value === '__CUSTOM__') {
                       setIsCustomConsumptionMachine(true);
@@ -2721,23 +3617,23 @@ const ChemicalEntryContent: React.FC = () => {
                       setConsumptionMachineNo(e.target.value);
                     }
                   }}
-                  className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-semibold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
+                  className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-semibold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
                 >
-                  <option value="">-- Select Machine from Machine Master --</option>
+                  <option value="">-- Select Machine --</option>
                   {matchingProcessMachines.length > 0 && (
-                    <optgroup label={`${consumptionProcessType} Machines (Machine Master)`}>
+                    <optgroup label={`${consumptionProcessType} Machines`}>
                       {matchingProcessMachines.map((m) => (
                         <option key={m.id} value={`${m.machineId} - ${m.name}`}>
-                          {m.machineId} · {m.name} {m.capacity ? `(${m.capacity})` : ''} [{m.modelYear}]
+                          {m.machineId} · {m.name} {m.capacity ? `(${m.capacity})` : ''}
                         </option>
                       ))}
                     </optgroup>
                   )}
                   {otherProcessMachines.length > 0 && (
-                    <optgroup label="Other Machines (Machine Master)">
+                    <optgroup label="Other Machines">
                       {otherProcessMachines.map((m) => (
                         <option key={m.id} value={`${m.machineId} - ${m.name}`}>
-                          {m.machineId} · {m.name} ({m.processType}) {m.capacity ? `(${m.capacity})` : ''} [{m.modelYear}]
+                          {m.machineId} · {m.name} ({m.processType})
                         </option>
                       ))}
                     </optgroup>
@@ -2745,120 +3641,459 @@ const ChemicalEntryContent: React.FC = () => {
                   <option value="__CUSTOM__">+ Enter Custom Machine...</option>
                 </select>
               )}
-
-              {/* Selected Machine Detail Pill */}
-              {selectedConsumptionMachine && !isCustomConsumptionMachine && (
-                <div className="mt-2 px-3 py-2 rounded-lg bg-sky-50/80 border border-sky-200/80 text-xs text-sky-950 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-md bg-sky-100 flex items-center justify-center text-sky-800 shrink-0">
-                      <Factory className="w-3.5 h-3.5" />
-                    </div>
-                    <div>
-                      <span className="font-bold text-slate-900">{selectedConsumptionMachine.name}</span>
-                      <span className="font-mono text-slate-500 text-[11px] ml-1.5">({selectedConsumptionMachine.machineId})</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 text-[10px] text-sky-800 font-medium">
-                    <span className="bg-sky-100/90 px-2 py-0.5 rounded border border-sky-200/50">
-                      {selectedConsumptionMachine.processType}
-                    </span>
-                    {selectedConsumptionMachine.capacity && (
-                      <span className="font-mono bg-sky-100/90 px-2 py-0.5 rounded border border-sky-200/50">
-                        Cap: {selectedConsumptionMachine.capacity}
-                      </span>
-                    )}
-                    <span className="font-mono bg-sky-100/90 px-2 py-0.5 rounded border border-sky-200/50">
-                      Yr: {selectedConsumptionMachine.modelYear}
-                    </span>
-                  </div>
-                </div>
-              )}
             </div>
 
-            {/* Operator Name */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Operator / Person Responsible
+            <div className="lg:col-span-2">
+              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                Operator Name <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
                 value={consumptionOperatorName}
                 onChange={(e) => setConsumptionOperatorName(e.target.value)}
+                required
                 placeholder="Operator name"
-                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
               />
             </div>
 
-            {/* Operating Shift Timing: Start Time & End Time */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Operating Shift Timing
+            <div className="lg:col-span-3">
+              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                Start &amp; End Time <span className="text-rose-500">*</span>
               </label>
               <div className="grid grid-cols-2 gap-2">
-                <div className="relative">
-                  <input
-                    type="time"
-                    value={consumptionStartTime}
-                    onChange={(e) => setConsumptionStartTime(e.target.value)}
-                    className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                    title="Start Time"
-                  />
-                  <span className="absolute -top-1.5 left-2 bg-white px-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                    Start
-                  </span>
-                </div>
-                <div className="relative">
-                  <input
-                    type="time"
-                    value={consumptionEndTime}
-                    onChange={(e) => setConsumptionEndTime(e.target.value)}
-                    className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                    title="End Time"
-                  />
-                  <span className="absolute -top-1.5 left-2 bg-white px-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                    End
-                  </span>
-                </div>
+                <input
+                  type="time"
+                  value={consumptionStartTime}
+                  onChange={(e) => setConsumptionStartTime(e.target.value)}
+                  required
+                  className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2 text-xs font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  title="Start Time"
+                />
+                <input
+                  type="time"
+                  value={consumptionEndTime}
+                  onChange={(e) => setConsumptionEndTime(e.target.value)}
+                  required
+                  className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2 text-xs font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  title="End Time"
+                />
               </div>
-            </div>
-
-            {/* Remarks */}
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Remarks / Recipe Notes
-              </label>
-              <textarea
-                rows={2}
-                value={consumptionRemarks}
-                onChange={(e) => setConsumptionRemarks(e.target.value)}
-                placeholder="Recipe specifications, shade remarks, or processing notes..."
-                className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
-              />
             </div>
           </div>
 
+          {/* Section 2: Style No / PO -> Auto Company & Inward DC Quantity */}
+          <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                  Style No. / PO <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={consumptionPoId}
+                  required
+                  onChange={(e) => {
+                    const nextPoId = e.target.value;
+                    setConsumptionPoId(nextPoId);
+                    const matchedPo = purchaseOrders.find((p) => p.id === nextPoId || p.poId === nextPoId);
+                    const firstLineId = matchedPo?.colourLines?.[0]?.id || matchedPo?.colourLines?.[0]?.lineId || matchedPo?.lines?.[0]?.id || '';
+                    setConsumptionColourBlocks([createEmptyColourBlock(firstLineId)]);
+                  }}
+                  className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-semibold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
+                >
+                  <option value="">-- Select Style No. / PO --</option>
+                  {purchaseOrders
+                    .filter((p) => (p.status || '').toLowerCase() !== 'cancelled')
+                    .slice()
+                    .sort((a, b) =>
+                      `${a.styleNo || a.styleNumber || ''} ${a.poNumber || ''}`.localeCompare(
+                        `${b.styleNo || b.styleNumber || ''} ${b.poNumber || ''}`,
+                        undefined,
+                        { numeric: true, sensitivity: 'base' }
+                      )
+                    )
+                    .map((po) => (
+                      <option key={po.id || po.poId} value={po.id || po.poId}>
+                        Style: {po.styleNo || po.styleNumber || 'N/A'} — {po.poNumber} ({po.customerName || po.customerCompanyNameSnapshot || 'Customer'})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                  Company (Auto-Selected)
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={
+                    selectedConsumptionPo
+                      ? selectedConsumptionPo.customerName || selectedConsumptionPo.customerCompanyNameSnapshot || 'Customer'
+                      : ''
+                  }
+                  placeholder="Select Style No. / PO to auto-fill company"
+                  className="w-full h-9 bg-slate-100 border border-slate-200 rounded-lg px-2.5 text-xs font-bold text-slate-800"
+                />
+              </div>
+            </div>
+
+            {selectedConsumptionPo && (
+              <div className="p-2.5 rounded-lg bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-slate-700">Inward DCs ({matchingPoInwards.length}):</span>
+                  {matchingPoInwards.length === 0 ? (
+                    <span className="text-amber-700 font-medium">No posted inward DCs recorded yet</span>
+                  ) : (
+                    matchingPoInwards.map((inw) => {
+                      const inwQty = Number(inw.totalQuantity) || (inw.lines || []).reduce((s, l) => s + (Number(l.receivedQty) || 0), 0);
+                      return (
+                        <span
+                          key={inw.id || inw.inwardId}
+                          className="px-2 py-0.5 rounded bg-blue-50 text-[#1F4E79] border border-blue-200 font-mono text-[11px] font-semibold"
+                        >
+                          {inw.inwardNo} (DC: {(inw as any).customerDcNo || (inw as any).dcNo || '—'} · Qty: {inwQty})
+                        </span>
+                      );
+                    })
+                  )}
+                </div>
+                <div className="font-bold text-emerald-700 whitespace-nowrap">
+                  Total Inward Qty: {totalPoInwardQty.toLocaleString('en-IN')}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Section 3: Colour Lines & Chemical Lines */}
+          {(() => {
+            const allPoLines = selectedConsumptionPo ? (selectedConsumptionPo.colourLines || selectedConsumptionPo.lines || []) : [];
+            const selectedLineIds = new Set(consumptionColourBlocks.map((b) => b.poLineId).filter(Boolean));
+            const remainingPoLines = allPoLines.filter((cl) => !selectedLineIds.has(cl.id || cl.lineId));
+            const noMoreColoursLeft = Boolean(selectedConsumptionPo && allPoLines.length > 0 && remainingPoLines.length === 0);
+
+            return (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                Colour Lines &amp; Chemical Consumption ({consumptionColourBlocks.length})
+              </h4>
+              <button
+                type="button"
+                disabled={noMoreColoursLeft}
+                onClick={() => {
+                  const nextLineId = remainingPoLines[0] ? (remainingPoLines[0].id || remainingPoLines[0].lineId) : '';
+                  setConsumptionColourBlocks((prev) => [...prev, createEmptyColourBlock(nextLineId)]);
+                }}
+                title={noMoreColoursLeft ? 'All colour lines in this PO are already added' : 'Add another colour line'}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Colour Line</span>
+              </button>
+            </div>
+
+            {consumptionColourBlocks.map((block, bIdx) => {
+              const poLines = allPoLines;
+              const usedByOtherBlocks = new Set(
+                consumptionColourBlocks
+                  .filter((b) => b.id !== block.id && b.poLineId)
+                  .map((b) => b.poLineId)
+              );
+              const colourInfo = getColourLineInwardInfo(block.poLineId);
+
+              return (
+                <div key={block.id} className="border border-slate-300 rounded-xl bg-white overflow-visible shadow-2xs">
+                  {/* Colour Line Header */}
+                  <div className="px-3.5 py-2.5 bg-slate-100/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+                      <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">
+                        Colour #{bIdx + 1}
+                      </span>
+                      {selectedConsumptionPo ? (
+                        <select
+                          value={block.poLineId}
+                          onChange={(e) => {
+                            const nextLineId = e.target.value;
+                            setConsumptionColourBlocks((prev) =>
+                              prev.map((b) => (b.id === block.id ? { ...b, poLineId: nextLineId } : b))
+                            );
+                          }}
+                          className="flex-1 h-8 bg-white border border-slate-300 rounded-lg px-2 text-xs font-semibold text-slate-900 cursor-pointer"
+                        >
+                          <option value="">-- Select Colour Line --</option>
+                          {[...poLines]
+                            .filter((cl) => !usedByOtherBlocks.has(cl.id || cl.lineId))
+                            .sort((a, b) =>
+                              (a.colourName || '').localeCompare(b.colourName || '', undefined, {
+                                numeric: true,
+                                sensitivity: 'base'
+                              })
+                            )
+                            .map((cl) => {
+                            const lid = cl.id || cl.lineId;
+                            return (
+                              <option key={lid} value={lid}>
+                                {cl.colourName} ({cl.processType}) — Ordered: {cl.quantity} {cl.unit}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      ) : (
+                        <span className="text-xs text-slate-500 font-medium">General / Direct Chemical Consumption</span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConsumptionColourBlocks((prev) =>
+                            prev.map((b) =>
+                              b.id === block.id
+                                ? { ...b, chemicalLines: [...b.chemicalLines, createEmptyChemLine()] }
+                                : b
+                            )
+                          )
+                        }
+                        className="px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-[#1F4E79] border border-blue-200 text-[11px] font-bold cursor-pointer"
+                      >
+                        + Add Chemical
+                      </button>
+                      {consumptionColourBlocks.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConsumptionColourBlocks((prev) => prev.filter((b) => b.id !== block.id))
+                          }
+                          className="px-2 py-1 rounded text-rose-600 hover:bg-rose-50 text-[11px] font-bold cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Selected Colour Line Details */}
+                  {colourInfo && (
+                    <div className="px-3.5 py-2 bg-blue-50/60 border-b border-blue-100 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span><strong>Colour:</strong> {colourInfo.colourName}</span>
+                        <span><strong>Process:</strong> {colourInfo.processType}</span>
+                        <span><strong>Ordered:</strong> {colourInfo.orderedQty} {colourInfo.unit}</span>
+                        <span className="text-emerald-700 font-bold">
+                          Inward Qty: {colourInfo.inwardQty} {colourInfo.unit}
+                        </span>
+                        <span><strong>Rate:</strong> ₹{colourInfo.rate}</span>
+                      </div>
+                      {colourInfo.dcDetails.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {colourInfo.dcDetails.map((d, dIdx) => (
+                            <span key={dIdx} className="px-1.5 py-0.5 rounded bg-white border border-blue-200 font-mono text-[10px] text-[#1F4E79]">
+                              {d.inwardNo} (DC {d.customerDcNo}: {d.qty})
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Chemical Lines inside this Colour Line */}
+                  <div className="p-3 space-y-2.5">
+                    {block.chemicalLines.map((cl, cIdx) => {
+                      const chemObj = chemicals.find((c) => c.id === cl.itemId || c.itemId === cl.itemId);
+                      const baseUnit = chemObj?.baseUnit || 'kg';
+                      const compatUnits = getCompatibleUnits(baseUnit);
+                      const availInBase = Number(chemObj?.currentStock || 0);
+                      const availInSelected = convertQuantity(availInBase, baseUnit, cl.unit);
+                      const avgRateInSelected = convertRate(Number(chemObj?.defaultPurchaseRate || 0), baseUnit, cl.unit);
+                      const effectiveRate = parseFloat(String(cl.rate)) > 0 ? parseFloat(String(cl.rate)) : avgRateInSelected;
+                      const lineWorth = Math.round((Number(cl.quantity) || 0) * effectiveRate * 100) / 100;
+
+                      return (
+                        <div key={cl.id} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end p-3 rounded-lg bg-slate-50 border border-slate-200">
+                          <div className="md:col-span-6">
+                            <div className="flex items-center justify-between mb-1">
+                              <label className="text-[10px] font-bold uppercase text-slate-600">
+                                Chemical #{cIdx + 1} *
+                              </label>
+                              {chemObj && (
+                                <span className={`text-[10px] font-mono font-bold ${availInSelected <= 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                                  Stock: {availInSelected.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {cl.unit}
+                                  {avgRateInSelected > 0 ? ` • Avg ₹${avgRateInSelected.toFixed(2)}/${cl.unit}` : ''}
+                                </span>
+                              )}
+                            </div>
+                            <SearchableChemicalSelect
+                              value={cl.itemId}
+                              items={chemicals}
+                              onSelect={(item) => {
+                                const newUnit = item.baseUnit || 'kg';
+                                const initR = item.defaultPurchaseRate || 0;
+                                setConsumptionColourBlocks((prev) =>
+                                  prev.map((b) =>
+                                    b.id === block.id
+                                      ? {
+                                          ...b,
+                                          chemicalLines: b.chemicalLines.map((row) =>
+                                            row.id === cl.id
+                                              ? { ...row, itemId: item.id || item.itemId, unit: newUnit, rate: initR > 0 ? initR : '' }
+                                              : row
+                                          )
+                                        }
+                                      : b
+                                  )
+                                );
+                              }}
+                            />
+                          </div>
+
+                          <div className="md:col-span-2">
+                            <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
+                              Qty *
+                            </label>
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={cl.quantity}
+                              onChange={(e) => {
+                                const val = e.target.value === '' ? '' : parseFloat(e.target.value);
+                                setConsumptionColourBlocks((prev) =>
+                                  prev.map((b) =>
+                                    b.id === block.id
+                                      ? {
+                                          ...b,
+                                          chemicalLines: b.chemicalLines.map((row) =>
+                                            row.id === cl.id ? { ...row, quantity: val } : row
+                                          )
+                                        }
+                                      : b
+                                  )
+                                );
+                              }}
+                              placeholder="0.00"
+                              required
+                              className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-bold text-slate-900"
+                            />
+                          </div>
+
+                          <div className="md:col-span-3">
+                            <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
+                              Unit
+                            </label>
+                            <select
+                              value={cl.unit}
+                              onChange={(e) => {
+                                const newUnit = e.target.value;
+                                const oldUnit = cl.unit;
+                                setConsumptionColourBlocks((prev) =>
+                                  prev.map((b) =>
+                                    b.id === block.id
+                                      ? {
+                                          ...b,
+                                          chemicalLines: b.chemicalLines.map((row) => {
+                                            if (row.id !== cl.id) return row;
+                                            const convertedQty =
+                                              row.quantity !== '' && !isNaN(Number(row.quantity))
+                                                ? convertQuantity(Number(row.quantity), oldUnit, newUnit)
+                                                : '';
+                                            const convertedRate =
+                                              row.rate !== '' && !isNaN(Number(row.rate))
+                                                ? Math.round(convertRate(Number(row.rate), oldUnit, newUnit) * 10000) / 10000
+                                                : '';
+                                            return { ...row, unit: newUnit, quantity: convertedQty, rate: convertedRate };
+                                          })
+                                        }
+                                      : b
+                                  )
+                                );
+                              }}
+                              className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-bold text-slate-800 cursor-pointer"
+                            >
+                              {compatUnits.map((u) => (
+                                <option key={u.value} value={u.value}>
+                                  {u.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="md:col-span-1 flex items-center justify-between md:justify-end gap-1 pb-1.5">
+                            <span className="text-[11px] font-mono font-bold text-slate-700 md:hidden">
+                              {formatCurrency(lineWorth)}
+                            </span>
+                            {block.chemicalLines.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConsumptionColourBlocks((prev) =>
+                                    prev.map((b) =>
+                                      b.id === block.id
+                                        ? { ...b, chemicalLines: b.chemicalLines.filter((r) => r.id !== cl.id) }
+                                        : b
+                                    )
+                                  )
+                                }
+                                className="px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+            );
+          })()}
+
+          {/* Remarks */}
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
+              Remarks / Recipe Notes
+            </label>
+            <textarea
+              rows={2}
+              value={consumptionRemarks}
+              onChange={(e) => setConsumptionRemarks(e.target.value)}
+              placeholder="Recipe specifications, shade remarks, or processing notes..."
+              className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
+            />
+          </div>
+
           {/* Modal Footer */}
-          <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
+          <div className="flex flex-wrap justify-between items-center gap-2.5 pt-4 border-t border-slate-100">
             <button
               type="button"
               disabled={consumptionSubmitting}
-              onClick={() => setIsConsumptionModalOpen(false)}
-              className="h-9 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition"
+              onClick={handleSaveAsDraft}
+              className="h-9 px-4 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold transition cursor-pointer"
             >
-              Cancel
+              Save as Draft
             </button>
-            <button
-              type="submit"
-              disabled={
-                consumptionSubmitting ||
-                availableStockForSelected <= 0 ||
-                Number(consumptionQuantity || 0) > availableStockForSelected
-              }
-              className="h-9 px-5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs cursor-pointer disabled:opacity-50"
-            >
-              {consumptionSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-              <span>{consumptionSubmitting ? 'Recording...' : 'Confirm & Deduct Stock'}</span>
-            </button>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                disabled={consumptionSubmitting}
+                onClick={() => setIsConsumptionModalOpen(false)}
+                className="h-9 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={consumptionSubmitting}
+                className="h-9 px-5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs cursor-pointer disabled:opacity-50"
+              >
+                {consumptionSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                <span>{consumptionSubmitting ? 'Recording...' : 'Confirm & Deduct Stock'}</span>
+              </button>
+            </div>
           </div>
         </form>
 
@@ -2873,8 +4108,8 @@ const ChemicalEntryContent: React.FC = () => {
       <Modal
         isOpen={isWoodModalOpen}
         onClose={() => !woodSubmitting && setIsWoodModalOpen(false)}
-        title="Record Raw Wood Usage"
-        maxWidth="lg"
+        title={editingWoodDraftId ? 'Edit Draft Raw Wood Usage' : 'Record Raw Wood Usage'}
+        maxWidth="5xl"
       >
         <form onSubmit={handleWoodSubmit} className="space-y-4">
           {woodError && (
@@ -2884,10 +4119,10 @@ const ChemicalEntryContent: React.FC = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Usage Date */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+          {/* Row 1: Usage Date, Stage, Boiler Machine (only boiler machines), Operator */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-2">
+              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                 Usage Date <span className="text-rose-500">*</span>
               </label>
               <input
@@ -2895,19 +4130,18 @@ const ChemicalEntryContent: React.FC = () => {
                 value={woodDate}
                 onChange={(e) => setWoodDate(e.target.value)}
                 required
-                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
               />
             </div>
 
-            {/* Boiler Purpose / Stage */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+            <div className="lg:col-span-3">
+              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                 Boiler / Purpose Stage
               </label>
               <select
                 value={woodBoilerStage}
                 onChange={(e) => setWoodBoilerStage(e.target.value)}
-                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
+                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
               >
                 <option value="Steam Generation (Boiler)">Steam Generation (Boiler)</option>
                 <option value="High Pressure Steam">High Pressure Steam</option>
@@ -2919,186 +4153,30 @@ const ChemicalEntryContent: React.FC = () => {
               </select>
             </div>
 
-            {/* Raw Wood Item Selector */}
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Select Raw Wood Item <span className="text-rose-500">*</span>
+            <div className="lg:col-span-4">
+              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Boiler Machine No
               </label>
-              <SearchableWoodSelect
-                value={woodItemId}
-                items={woodItems}
-                onSelect={handleSelectWoodItem}
-              />
-
-              {/* Real-time stock display */}
-              {selectedConsumptionWood && (
-                <div
-                  className={`mt-2 p-2.5 rounded-lg border flex items-center justify-between text-xs ${
-                    availableStockForSelectedWood <= 0
-                      ? 'bg-rose-50 border-rose-200 text-rose-800'
-                      : availableStockForSelectedWood <=
-                        (selectedConsumptionWood.reorderLevel ||
-                          selectedConsumptionWood.minimumStockLevel ||
-                          0)
-                      ? 'bg-amber-50 border-amber-200 text-amber-800'
-                      : 'bg-slate-50 border-slate-200 text-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <Factory className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span>
-                      Warehouse Stock:{' '}
-                      <strong className="font-mono text-slate-900 text-sm">
-                        {availableStockInSelectedWoodUnit.toLocaleString('en-IN', { maximumFractionDigits: 3 })}{' '}
-                        {woodUnit}
-                      </strong>
-                      {normalizeUnit(woodUnit) !== normalizeUnit(selectedConsumptionWood.baseUnit || 't') && (
-                        <span className="text-slate-500 font-normal ml-1.5 text-[11px]">
-                          (= {availableStockForSelectedWood.toLocaleString('en-IN', { maximumFractionDigits: 3 })}{' '}
-                          {selectedConsumptionWood.baseUnit || 't'} in warehouse base unit)
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                  {availableStockForSelectedWood <= 0 && (
-                    <span className="text-[11px] font-bold text-rose-600">
-                      Out of stock! Cannot record consumption.
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Consumed Quantity */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Consumed Quantity <span className="text-rose-500">*</span>
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  step={woodUnit === 'kg' ? '0.1' : '0.001'}
-                  min="0.001"
-                  max={availableStockInSelectedWoodUnit > 0 ? availableStockInSelectedWoodUnit : undefined}
-                  value={woodQuantity}
-                  onChange={(e) =>
-                    setWoodQuantity(e.target.value === '' ? '' : parseFloat(e.target.value))
-                  }
-                  placeholder={woodUnit === 'kg' ? '0.0' : '0.000'}
-                  required
-                  className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-bold text-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                />
-                <select
-                  value={woodUnit}
-                  onChange={(e) => handleWoodUnitChange(e.target.value)}
-                  className="h-10 w-28 sm:w-32 px-2.5 bg-slate-100 hover:bg-slate-200/80 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer transition shadow-2xs shrink-0"
-                  title="Change consumed unit"
-                >
-                  {compatibleWoodUnits.map((u) => (
-                    <option key={u.value} value={u.value}>
-                      {u.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Rate / Unit */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                  Rate / Unit (₹)
-                </label>
-                {avgRateInSelectedWoodUnit > 0 ? (
-                  <span className="text-[10px] text-slate-500 font-medium">
-                    Avg: ₹{(avgRateInSelectedWoodUnit >= 1 ? avgRateInSelectedWoodUnit.toFixed(2) : avgRateInSelectedWoodUnit.toFixed(4))}/{woodUnit}
-                  </span>
-                ) : null}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-10 h-10 flex items-center justify-center bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 shrink-0">
-                  ₹
-                </span>
-                <input
-                  type="number"
-                  step="0.0001"
-                  min="0"
-                  value={woodRate}
-                  onChange={(e) =>
-                    setWoodRate(e.target.value === '' ? '' : parseFloat(e.target.value))
-                  }
-                  placeholder={
-                    avgRateInSelectedWoodUnit > 0
-                      ? String(avgRateInSelectedWoodUnit >= 1 ? avgRateInSelectedWoodUnit.toFixed(2) : avgRateInSelectedWoodUnit.toFixed(4))
-                      : '0.00'
-                  }
-                  className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-bold font-mono text-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Total Material Worth Highlight */}
-            <div className="md:col-span-2 bg-gradient-to-r from-slate-50 to-slate-100/70 border border-slate-200 rounded-xl p-3 flex items-center justify-between shadow-2xs">
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Total Wood Worth
-                </span>
-                <span className="text-xs text-slate-600 font-medium">
-                  {Number(woodQuantity) || 0} {woodUnit} @ ₹
-                  {(
-                    Number(woodRate) ||
-                    avgRateInSelectedWoodUnit ||
-                    0
-                  ).toLocaleString('en-IN', { maximumFractionDigits: 4 })}
-                  /{woodUnit}
-                </span>
-              </div>
-              <div className="text-base font-black text-slate-900 font-mono">
-                {formatCurrency(
-                  Math.round(
-                    (Number(woodQuantity) || 0) *
-                      (Number(woodRate) ||
-                        avgRateInSelectedWoodUnit ||
-                        0) *
-                      100
-                  ) / 100
-                )}
-              </div>
-            </div>
-
-            {/* Boiler / Machine No - Fetched from Machine Master */}
-            <div className="md:col-span-2">
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                  Boiler / Machine No
-                </label>
-                <span className="text-[10px] text-slate-400 font-medium">
-                  General Settings &gt; Machine Master
-                </span>
-              </div>
-
               {isCustomWoodBoiler ? (
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={woodBoilerNo}
-                      onChange={(e) => setWoodBoilerNo(e.target.value)}
-                      placeholder="e.g. Boiler-01"
-                      className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCustomWoodBoiler(false);
-                        const initialBoiler = boilerMachines[0] || activeMachines[0];
-                        setWoodBoilerNo(initialBoiler ? `${initialBoiler.machineId} - ${initialBoiler.name}` : '');
-                      }}
-                      className="h-10 px-2.5 text-xs text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 cursor-pointer"
-                    >
-                      Choose from Master
-                    </button>
-                  </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={woodBoilerNo}
+                    onChange={(e) => setWoodBoilerNo(e.target.value)}
+                    placeholder="e.g. Boiler-01"
+                    className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCustomWoodBoiler(false);
+                      const initialBoiler = boilerMachines[0];
+                      setWoodBoilerNo(initialBoiler ? `${initialBoiler.machineId} - ${initialBoiler.name}` : '');
+                    }}
+                    className="h-10 px-2.5 text-xs text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 cursor-pointer"
+                  >
+                    Master
+                  </button>
                 </div>
               ) : (
                 <select
@@ -3111,135 +4189,174 @@ const ChemicalEntryContent: React.FC = () => {
                       setWoodBoilerNo(e.target.value);
                     }
                   }}
-                  className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-semibold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
+                  className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-semibold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
                 >
-                  <option value="">-- Select Boiler Machine from Machine Master --</option>
-                  {boilerMachines.length > 0 && (
-                    <optgroup label="Boiler Machines (Machine Master)">
-                      {boilerMachines.map((m) => (
-                        <option key={m.id} value={`${m.machineId} - ${m.name}`}>
-                          {m.machineId} · {m.name} {m.capacity ? `(${m.capacity})` : ''} [{m.modelYear}]
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {otherMachinesForWood.length > 0 && (
-                    <optgroup label="Other Machines (Machine Master)">
-                      {otherMachinesForWood.map((m) => (
-                        <option key={m.id} value={`${m.machineId} - ${m.name}`}>
-                          {m.machineId} · {m.name} ({m.processType}) {m.capacity ? `(${m.capacity})` : ''} [{m.modelYear}]
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <option value="__CUSTOM__">+ Enter Custom Machine...</option>
+                  <option value="">-- Select Boiler Machine --</option>
+                  {boilerMachines.map((m) => (
+                    <option key={m.id} value={`${m.machineId} - ${m.name}`}>
+                      {m.machineId} · {m.name} {m.capacity ? `(${m.capacity})` : ''}
+                    </option>
+                  ))}
+                  <option value="__CUSTOM__">+ Enter Custom Boiler...</option>
                 </select>
-              )}
-
-              {/* Selected Machine Detail Pill */}
-              {selectedWoodBoilerMachine && !isCustomWoodBoiler && (
-                <div className="mt-2 px-3 py-2 rounded-lg bg-amber-50/80 border border-amber-200/80 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-md bg-amber-100 flex items-center justify-center text-amber-800 shrink-0">
-                      <Factory className="w-3.5 h-3.5" />
-                    </div>
-                    <div>
-                      <span className="font-bold text-slate-900">{selectedWoodBoilerMachine.name}</span>
-                      <span className="font-mono text-slate-500 text-[11px] ml-1.5">({selectedWoodBoilerMachine.machineId})</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 text-[10px] text-amber-900 font-medium">
-                    {selectedWoodBoilerMachine.capacity && (
-                      <span className="font-mono bg-amber-100/90 px-2 py-0.5 rounded border border-amber-200/50">
-                        Cap: {selectedWoodBoilerMachine.capacity}
-                      </span>
-                    )}
-                    <span className="font-mono bg-amber-100/90 px-2 py-0.5 rounded border border-amber-200/50">
-                      Model: {selectedWoodBoilerMachine.modelYear}
-                    </span>
-                  </div>
-                </div>
               )}
             </div>
 
-            {/* Operator Name - NO DEFAULT VALUE */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Operator / Person Responsible
+            <div className="lg:col-span-3">
+              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Operator Name
               </label>
               <input
                 type="text"
                 value={woodOperatorName}
                 onChange={(e) => setWoodOperatorName(e.target.value)}
                 placeholder="Operator name"
-                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
-              />
-            </div>
-
-            {/* Operating Shift Timing: Start Time & End Time */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Operating Shift Timing
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="relative">
-                  <input
-                    type="time"
-                    value={woodStartTime}
-                    onChange={(e) => setWoodStartTime(e.target.value)}
-                    className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                    title="Start Time"
-                  />
-                  <span className="absolute -top-1.5 left-2 bg-white px-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                    Start
-                  </span>
-                </div>
-                <div className="relative">
-                  <input
-                    type="time"
-                    value={woodEndTime}
-                    onChange={(e) => setWoodEndTime(e.target.value)}
-                    className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                    title="End Time"
-                  />
-                  <span className="absolute -top-1.5 left-2 bg-white px-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                    End
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Remarks */}
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Remarks / Shift Notes
-              </label>
-              <textarea
-                rows={2}
-                value={woodRemarks}
-                onChange={(e) => setWoodRemarks(e.target.value)}
-                placeholder="Boiler pressure readings, steam consumption notes, or shift handover remarks..."
-                className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
               />
             </div>
           </div>
 
+          {/* Row 2: Raw Wood Item, Consumed Quantity & Unit, Start-End Time (All evenly aligned 4+4+4) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+            <div className="lg:col-span-4">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider">
+                  Raw Wood Item <span className="text-rose-500">*</span>
+                </label>
+                {selectedConsumptionWood && (
+                  <span
+                    className={`text-[11px] font-semibold ${
+                      availableStockForSelectedWood <= 0 ? 'text-rose-600' : 'text-emerald-700'
+                    }`}
+                  >
+                    Stock: {availableStockInSelectedWoodUnit.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {woodUnit}
+                    {avgRateInSelectedWoodUnit > 0
+                      ? ` · ₹${avgRateInSelectedWoodUnit >= 1 ? avgRateInSelectedWoodUnit.toFixed(2) : avgRateInSelectedWoodUnit.toFixed(4)}/${woodUnit}`
+                      : ''}
+                  </span>
+                )}
+              </div>
+              <SearchableWoodSelect
+                value={woodItemId}
+                items={woodItems}
+                onSelect={handleSelectWoodItem}
+              />
+            </div>
+
+            <div className="lg:col-span-4">
+              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Consumed Quantity &amp; Unit <span className="text-rose-500">*</span>
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  max={availableStockInSelectedWoodUnit > 0 ? availableStockInSelectedWoodUnit : undefined}
+                  value={woodQuantity}
+                  onChange={(e) =>
+                    setWoodQuantity(e.target.value === '' ? '' : parseFloat(e.target.value))
+                  }
+                  placeholder={woodUnit === 'kg' ? '0.0' : '0.000'}
+                  required
+                  className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-bold text-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                />
+                <select
+                  value={woodUnit}
+                  onChange={(e) => handleWoodUnitChange(e.target.value)}
+                  className="h-10 w-32 px-2 bg-slate-100 hover:bg-slate-200/80 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer shrink-0"
+                  title="Change consumed unit"
+                >
+                  {compatibleWoodUnits.map((u) => (
+                    <option key={u.value} value={u.value}>
+                      {u.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="lg:col-span-4">
+              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Start &amp; End Time
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="time"
+                  value={woodStartTime}
+                  onChange={(e) => setWoodStartTime(e.target.value)}
+                  className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  title="Start Time"
+                />
+                <input
+                  type="time"
+                  value={woodEndTime}
+                  onChange={(e) => setWoodEndTime(e.target.value)}
+                  className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  title="End Time"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Total Wood Worth Highlight (Auto-calculated from Warehouse Avg Cost) */}
+          <div className="bg-gradient-to-r from-slate-50 to-slate-100/70 border border-slate-200 rounded-xl p-3 flex items-center justify-between shadow-2xs">
+            <div>
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                Total Wood Worth (Warehouse Avg Cost)
+              </span>
+              <span className="text-xs text-slate-600 font-medium">
+                {Number(woodQuantity) || 0} {woodUnit} @ ₹
+                {(avgRateInSelectedWoodUnit || 0).toLocaleString('en-IN', { maximumFractionDigits: 4 })}
+                /{woodUnit}
+              </span>
+            </div>
+            <div className="text-base font-black text-slate-900 font-mono">
+              {formatCurrency(
+                Math.round((Number(woodQuantity) || 0) * (avgRateInSelectedWoodUnit || 0) * 100) / 100
+              )}
+            </div>
+          </div>
+
+          {/* Remarks */}
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
+              Remarks / Shift Notes
+            </label>
+            <textarea
+              rows={2}
+              value={woodRemarks}
+              onChange={(e) => setWoodRemarks(e.target.value)}
+              placeholder="Boiler pressure readings, steam consumption notes, or shift handover remarks..."
+              className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
+            />
+          </div>
+
           {/* Modal Footer */}
-          <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
+          <div className="flex flex-wrap justify-end gap-2.5 pt-4 border-t border-slate-100">
             <button
               type="button"
               disabled={woodSubmitting}
               onClick={() => setIsWoodModalOpen(false)}
-              className="h-9 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition"
+              className="h-9 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition cursor-pointer"
             >
               Cancel
+            </button>
+            <button
+              type="button"
+              disabled={woodSubmitting}
+              onClick={handleSaveWoodAsDraft}
+              className="h-9 px-4 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Save as Draft</span>
             </button>
             <button
               type="submit"
               disabled={
                 woodSubmitting ||
                 availableStockForSelectedWood <= 0 ||
-                Number(woodQuantity || 0) > availableStockForSelectedWood
+                Number(woodQuantity || 0) > availableStockInSelectedWoodUnit
               }
               className="h-9 px-5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs cursor-pointer disabled:opacity-50"
             >

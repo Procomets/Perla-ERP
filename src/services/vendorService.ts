@@ -480,8 +480,13 @@ export class VendorService {
       }
     });
 
-    // Apply Client-Side / Query filtering
-    let filtered = [...allVendors];
+    // Apply Client-Side / Query filtering & ascending companyName sort
+    let filtered = [...allVendors].sort((a, b) =>
+      (a.companyName || '').localeCompare(b.companyName || '', undefined, {
+        numeric: true,
+        sensitivity: 'base'
+      })
+    );
 
     if (filters.searchQuery && filters.searchQuery.trim().length > 0) {
       const q = filters.searchQuery.trim().toLowerCase();

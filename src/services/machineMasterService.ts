@@ -127,8 +127,14 @@ export class MachineMasterService {
         const data = docSnap.data();
         const list = Array.isArray(data?.machines) ? data.machines : [];
         if (list.length > 0) {
-          setLocalMachineCache(list);
-          return list;
+          const sorted = [...list].sort((a, b) =>
+            `${a.machineId || ''} ${a.name || ''}`.localeCompare(`${b.machineId || ''} ${b.name || ''}`, undefined, {
+              numeric: true,
+              sensitivity: 'base'
+            })
+          );
+          setLocalMachineCache(sorted);
+          return sorted;
         }
       }
 

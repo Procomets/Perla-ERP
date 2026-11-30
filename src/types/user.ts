@@ -5,6 +5,7 @@ export type ModuleId =
   | 'po'
   | 'sample-po'
   | 'sample-outward'
+  | 'sample-statement'
   | 'sample-invoice'
   | 'inward'
   | 'outward'

@@ -83,12 +83,17 @@ export class HsnMasterService {
         const data = docSnap.data();
         const items = Array.isArray(data?.items) ? data.items : [];
         if (items.length > 0) {
-          saveLocalHsnCache(items);
-          return items;
+          const sorted = [...items].sort((a, b) =>
+            (a.hsnNo || '').localeCompare(b.hsnNo || '', undefined, { numeric: true, sensitivity: 'base' })
+          );
+          saveLocalHsnCache(sorted);
+          return sorted;
         }
       }
       // If doc does not exist yet, seed with defaults
-      const seeded = DEFAULT_HSN_SEEDS;
+      const seeded = [...DEFAULT_HSN_SEEDS].sort((a, b) =>
+        (a.hsnNo || '').localeCompare(b.hsnNo || '', undefined, { numeric: true, sensitivity: 'base' })
+      );
       try {
         await setDoc(this.getDocRef(), { items: seeded }, { merge: true });
       } catch (err) {
@@ -122,8 +127,11 @@ export class HsnMasterService {
           const data = snapshot.data();
           const items = Array.isArray(data?.items) ? data.items : [];
           if (items.length > 0) {
-            saveLocalHsnCache(items);
-            callback(items);
+            const sorted = [...items].sort((a, b) =>
+              (a.hsnNo || '').localeCompare(b.hsnNo || '', undefined, { numeric: true, sensitivity: 'base' })
+            );
+            saveLocalHsnCache(sorted);
+            callback(sorted);
             return;
           }
         }

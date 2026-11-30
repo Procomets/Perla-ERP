@@ -715,6 +715,14 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
       }
     }
 
+    const sortBySearchText = (a: SelectOption, b: SelectOption) => {
+      const pa = a.meta as PurchaseOrder | undefined;
+      const pb = b.meta as PurchaseOrder | undefined;
+      const ka = `${pa?.styleNo || pa?.styleNumber || ''} ${pa?.poNumber || ''}`;
+      const kb = `${pb?.styleNo || pb?.styleNumber || ''} ${pb?.poNumber || ''}`;
+      return ka.localeCompare(kb, undefined, { numeric: true, sensitivity: 'base' });
+    };
+
     const groups: SelectOptionGroup[] = [];
     if (selectedCustomerId) {
       if (matchingCurrentCustomer.length > 0) {
@@ -723,14 +731,14 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
             ? `Purchase Orders for ${selectedCustomer.companyName} (Available Stock)`
             : 'Purchase Orders For Selected Company (Available Stock)',
           isHighlighted: true,
-          options: matchingCurrentCustomer
+          options: [...matchingCurrentCustomer].sort(sortBySearchText)
         });
       }
     } else {
       if (matchingCurrentCustomer.length > 0 || otherCustomers.length > 0) {
         groups.push({
           title: `All Available Style Numbers / Purchase Orders (${eligiblePos.length})`,
-          options: [...matchingCurrentCustomer, ...otherCustomers]
+          options: [...matchingCurrentCustomer, ...otherCustomers].sort(sortBySearchText)
         });
       }
     }
@@ -1179,8 +1187,8 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
                 required
                 placeholder=""
                 value={customVehicleNumber}
-                onChange={(e) => setCustomVehicleNumber(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-lg text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#1F4E79] font-medium text-slate-900"
+                onChange={(e) => setCustomVehicleNumber(e.target.value.toUpperCase())}
+                className="w-full bg-white border border-slate-200 rounded-lg text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#1F4E79] font-medium text-slate-900 uppercase"
                 autoFocus
               />
               <p className="text-[11px] text-slate-400 mt-1">

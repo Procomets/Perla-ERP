@@ -326,19 +326,34 @@ export const InwardForm: React.FC<InwardFormProps> = ({
         eligibleCustomers.find((c) => (c.vendorId || c.id) === selectedCustomerId)?.companyName ||
         'Selected Company';
 
+      const sortedCompanyPOs = [...companyPOs].sort((a, b) =>
+        `${a.styleNo || a.styleNumber || ''} ${a.poNumber || ''}`.localeCompare(
+          `${b.styleNo || b.styleNumber || ''} ${b.poNumber || ''}`,
+          undefined,
+          { numeric: true, sensitivity: 'base' }
+        )
+      );
+
       return [
         {
-          title: `POs for ${currentCompanyName} (${companyPOs.length})`,
-          options: companyPOs.map((p) => toPoOption(p, currentCompanyName))
+          title: `POs for ${currentCompanyName} (${sortedCompanyPOs.length})`,
+          options: sortedCompanyPOs.map((p) => toPoOption(p, currentCompanyName))
         }
       ];
     }
 
     // When no company is selected, show all style numbers / POs applicable for inward
+    const sortedEligible = [...eligiblePos].sort((a, b) =>
+      `${a.styleNo || a.styleNumber || ''} ${a.poNumber || ''}`.localeCompare(
+        `${b.styleNo || b.styleNumber || ''} ${b.poNumber || ''}`,
+        undefined,
+        { numeric: true, sensitivity: 'base' }
+      )
+    );
     return [
       {
-        title: `All Available Style Numbers / Purchase Orders (${eligiblePos.length})`,
-        options: eligiblePos.map((p) => toPoOption(p))
+        title: `All Available Style Numbers / Purchase Orders (${sortedEligible.length})`,
+        options: sortedEligible.map((p) => toPoOption(p))
       }
     ];
   }, [eligiblePos, selectedCustomerId, eligibleCustomers]);

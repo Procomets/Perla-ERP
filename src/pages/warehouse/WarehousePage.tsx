@@ -37,6 +37,7 @@ import {
   ArrowUpDown,
   SlidersHorizontal,
   Check,
+  Loader2,
   X
 } from 'lucide-react';
 import ExcelJS from 'exceljs';
@@ -206,6 +207,34 @@ const SearchableItemSelect: React.FC<SearchableItemSelectProps> = ({
       )}
     </div>
   );
+};
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const toDateTimeLocalValue = (raw?: string): string => {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed)) {
+    return trimmed.slice(0, 16);
+  }
+  const dmyMatch = trimmed.match(/^(\d{2})[/-](\d{2})[/-](\d{4})\s+(\d{2}):(\d{2})/);
+  if (dmyMatch) {
+    const [, dd, mm, yyyy, hh, min] = dmyMatch;
+    return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+  }
+  return '';
+};
+
+const formatWeighbridgeDateTime = (raw?: string): string => {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (isoMatch) {
+    const [, yyyy, mm, dd, hh, min] = isoMatch;
+    const monthName = MONTHS_SHORT[Number(mm) - 1] || mm;
+    return `${dd}-${monthName}-${yyyy} ${hh}:${min}`;
+  }
+  return trimmed;
 };
 
 interface WarehousePageProps {
@@ -969,16 +998,22 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
     return { gross, tare, nett, totalAmt, charges };
   }, [filteredFirewoodPurchases]);
 
-  // Export to Excel using exceljs
+  // Export to Excel using exceljs with company header & store balance health colours
   const handleExportExcel = async () => {
     try {
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Warehouse Stock');
 
-      worksheet.mergeCells('A1:H1');
+      const totalValue = filteredStockItems.reduce(
+        (sum, it) => sum + (Number(it.availableStock) || 0) * (Number(it.averageRate) || 0),
+        0
+      );
+
+      // Company Header Row (A1:J1)
+      worksheet.mergeCells('A1:J1');
       const titleCell = worksheet.getCell('A1');
-      titleCell.value = 'PERLA TEXTILES PROCESSORS - WAREHOUSE MANAGEMENT OVERVIEW';
-      titleCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+      titleCell.value = 'PERLA TEXTILES PROCESSOR — WAREHOUSE STOCK OVERVIEW';
+      titleCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
       titleCell.fill = {
         type: 'pattern',
         pattern: 'solid',
@@ -987,7 +1022,18 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
       titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
       worksheet.getRow(1).height = 32;
 
-      worksheet.addRow([]);
+      // Subtitle / Meta Row (A2:J2)
+      worksheet.mergeCells('A2:J2');
+      const subCell = worksheet.getCell('A2');
+      subCell.value = `Generated: ${formatDate(new Date().toISOString().split('T')[0])}  |  Items: ${filteredStockItems.length}  |  Total Inventory Value: ${formatCurrency(totalValue)}`;
+      subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF1F4E79' } };
+      subCell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFEBF3FA' }
+      };
+      subCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      worksheet.getRow(2).height = 22;
 
       const headers = [
         'Item Code',
@@ -998,40 +1044,135 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
         'Min. Alert Stock',
         'Health Status',
         'Avg. Cost (₹)',
+        'Stock Value (₹)',
         'Last Received'
       ];
 
       const headerRow = worksheet.addRow(headers);
       headerRow.height = 24;
-      headerRow.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
-      headerRow.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FF2D3748' }
+      headerRow.eachCell((cell) => {
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF1F4E79' } };
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FFDCE9F5' }
+        };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          bottom: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          left: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          right: { style: 'thin', color: { argb: 'FF93C5FD' } }
+        };
+      });
+
+      const getHealthStyle = (status?: StockHealthStatus) => {
+        if (status === 'Out Of Stock') {
+          return { fill: 'FFFEE2E2', text: 'FF991B1B', badgeFill: 'FFFECACA' };
+        }
+        if (status === 'Critical') {
+          return { fill: 'FFFFEDD5', text: 'FF9A3412', badgeFill: 'FFFED7AA' };
+        }
+        if (status === 'Low Stock') {
+          return { fill: 'FFFEF3C7', text: 'FF92400E', badgeFill: 'FFFDE68A' };
+        }
+        return { fill: 'FFECFDF5', text: 'FF065F46', badgeFill: 'FFD1FAE5' };
       };
 
       filteredStockItems.forEach((it) => {
+        const status = it.healthStatus || 'Healthy';
+        const style = getHealthStyle(status);
+        const avgRate = Number(it.averageRate) || 0;
+        const stockVal = Math.round((Number(it.availableStock) || 0) * avgRate * 100) / 100;
+
         const row = worksheet.addRow([
           it.itemCode,
           it.itemName,
           it.categoryName || 'General',
-          it.availableStock,
+          Number(it.availableStock) || 0,
           it.baseUnit,
-          it.minimumStockLevel,
-          it.healthStatus || 'Healthy',
-          it.averageRate && it.averageRate > 0 ? it.averageRate : '—',
+          Number(it.minimumStockLevel) || 0,
+          status,
+          avgRate > 0 ? avgRate : 0,
+          stockVal,
           it.lastInwardDate ? formatDate(it.lastInwardDate) : '—'
         ]);
-        row.font = { name: 'Arial', size: 10 };
+        row.height = 21;
+
+        row.eachCell((cell, colNumber) => {
+          cell.font = {
+            name: 'Calibri',
+            size: 10,
+            bold: colNumber === 1 || colNumber === 4 || colNumber === 7,
+            color: { argb: colNumber === 4 || colNumber === 7 ? style.text : 'FF1E293B' }
+          };
+          cell.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: colNumber === 7 ? style.badgeFill : style.fill }
+          };
+          cell.alignment = {
+            vertical: 'middle',
+            horizontal:
+              colNumber === 4 || colNumber === 6 || colNumber === 8 || colNumber === 9
+                ? 'right'
+                : colNumber === 5 || colNumber === 7 || colNumber === 10
+                  ? 'center'
+                  : 'left'
+          };
+          if (colNumber === 8 || colNumber === 9) {
+            cell.numFmt = '₹#,##0.00';
+          }
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+          };
+        });
       });
 
-      worksheet.columns.forEach((col) => {
-        let maxLen = 12;
-        col.eachCell?.({ includeEmpty: false }, (cell) => {
-          const val = cell.value ? String(cell.value) : '';
-          if (val.length > maxLen) maxLen = val.length;
-        });
-        col.width = Math.min(35, maxLen + 3);
+      // Grand Total Footer Row
+      const totalRow = worksheet.addRow([
+        'TOTAL',
+        `${filteredStockItems.length} Materials`,
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        Math.round(totalValue * 100) / 100,
+        ''
+      ]);
+      totalRow.height = 24;
+      totalRow.eachCell((cell, colNumber) => {
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF1F4E79' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF3FA' } };
+        cell.alignment = {
+          vertical: 'middle',
+          horizontal: colNumber === 9 ? 'right' : 'left'
+        };
+        if (colNumber === 9) cell.numFmt = '₹#,##0.00';
+        cell.border = {
+          top: { style: 'medium', color: { argb: 'FF1F4E79' } },
+          bottom: { style: 'medium', color: { argb: 'FF1F4E79' } },
+          left: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          right: { style: 'thin', color: { argb: 'FF93C5FD' } }
+        };
+      });
+
+      worksheet.columns.forEach((col, idx) => {
+        if (idx === 0) col.width = 14;
+        else if (idx === 1) col.width = 28;
+        else if (idx === 2) col.width = 24;
+        else if (idx === 3) col.width = 16;
+        else if (idx === 4) col.width = 12;
+        else if (idx === 5) col.width = 16;
+        else if (idx === 6) col.width = 16;
+        else if (idx === 7) col.width = 16;
+        else if (idx === 8) col.width = 18;
+        else col.width = 16;
       });
 
       const buffer = await workbook.xlsx.writeBuffer();
@@ -1130,9 +1271,9 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
     setWbName(p.weighbridge?.weighbridgeName || '');
     setWbCharges(p.weighbridge?.weighbridgeCharges !== undefined ? p.weighbridge.weighbridgeCharges : '');
     setWbGrossWeightKg(p.weighbridge?.grossWeightKg !== undefined ? p.weighbridge.grossWeightKg : '');
-    setWbGrossWeightTime(p.weighbridge?.grossWeightTime || '');
+    setWbGrossWeightTime(toDateTimeLocalValue(p.weighbridge?.grossWeightTime));
     setWbTareWeightKg(p.weighbridge?.tareWeightKg !== undefined ? p.weighbridge.tareWeightKg : '');
-    setWbTareWeightTime(p.weighbridge?.tareWeightTime || '');
+    setWbTareWeightTime(toDateTimeLocalValue(p.weighbridge?.tareWeightTime));
     setWbMaterialVariety(p.weighbridge?.materialVariety || '');
     setWbRemarks(p.weighbridge?.remarks || '');
     setFormLines(
@@ -1441,7 +1582,8 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
         </div>
       </div>
 
-      {/* TOP 5 KPI CARDS (Clean Minimal Monochrome UI - No Colors) */}
+      {/* TOP 5 KPI CARDS (Shown on Warehouse & Stock Overview module only) */}
+      {activeTab === 'overview' && (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
         {/* Card 1: Total Stock */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-1.5 hover:border-slate-300 transition">
@@ -1502,37 +1644,7 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
           <div className="text-[11px] text-slate-400 font-medium">Valuation at avg. cost</div>
         </div>
       </div>
-
-      {/* TABS ROW: Stock Overview & Raw Material Purchase */}
-      <div className="flex items-center gap-8 border-b border-slate-200/90 px-1 pt-1">
-        <button
-          onClick={() => {
-            setActiveTab('overview');
-            navigate('/erp/warehouse', { replace: true });
-          }}
-          className={`pb-3 text-sm font-semibold flex items-center gap-2 transition cursor-pointer border-b-2 ${activeTab === 'overview'
-            ? 'border-slate-900 text-slate-900'
-            : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-        >
-          <Package className="w-4 h-4" />
-          <span>Stock Overview</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveTab('purchases');
-            navigate('/erp/purchases', { replace: true });
-          }}
-          className={`pb-3 text-sm font-semibold flex items-center gap-2 transition cursor-pointer border-b-2 ${activeTab === 'purchases'
-            ? 'border-slate-900 text-slate-900'
-            : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-        >
-          <ShoppingBag className="w-4 h-4" />
-          <span>Raw Material Purchase</span>
-        </button>
-      </div>
+      )}
 
       {/* SUB-HEADER / CONTROLS & FILTER BAR */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -1712,12 +1824,12 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
           </div>
         )}
 
-        {/* Right Actions: Export Excel & Add Purchase Entry (All Black Buttons) */}
+        {/* Right Actions: Export Excel (Green) & Add Purchase Entry */}
         <div className="flex items-center gap-2 ml-auto">
           {activeTab === 'overview' && (
             <button
               onClick={handleExportExcel}
-              className="bg-slate-900 hover:bg-slate-800 text-white font-semibold px-3.5 py-2 rounded-xl flex items-center gap-2 text-xs transition shadow-2xs cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3.5 py-2 rounded-xl flex items-center gap-2 text-xs transition shadow-2xs cursor-pointer"
             >
               <FileSpreadsheet className="w-4 h-4 text-white" />
               <span>Export Excel</span>
@@ -2665,7 +2777,7 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
                                       {Number(wb.grossWeightKg).toLocaleString('en-IN')} kg
                                     </div>
                                     {wb?.grossWeightTime && (
-                                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">{wb.grossWeightTime}</div>
+                                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">{formatWeighbridgeDateTime(wb.grossWeightTime)}</div>
                                     )}
                                   </>
                                 ) : (
@@ -2679,7 +2791,7 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
                                       {Number(wb.tareWeightKg).toLocaleString('en-IN')} kg
                                     </div>
                                     {wb?.tareWeightTime && (
-                                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">{wb.tareWeightTime}</div>
+                                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">{formatWeighbridgeDateTime(wb.tareWeightTime)}</div>
                                     )}
                                   </>
                                 ) : (
@@ -2919,13 +3031,13 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
                 placeholder="e.g. TN-22-BY-8901"
                 value={vehicleNo}
                 onChange={(e) => {
-                  const val = e.target.value;
+                  const val = e.target.value.toUpperCase();
                   setVehicleNo(val);
                   if (!wbVehicleNo || wbVehicleNo === vehicleNo) {
                     setWbVehicleNo(val);
                   }
                 }}
-                className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 uppercase placeholder:normal-case placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
               />
             </div>
 
@@ -3057,11 +3169,10 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
                     Gross Wt Date & Time
                   </label>
                   <input
-                    type="text"
-                    placeholder="e.g. 24/10/2026 04:46"
+                    type="datetime-local"
                     value={wbGrossWeightTime}
                     onChange={(e) => setWbGrossWeightTime(e.target.value)}
-                    className="w-full h-9 bg-white border border-amber-200 rounded-lg px-3 text-xs text-slate-800 placeholder-slate-400 font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+                    className="w-full h-9 bg-white border border-amber-200 rounded-lg px-3 text-xs text-slate-800 font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
                   />
                 </div>
 
@@ -3088,11 +3199,10 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
                     Tare Wt Date & Time
                   </label>
                   <input
-                    type="text"
-                    placeholder="e.g. 24/10/2026 07:24"
+                    type="datetime-local"
                     value={wbTareWeightTime}
                     onChange={(e) => setWbTareWeightTime(e.target.value)}
-                    className="w-full h-9 bg-white border border-amber-200 rounded-lg px-3 text-xs text-slate-800 placeholder-slate-400 font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+                    className="w-full h-9 bg-white border border-amber-200 rounded-lg px-3 text-xs text-slate-800 font-medium focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
                   />
                 </div>
               </div>
@@ -3260,26 +3370,20 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
           <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2.5">
             <button
               type="button"
+              disabled={formSubmitting}
               onClick={() => setIsPurchaseModalOpen(false)}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="button"
               disabled={formSubmitting}
-              onClick={() => handleSavePurchase('Draft')}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition cursor-pointer disabled:opacity-50"
-            >
-              Save as Draft
-            </button>
-            <button
-              type="button"
-              disabled={formSubmitting}
               onClick={() => handleSavePurchase('Confirmed')}
-              className="px-5 py-2.5 rounded-xl text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 transition shadow-2xs disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 transition shadow-2xs disabled:opacity-70 cursor-pointer"
             >
-              {formSubmitting ? 'Recording Purchase...' : 'Save & Confirm Purchase'}
+              {formSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+              <span>{formSubmitting ? 'Recording Purchase...' : 'Save & Confirm Purchase'}</span>
             </button>
           </div>
         </div>
@@ -3356,7 +3460,7 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
                       {viewingPurchase.weighbridge.grossWeightKg?.toLocaleString('en-IN') || 0} kg
                     </span>
                     {viewingPurchase.weighbridge.grossWeightTime && (
-                      <span className="text-[10px] text-slate-400 font-mono">({viewingPurchase.weighbridge.grossWeightTime})</span>
+                      <span className="text-[10px] text-slate-400 font-mono">({formatWeighbridgeDateTime(viewingPurchase.weighbridge.grossWeightTime)})</span>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
@@ -3365,7 +3469,7 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
                       {viewingPurchase.weighbridge.tareWeightKg?.toLocaleString('en-IN') || 0} kg
                     </span>
                     {viewingPurchase.weighbridge.tareWeightTime && (
-                      <span className="text-[10px] text-slate-400 font-mono">({viewingPurchase.weighbridge.tareWeightTime})</span>
+                      <span className="text-[10px] text-slate-400 font-mono">({formatWeighbridgeDateTime(viewingPurchase.weighbridge.tareWeightTime)})</span>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 pl-2 border-l border-amber-200">

@@ -323,42 +323,34 @@ export class RawMaterialPurchaseService {
     });
 
     // If this purchase was already received into warehouse stock, adjust warehouse stock for any quantity changes
-    if (existing.stockInwardCompleted && Array.isArray(lines)) {
+    if ((existing.stockInwardCompleted || existing.status === 'Received') && Array.isArray(lines)) {
       const oldLineMap = new Map<string, number>();
       (existing.lines || []).forEach((l) => oldLineMap.set(l.itemId, (oldLineMap.get(l.itemId) || 0) + (l.quantity || 0)));
 
       const newLineMap = new Map<string, number>();
-      lines.forEach((l) => newLineMap.set(l.itemId, (newLineMap.get(l.itemId) || 0) + (l.quantity || 0)));
+      const newRateMap = new Map<string, number>();
+      lines.forEach((l) => {
+        newLineMap.set(l.itemId, (newLineMap.get(l.itemId) || 0) + (l.quantity || 0));
+        if (l.rate > 0) newRateMap.set(l.itemId, l.rate);
+      });
 
       const allItemIds = Array.from(new Set([...oldLineMap.keys(), ...newLineMap.keys()]));
       for (const itId of allItemIds) {
         const oldQty = oldLineMap.get(itId) || 0;
         const newQty = newLineMap.get(itId) || 0;
-        const diff = newQty - oldQty;
+        const diff = Math.round((newQty - oldQty) * 1000) / 1000;
 
-        if (diff > 0) {
-          await WarehouseService.inwardMaterial(
+        if (diff !== 0) {
+          await WarehouseService.adjustStockForPurchaseChange(
             {
               itemId: itId,
-              quantity: diff,
-              source: 'PURCHASE_RECEIPT',
+              qtyDelta: diff,
+              newRate: newRateMap.get(itId),
               referenceNumber: existing.purchaseNumber,
               referenceId: existing.id,
-              receivedFrom: updates.vendorName || existing.vendorName,
+              vendorName: updates.vendorName || existing.vendorName,
               date: updates.purchaseDate || existing.purchaseDate || nowIso.split('T')[0],
-              remarks: `Purchase update adjustment (+${diff}) for ${existing.purchaseNumber}`
-            },
-            user
-          );
-        } else if (diff < 0) {
-          await WarehouseService.issueMaterial(
-            {
-              itemId: itId,
-              quantity: Math.abs(diff),
-              purpose: `Purchase Update Adjustment (-${Math.abs(diff)})`,
-              issuedTo: updates.vendorName || existing.vendorName,
-              date: updates.purchaseDate || existing.purchaseDate || nowIso.split('T')[0],
-              remarks: `Purchase update adjustment (-${Math.abs(diff)}) for ${existing.purchaseNumber}`
+              remarks: `Purchase update adjustment (${diff > 0 ? '+' : ''}${diff}) for ${existing.purchaseNumber}`
             },
             user
           );
@@ -388,25 +380,22 @@ export class RawMaterialPurchaseService {
     const existing = await this.getPurchaseById(purchaseId);
     if (!existing) throw new Error('Purchase record not found.');
 
-    // If stock inward was completed, revert the stock in warehouse
-    if (existing.stockInwardCompleted && Array.isArray(existing.lines)) {
+    // If stock inward was completed, revert the stock in warehouse atomically
+    if ((existing.stockInwardCompleted || existing.status === 'Received') && Array.isArray(existing.lines)) {
       for (const line of existing.lines) {
         if (line.quantity > 0 && line.itemId) {
-          try {
-            await WarehouseService.issueMaterial(
-              {
-                itemId: line.itemId,
-                quantity: line.quantity,
-                purpose: `Purchase Deletion Reversal: ${existing.purchaseNumber}`,
-                issuedTo: 'Warehouse Stock Reversal',
-                date: new Date().toISOString().split('T')[0],
-                remarks: `Reverting stock due to deletion of purchase ${existing.purchaseNumber}`
-              },
-              user
-            );
-          } catch (revertErr) {
-            console.warn(`Could not revert stock for item ${line.itemId}:`, revertErr);
-          }
+          await WarehouseService.adjustStockForPurchaseChange(
+            {
+              itemId: line.itemId,
+              qtyDelta: -line.quantity,
+              referenceNumber: existing.purchaseNumber,
+              referenceId: existing.id,
+              vendorName: 'Warehouse Stock Reversal',
+              date: new Date().toISOString().split('T')[0],
+              remarks: `Reverting stock (-${line.quantity}) due to deletion of purchase ${existing.purchaseNumber}`
+            },
+            user
+          );
         }
       }
     }

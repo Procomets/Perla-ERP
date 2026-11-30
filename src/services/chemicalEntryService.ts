@@ -931,22 +931,7 @@ export class ChemicalEntryService {
     entryId: string,
     user: { uid: string; displayName?: string }
   ): Promise<void> {
-    // A. Attempt via Firebase Cloud Function
-    try {
-      if (functions) {
-        const fn = httpsCallable(functions, 'deleteChemicalEntry');
-        const res: any = await fn({ entryId });
-        if (res.data?.success) {
-          const current = this.getCache();
-          this.setCache(current.filter((e) => e.id !== entryId));
-          return;
-        }
-      }
-    } catch (cfErr) {
-      console.warn('deleteChemicalEntry Cloud Function failed, running client transaction:', cfErr);
-    }
-
-    // B. Direct Atomic Firestore Transaction Fallback
+    // Direct Atomic Firestore Transaction (unit-aware via baseQuantity)
     const now = new Date().toISOString();
     const entryDocRef = doc(db, 'chemical_entries', entryId);
 

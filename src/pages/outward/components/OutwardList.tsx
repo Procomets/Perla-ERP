@@ -1174,11 +1174,10 @@ export const OutwardList: React.FC<OutwardListProps> = ({
               <button
                 type="button"
                 onClick={() => setShowColumnFilters(!showColumnFilters)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 shadow-2xs ${
-                  showColumnFilters || Object.values(columnFilters).some((v) => (v || '').trim() !== '')
-                    ? 'bg-blue-50 text-[#1F4E79] border-blue-300'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 shadow-2xs ${showColumnFilters || Object.values(columnFilters).some((v) => (v || '').trim() !== '')
+                  ? 'bg-blue-50 text-[#1F4E79] border-blue-300'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
                 title="Toggle column-wise filters"
               >
                 <Filter className="w-3.5 h-3.5" />

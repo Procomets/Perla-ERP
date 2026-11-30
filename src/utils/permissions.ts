@@ -12,6 +12,7 @@ export const ERP_MODULES: ModuleConfig[] = [
   { id: 'po', label: 'Purchase Orders', category: 'Operations', description: 'PO creation, styles, colour lines, and customer orders' },
   { id: 'sample-po', label: 'Sample PO / Inward', category: 'Sample Process', description: 'Sample PO inward work orders, styles, wash types, and dispatch tracking' },
   { id: 'sample-outward', label: 'Sample Outward', category: 'Sample Process', description: 'Sample outward dispatches, challan tracking, and inward balance updates' },
+  { id: 'sample-statement', label: 'Sample Statement', category: 'Sample Process', description: 'Sample PO inward vs outward reconciliation statement and balance tracking' },
   { id: 'sample-invoice', label: 'Sample Invoice', category: 'Sample Process', description: 'Reconcile sample inward/outward and generate sample tax invoices' },
   { id: 'inward', label: 'Inward Receipts', category: 'Operations', description: 'Incoming customer grey fabric batch tracking' },
   { id: 'outward', label: 'Outward Dispatches', category: 'Operations', description: 'Finished processed goods dispatch & delivery challans' },

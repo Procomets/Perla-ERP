@@ -17,7 +17,8 @@ import {
   FolderTree,
   Hash,
   Zap,
-  Factory
+  Factory,
+  Package
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { collection, getDocs } from 'firebase/firestore';
@@ -37,6 +38,7 @@ import { TableMaximizeWrapper, TableTotalsFooter } from '../../components/ui/Tab
 import { TaxAndIssuerSettings } from './components/TaxAndIssuerSettings';
 import { ItemCategorySettings } from './components/ItemCategorySettings';
 import { HsnMasterSettings } from './components/HsnMasterSettings';
+import { PoItemMasterSettings } from './components/PoItemMasterSettings';
 import { EBSettingsPanel } from './components/EBSettingsPanel';
 import { MachineMasterSettings } from './components/MachineMasterSettings';
 
@@ -46,10 +48,11 @@ export const GeneralSettingsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Valid tabs in General Settings
-  const validTabs: Array<'colours' | 'processes' | 'categories' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines'> = [
+  const validTabs: Array<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines'> = [
     'colours',
     'processes',
     'categories',
+    'poItems',
     'hsn',
     'tax',
     'attendance',
@@ -66,14 +69,15 @@ export const GeneralSettingsPage: React.FC = () => {
     if (lower === 'color' || lower === 'colors' || lower === 'colour') return 'colours';
     if (lower === 'process') return 'processes';
     if (lower === 'category') return 'categories';
+    if (lower === 'poitems' || lower === 'po-items' || lower === 'item-for-po') return 'poItems';
     return 'colours';
   };
 
-  const [activeTab, setActiveTab] = useState<'colours' | 'processes' | 'categories' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines'>(
+  const [activeTab, setActiveTab] = useState<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines'>(
     resolveTab(searchParams.get('tab'))
   );
 
-  const handleSelectTab = (tab: 'colours' | 'processes' | 'categories' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines') => {
+  const handleSelectTab = (tab: 'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines') => {
     setActiveTab(tab);
     setSearchParams({ tab });
   };
@@ -639,6 +643,17 @@ export const GeneralSettingsPage: React.FC = () => {
             >
               <FolderTree className="w-4 h-4 shrink-0" />
               <span>Item Category Master</span>
+            </button>
+            <button
+              onClick={() => handleSelectTab('poItems')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+                activeTab === 'poItems'
+                  ? 'bg-black text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Package className="w-4 h-4 shrink-0" />
+              <span>Item for PO</span>
             </button>
             <button
               onClick={() => handleSelectTab('hsn')}
@@ -1249,6 +1264,13 @@ export const GeneralSettingsPage: React.FC = () => {
         <ItemCategorySettings
           currentUserId={currentUserId}
           usersMap={usersMap}
+          onNotify={showNotification}
+        />
+      )}
+
+      {activeTab === 'poItems' && (
+        <PoItemMasterSettings
+          currentUserId={currentUserId}
           onNotify={showNotification}
         />
       )}

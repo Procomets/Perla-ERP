@@ -58,7 +58,10 @@ export class ColourMasterService {
       (snapshot) => {
         if (snapshot.exists()) {
           const data = snapshot.data();
-          const colours = Array.isArray(data?.colours) ? data.colours : [];
+          const colours = Array.isArray(data?.colours) ? [...data.colours] : [];
+          colours.sort((a: ColourItem, b: ColourItem) =>
+            (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' })
+          );
           callback(colours);
         } else {
           callback([]);

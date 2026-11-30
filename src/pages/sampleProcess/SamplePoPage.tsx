@@ -36,6 +36,8 @@ import { isUserAdmin } from '../../utils/permissions';
 import { Vendor } from '../../types/vendor';
 import { ProcessItem } from '../../types/processMaster';
 import { ProcessMasterService } from '../../services/processMasterService';
+import { PoItemMasterEntry } from '../../types/poItemMaster';
+import { PoItemMasterService } from '../../services/poItemMasterService';
 import {
   SamplePoInward,
   SamplePoOutward,
@@ -258,6 +260,44 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
       mounted = false;
     };
   }, []);
+
+  // Fetch Item Name options from General Settings (Item for PO)
+  const [masterPoItems, setMasterPoItems] = useState<PoItemMasterEntry[]>([]);
+  const [isOtherPoItemModalOpen, setIsOtherPoItemModalOpen] = useState(false);
+  const [newPoItemName, setNewPoItemName] = useState('');
+  const [targetPoItemTarget, setTargetPoItemTarget] = useState<{ groupId: string; idx: number } | null>(null);
+  const [isAddingPoItem, setIsAddingPoItem] = useState(false);
+
+  useEffect(() => {
+    const unsubscribe = PoItemMasterService.subscribePoItems((items) => {
+      setMasterPoItems(items);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const handleSaveNewPoItem = async () => {
+    const trimmed = newPoItemName.trim();
+    if (!trimmed) return;
+    try {
+      setIsAddingPoItem(true);
+      const existing = masterPoItems.find(
+        (it) => it.name.trim().toLowerCase() === trimmed.toLowerCase()
+      );
+      const finalName = existing
+        ? existing.name
+        : (await PoItemMasterService.addPoItem(trimmed, '', user?.uid || 'user')).name;
+      if (targetPoItemTarget) {
+        handleUpdateItemInDc(targetPoItemTarget.groupId, targetPoItemTarget.idx, 'itemName', finalName);
+      }
+      setIsOtherPoItemModalOpen(false);
+      setNewPoItemName('');
+      setTargetPoItemTarget(null);
+    } catch (err: any) {
+      setNotice({ type: 'error', text: err?.message || 'Failed to save Item for PO.' });
+    } finally {
+      setIsAddingPoItem(false);
+    }
+  };
 
   // Subscribe to real-time updates
   useEffect(() => {
@@ -2039,15 +2079,37 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                                 {idx + 1}
                               </td>
                               <td className="py-2 px-2.5">
-                                <input
-                                  type="text"
+                                <select
                                   required
                                   value={line.itemName}
-                                  onChange={(e) =>
-                                    handleUpdateItemInDc(dcGroup.groupId, idx, 'itemName', e.target.value)
-                                  }
-                                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold"
-                                />
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (val === '__OTHER__') {
+                                      setTargetPoItemTarget({ groupId: dcGroup.groupId, idx });
+                                      setNewPoItemName('');
+                                      setIsOtherPoItemModalOpen(true);
+                                    } else {
+                                      handleUpdateItemInDc(dcGroup.groupId, idx, 'itemName', val);
+                                    }
+                                  }}
+                                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold cursor-pointer"
+                                >
+                                  <option value="">Select Item...</option>
+                                  {masterPoItems
+                                    .filter((it) => it.isActive !== false)
+                                    .map((it) => (
+                                      <option key={it.id} value={it.name}>
+                                        {it.name}
+                                      </option>
+                                    ))}
+                                  {line.itemName &&
+                                    !masterPoItems.some(
+                                      (it) =>
+                                        it.isActive !== false &&
+                                        it.name.trim().toLowerCase() === line.itemName.trim().toLowerCase()
+                                    ) && <option value={line.itemName}>{line.itemName}</option>}
+                                  <option value="__OTHER__">+ Other (Add New Item)</option>
+                                </select>
                               </td>
                               <td className="py-2 px-2.5">
                                 <input
@@ -2369,6 +2431,71 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                 icon={actionLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
               >
                 {actionLoading ? 'Deleting...' : 'Delete'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Add New Item for PO to General Settings > Item for PO Modal */}
+      {isOtherPoItemModalOpen && (
+        <Modal
+          isOpen={isOtherPoItemModalOpen}
+          onClose={() => {
+            if (!isAddingPoItem) {
+              setIsOtherPoItemModalOpen(false);
+              setNewPoItemName('');
+              setTargetPoItemTarget(null);
+            }
+          }}
+          title="Add New Item for PO"
+          maxWidth="sm"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                Item Name <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={newPoItemName}
+                onChange={(e) => setNewPoItemName(e.target.value)}
+                placeholder="e.g. Men's Denim Shirt"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSaveNewPoItem();
+                  }
+                }}
+                className="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-black"
+              />
+              <p className="text-[11px] text-slate-400">
+                Saves into General Settings &gt; Item for PO and selects it for this Sample PO line.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setIsOtherPoItemModalOpen(false);
+                  setNewPoItemName('');
+                  setTargetPoItemTarget(null);
+                }}
+                disabled={isAddingPoItem}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={handleSaveNewPoItem}
+                disabled={isAddingPoItem || !newPoItemName.trim()}
+              >
+                {isAddingPoItem ? 'Saving...' : 'Save & Select Item'}
               </Button>
             </div>
           </div>

@@ -46,43 +46,7 @@ export function parseFirestoreTimestamp(val: any): string {
   return new Date().toISOString();
 }
 
-// Initial demo entry reflecting the exact Firestore database schema
-export const INITIAL_DEMO_DAILY_ENTRY: VehicleDailyEntry = {
-  id: 'Kqe22WlJcHgRNKI6xF0e',
-  entryNumber: 'VLOG-2026-0001',
-  tripDate: '2026-11-21',
-  vehicleId: 'ERQdH6fQw61UTLMmFGW3',
-  vehicleNumber: '77814551',
-  typeOfVehicle: 'LOAD VECHILE',
-  modelMake: 'ASHOK LEYLAND',
-  fuelType: 'Diesel',
-  mileage: 10,
-  startKm: 90,
-  startTime: '11:36',
-  endKm: 200,
-  endTime: '12:15',
-  distanceCovered: 110,
-  timeTaken: '39m',
-  estimatedFuelConsumed: 11,
-  fuelRate: 92,
-  amountSpent: 1012,
-  driverName: 'Pranav',
-  remarks: '',
-  status: 'completed',
-  createdBy: '7WfxoJvAyceJe1STVGNqKXgkvbN2',
-  createdByName: 'Pranav ',
-  createdAt: '2026-11-21T06:46:31.000Z',
-  updatedAt: '2026-11-21T06:46:31.000Z',
-
-  // Backward-compatible UI aliases:
-  entryId: 'VLOG-2026-0001',
-  date: '2026-11-21',
-  vehicleNo: '77814551',
-  totalDistance: 110,
-  timeTakenMinutes: 39,
-  timeTakenFormatted: '39m',
-  fuelConsumed: 11
-};
+// No predefined demo entries: start with a clean list
 
 export class VehicleMonitoringService {
   /**
@@ -227,16 +191,16 @@ export class VehicleMonitoringService {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed.map((item) =>
-              this.normalizeEntry(item.id || `vlog_${Date.now()}`, item)
-            );
+            return parsed
+              .filter((item) => item?.id !== 'Kqe22WlJcHgRNKI6xF0e')
+              .map((item) => this.normalizeEntry(item.id || `vlog_${Date.now()}`, item));
           }
         }
       }
     } catch (e) {
       console.warn('Failed to read vehicle daily entries cache:', e);
     }
-    return [INITIAL_DEMO_DAILY_ENTRY];
+    return [];
   }
 
   static setCache(records: VehicleDailyEntry[]): void {
@@ -392,31 +356,35 @@ export class VehicleMonitoringService {
     const now = new Date().toISOString();
     const tripDate = payload.tripDate || payload.date || now.split('T')[0];
     const year = new Date(tripDate).getFullYear();
-    const counterDocRef = doc(db, 'counters', `vehicle_daily_${year}`);
+    const counterDocRef = doc(db, 'vehicle_counters', `vehicle_daily_${year}`);
     const entryDocRef = doc(collection(db, 'vehicle_daily_entries'));
 
     const timeDiff = this.calculateTimeDiff(payload.startTime, payload.endTime);
     const distanceCovered = Math.max(0, Math.round((payload.endKm - payload.startKm) * 100) / 100);
     const mileage = payload.mileage > 0 ? payload.mileage : 10;
     const fuelType = payload.fuelType || 'Diesel';
-    const fuelRate = payload.fuelRate ?? DEFAULT_FUEL_RATES[fuelType as VehicleFuelType] ?? 92.0;
+    const fuelRate = Number(payload.fuelRate ?? DEFAULT_FUEL_RATES[fuelType as VehicleFuelType] ?? 92.0) || 92.0;
     const estimatedFuelConsumed = Math.round((distanceCovered / mileage) * 100) / 100;
-    const amountSpent = payload.amountSpent ?? Math.round(estimatedFuelConsumed * fuelRate * 100) / 100;
+    const amountSpent = Math.round(((payload.amountSpent ?? estimatedFuelConsumed * fuelRate) || 0) * 100) / 100;
     const timeTaken = payload.timeTaken || payload.timeTakenFormatted || timeDiff.formatted;
     const vehicleNumber = (payload.vehicleNumber || payload.vehicleNo || '').trim().toUpperCase();
 
-    let entryNumber = payload.entryNumber || `VLOG-${year}-0001`;
+    const cachedEntries = this.getCache();
+    const maxCachedSeq = cachedEntries.reduce((max, e) => {
+      const m = (e.entryNumber || e.entryId || '').match(new RegExp(`^VLOG-${year}-(\\d+)$`, 'i'));
+      return m ? Math.max(max, parseInt(m[1], 10) || 0) : max;
+    }, 0);
+
+    let entryNumber = payload.entryNumber || `VLOG-${year}-${String(maxCachedSeq + 1).padStart(4, '0')}`;
 
     try {
       entryNumber = await runTransaction(db, async (txn) => {
         const counterSnap = await txn.get(counterDocRef);
-        let nextSeq = 1;
-        if (counterSnap.exists()) {
-          nextSeq = (counterSnap.data()?.currentSeq || 0) + 1;
-        }
+        const firestoreSeq = counterSnap.exists() ? Number(counterSnap.data()?.currentSeq || 0) : 0;
+        const nextSeq = Math.max(firestoreSeq, maxCachedSeq) + 1;
 
         const generatedId = `VLOG-${year}-${String(nextSeq).padStart(4, '0')}`;
-        txn.set(counterDocRef, { currentSeq: nextSeq, updatedAt: now }, { merge: true });
+        txn.set(counterDocRef, { currentSeq: nextSeq, year, updatedAt: serverTimestamp() }, { merge: true });
 
         // Document matching exact Firestore schema
         const docRecord = {
@@ -429,19 +397,21 @@ export class VehicleMonitoringService {
           modelMake: (payload.modelMake || '').toUpperCase(),
           fuelType,
           mileage,
-          startKm: payload.startKm,
-          startTime: payload.startTime,
-          endKm: payload.endKm,
-          endTime: payload.endTime,
+          startKm: Number(payload.startKm) || 0,
+          startTime: payload.startTime || '08:00',
+          endKm: Number(payload.endKm) || 0,
+          endTime: payload.endTime || '17:00',
           distanceCovered,
           timeTaken,
           estimatedFuelConsumed,
           fuelRate,
           amountSpent,
-          driverName: payload.driverName.trim(),
+          driverName: (payload.driverName || '').trim(),
+          driverUid: user.uid,
           remarks: payload.remarks?.trim() || '',
           status: payload.status || 'completed',
           createdBy: user.uid,
+          createdByUid: user.uid,
           createdByName: (user.displayName || user.email || 'Authorized User').trim(),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
@@ -452,8 +422,7 @@ export class VehicleMonitoringService {
       });
     } catch (txnErr) {
       console.warn('Firestore transaction failed, fallback write:', txnErr);
-      const existing = this.getCache();
-      entryNumber = `VLOG-${year}-${String(existing.length + 1).padStart(4, '0')}`;
+      entryNumber = `VLOG-${year}-${String(maxCachedSeq + 1).padStart(4, '0')}`;
 
       const docRecord = {
         id: entryDocRef.id,
@@ -465,22 +434,24 @@ export class VehicleMonitoringService {
         modelMake: (payload.modelMake || '').toUpperCase(),
         fuelType,
         mileage,
-        startKm: payload.startKm,
-        startTime: payload.startTime,
-        endKm: payload.endKm,
-        endTime: payload.endTime,
+        startKm: Number(payload.startKm) || 0,
+        startTime: payload.startTime || '08:00',
+        endKm: Number(payload.endKm) || 0,
+        endTime: payload.endTime || '17:00',
         distanceCovered,
         timeTaken,
         estimatedFuelConsumed,
         fuelRate,
         amountSpent,
-        driverName: payload.driverName.trim(),
+        driverName: (payload.driverName || '').trim(),
+        driverUid: user.uid,
         remarks: payload.remarks?.trim() || '',
         status: payload.status || 'completed',
         createdBy: user.uid,
+        createdByUid: user.uid,
         createdByName: (user.displayName || user.email || 'Authorized User').trim(),
-        createdAt: now,
-        updatedAt: now
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
       };
 
       try {
@@ -550,7 +521,7 @@ export class VehicleMonitoringService {
     const fuelType = payload.fuelType || existing?.fuelType || 'Diesel';
     const fuelRate = payload.fuelRate ?? existing?.fuelRate ?? DEFAULT_FUEL_RATES[fuelType as VehicleFuelType] ?? 92.0;
     const estimatedFuelConsumed = Math.round((distanceCovered / mileage) * 100) / 100;
-    const amountSpent = payload.amountSpent ?? Math.round(estimatedFuelConsumed * fuelRate * 100) / 100;
+    const amountSpent = Math.round(((payload.amountSpent ?? estimatedFuelConsumed * fuelRate) || 0) * 100) / 100;
     const timeTaken = payload.timeTaken || payload.timeTakenFormatted || timeDiff.formatted;
     const tripDate = payload.tripDate || payload.date || existing?.tripDate || existing?.date || now.split('T')[0];
     const vehicleNumber = (payload.vehicleNumber || payload.vehicleNo || existing?.vehicleNumber || existing?.vehicleNo || '').trim().toUpperCase();

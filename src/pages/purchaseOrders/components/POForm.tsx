@@ -15,7 +15,8 @@ import {
   X,
   Sparkles,
   Lock,
-  Hash
+  Hash,
+  Package
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { ColourItem } from '../../../types/colourMaster';
@@ -24,6 +25,8 @@ import { ProcessItem } from '../../../types/processMaster';
 import { ProcessMasterService } from '../../../services/processMasterService';
 import { HsnItem } from '../../../types/hsnMaster';
 import { HsnMasterService } from '../../../services/hsnMasterService';
+import { PoItemMasterEntry } from '../../../types/poItemMaster';
+import { PoItemMasterService } from '../../../services/poItemMasterService';
 import { VendorService } from '../../../services/vendorService';
 import {
   PurchaseOrder,
@@ -570,6 +573,53 @@ export const POForm: React.FC<POFormProps> = ({
     });
     return () => unsubscribe();
   }, []);
+
+  // Item for PO Master State & Modal
+  const [masterPoItems, setMasterPoItems] = useState<PoItemMasterEntry[]>([]);
+  const [isOtherPoItemModalOpen, setIsOtherPoItemModalOpen] = useState(false);
+  const [newPoItemName, setNewPoItemName] = useState('');
+  const [newPoItemDescription, setNewPoItemDescription] = useState('');
+  const [isAddingPoItem, setIsAddingPoItem] = useState(false);
+
+  useEffect(() => {
+    const unsubscribe = PoItemMasterService.subscribePoItems((items) => {
+      setMasterPoItems(items);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const handleSaveNewPoItem = async () => {
+    const trimmedName = newPoItemName.trim();
+    if (!trimmedName) return;
+
+    try {
+      setIsAddingPoItem(true);
+      const existing = masterPoItems.find(
+        (it) => it.name.trim().toLowerCase() === trimmedName.toLowerCase()
+      );
+      if (existing) {
+        setItemName(existing.name);
+        setIsOtherPoItemModalOpen(false);
+        setNewPoItemName('');
+        setNewPoItemDescription('');
+        return;
+      }
+
+      const added = await PoItemMasterService.addPoItem(
+        trimmedName,
+        newPoItemDescription.trim(),
+        user?.uid || 'user'
+      );
+      setItemName(added.name);
+      setIsOtherPoItemModalOpen(false);
+      setNewPoItemName('');
+      setNewPoItemDescription('');
+    } catch (err: any) {
+      alert(err.message || 'Failed to save Item for PO');
+    } finally {
+      setIsAddingPoItem(false);
+    }
+  };
 
   const handleOpenAddOtherHsn = (lineIndex: number) => {
     setTargetHsnLineIndex(lineIndex);
@@ -1160,16 +1210,40 @@ export const POForm: React.FC<POFormProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-          {/* Item Description */}
+          {/* Item Description (Dropdown from General Settings > Item for PO + Other) */}
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
               Item Name / Description <span className="text-rose-500">*</span>
             </label>
-            <Input
+            <select
               value={itemName}
-              onChange={(e) => setItemName(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === '__OTHER__') {
+                  setNewPoItemName('');
+                  setNewPoItemDescription('');
+                  setIsOtherPoItemModalOpen(true);
+                } else {
+                  setItemName(val);
+                }
+              }}
               required
-            />
+              className="w-full h-10 px-3 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-black/5 focus:border-black transition-all cursor-pointer"
+            >
+              <option value="">-- Select Item for PO --</option>
+              {masterPoItems
+                .filter((it) => it.isActive !== false)
+                .map((it) => (
+                  <option key={it.id} value={it.name}>
+                    {it.name}
+                  </option>
+                ))}
+              {itemName &&
+                !masterPoItems.some(
+                  (it) => it.isActive !== false && it.name.trim().toLowerCase() === itemName.trim().toLowerCase()
+                ) && <option value={itemName}>{itemName}</option>}
+              <option value="__OTHER__">+ Other (Add New Item to Master)</option>
+            </select>
           </div>
 
           {/* Customer PO Number */}
@@ -1807,6 +1881,98 @@ export const POForm: React.FC<POFormProps> = ({
         title={initialPO ? 'Updating Purchase Order...' : 'Creating Purchase Order...'}
         message="Saving colour lines, calculating order totals, and securing purchase order records..."
       />
+
+      {/* Add New Item for PO to General Settings > Item for PO Modal */}
+      {isOtherPoItemModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-blue-50 text-[#1F4E79] rounded-lg">
+                  <Package className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Add New Item for PO
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Save into General Settings &gt; Item for PO
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOtherPoItemModalOpen(false);
+                  setNewPoItemName('');
+                  setNewPoItemDescription('');
+                }}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                  Item Name <span className="text-rose-500">*</span>
+                </label>
+                <Input
+                  value={newPoItemName}
+                  onChange={(e) => setNewPoItemName(e.target.value)}
+                  placeholder="e.g. Men's Denim Shirt"
+                  autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSaveNewPoItem();
+                    }
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                  Description (Optional)
+                </label>
+                <Input
+                  value={newPoItemDescription}
+                  onChange={(e) => setNewPoItemDescription(e.target.value)}
+                  placeholder="Optional description"
+                />
+              </div>
+              <p className="text-[11px] text-slate-400">
+                This item will be saved in General Settings &gt; Item for PO and selected for this Purchase Order.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setIsOtherPoItemModalOpen(false);
+                  setNewPoItemName('');
+                  setNewPoItemDescription('');
+                }}
+                disabled={isAddingPoItem}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={handleSaveNewPoItem}
+                disabled={isAddingPoItem || !newPoItemName.trim()}
+              >
+                {isAddingPoItem ? 'Saving to Master...' : 'Save & Select Item'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add New Colour to General Settings > Colour Master Modal */}
       {isOtherColourModalOpen && (

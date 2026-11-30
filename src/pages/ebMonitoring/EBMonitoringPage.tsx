@@ -7,7 +7,10 @@ import { isUserAdmin } from '../../utils/permissions';
 import { Modal } from '../../components/ui/Modal';
 import { LoadingOverlay } from '../../components/ui/LoadingOverlay';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../components/ui/TableMaximizeWrapper';
+import { PdfExportButton, ExcelExportButton } from '../../components/ui/ExportButtons';
 import { formatDate, formatCurrency } from '../../utils/formatters';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import {
   Plus,
   Search,
@@ -687,42 +690,125 @@ export const EBMonitoringPage: React.FC = () => {
     }
   };
 
-  // Export to Excel
+  // Export to Excel with company header & totals
   const handleExportExcel = async () => {
     try {
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('EB Readings');
 
+      worksheet.mergeCells('A1:L1');
+      const titleCell = worksheet.getCell('A1');
+      titleCell.value = 'PERLA TEXTILES PROCESSOR — EB MONITORING REPORT';
+      titleCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+      titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } };
+      titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      worksheet.getRow(1).height = 28;
+
+      const totalUnitsSum = filteredReadings.reduce((s, r) => s + (Number(r.totalUnits) || 0), 0);
+      const totalCostSum = filteredReadings.reduce((s, r) => s + (Number(r.totalCost) || 0), 0);
+
+      worksheet.mergeCells('A2:L2');
+      const subCell = worksheet.getCell('A2');
+      subCell.value = `Generated: ${formatDate(new Date().toISOString().split('T')[0])} | Entries: ${filteredReadings.length} | Total Units: ${totalUnitsSum.toLocaleString('en-IN')} kW | Total Cost: ${formatCurrency(totalCostSum)}`;
+      subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF1F4E79' } };
+      subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF3FA' } };
+      subCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      worksheet.getRow(2).height = 20;
+
       worksheet.columns = [
-        { header: 'S.No.', key: 'sNo', width: 8 },
-        { header: 'Date', key: 'date', width: 14 },
-        { header: 'Unit / Plant', key: 'unitType', width: 14 },
-        { header: 'Opening Reading (kW)', key: 'openingReading', width: 22 },
-        { header: 'Time (Opening)', key: 'openingTime', width: 16 },
-        { header: 'Closing Reading (kW)', key: 'closingReading', width: 22 },
-        { header: 'Time (Closing)', key: 'closingTime', width: 16 },
-        { header: 'Total Units Per Day (kW)', key: 'totalUnits', width: 24 },
-        { header: 'Spending Amount Per Unit (₹)', key: 'rate', width: 26 },
-        { header: 'Total Cost of the Day (₹)', key: 'totalCost', width: 24 },
-        { header: 'Reading Taken By', key: 'readingTakenBy', width: 22 },
-        { header: 'Remarks', key: 'remarks', width: 25 }
+        { key: 'sNo', width: 8 },
+        { key: 'date', width: 14 },
+        { key: 'unitType', width: 14 },
+        { key: 'openingReading', width: 20 },
+        { key: 'openingTime', width: 15 },
+        { key: 'closingReading', width: 20 },
+        { key: 'closingTime', width: 15 },
+        { key: 'totalUnits', width: 20 },
+        { key: 'rate', width: 20 },
+        { key: 'totalCost', width: 20 },
+        { key: 'readingTakenBy', width: 20 },
+        { key: 'remarks', width: 24 }
       ];
 
+      const hRow = worksheet.addRow([
+        'S.No.',
+        'Date',
+        'Unit / Plant',
+        'Opening Reading (kW)',
+        'Time (Opening)',
+        'Closing Reading (kW)',
+        'Time (Closing)',
+        'Total Units (kW)',
+        'Rate / Unit (₹)',
+        'Total Cost (₹)',
+        'Reading Taken By',
+        'Remarks'
+      ]);
+      hRow.height = 24;
+      hRow.eachCell((cell) => {
+        cell.font = { bold: true, size: 10, color: { argb: 'FF1F4E79' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCE9F5' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          bottom: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          left: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          right: { style: 'thin', color: { argb: 'FF93C5FD' } }
+        };
+      });
+
       filteredReadings.forEach((r, idx) => {
-        worksheet.addRow({
-          sNo: idx + 1,
-          date: r.date,
-          unitType: r.unitType || 'PTP',
-          openingReading: r.openingReading,
-          openingTime: r.openingTime || '—',
-          closingReading: r.closingReading,
-          closingTime: r.closingTime || '—',
-          totalUnits: r.totalUnits,
-          rate: r.spendingAmountPerUnit,
-          totalCost: r.totalCost,
-          readingTakenBy: r.readingTakenBy || '—',
-          remarks: r.remarks || ''
+        const row = worksheet.addRow([
+          idx + 1,
+          formatDate(r.date),
+          r.unitType || 'PTP',
+          r.openingReading,
+          r.openingTime || '—',
+          r.closingReading,
+          r.closingTime || '—',
+          r.totalUnits,
+          r.spendingAmountPerUnit,
+          r.totalCost,
+          r.readingTakenBy || '—',
+          r.remarks || ''
+        ]);
+        row.eachCell((cell, col) => {
+          cell.font = { size: 10, color: { argb: 'FF1E293B' } };
+          if (col === 9 || col === 10) cell.numFmt = '₹#,##0.00';
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+          };
         });
+      });
+
+      const tRow = worksheet.addRow([
+        'TOTAL',
+        `${filteredReadings.length} entries`,
+        '',
+        '',
+        '',
+        '',
+        '',
+        totalUnitsSum,
+        '',
+        totalCostSum,
+        '',
+        ''
+      ]);
+      tRow.height = 24;
+      tRow.eachCell((cell, col) => {
+        cell.font = { bold: true, size: 10, color: { argb: 'FF1F4E79' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF3FA' } };
+        if (col === 10) cell.numFmt = '₹#,##0.00';
+        cell.border = {
+          top: { style: 'medium', color: { argb: 'FF1F4E79' } },
+          bottom: { style: 'medium', color: { argb: 'FF1F4E79' } },
+          left: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          right: { style: 'thin', color: { argb: 'FF93C5FD' } }
+        };
       });
 
       const buffer = await workbook.xlsx.writeBuffer();
@@ -739,6 +825,68 @@ export const EBMonitoringPage: React.FC = () => {
     } catch (err) {
       console.error('Error exporting EB Excel:', err);
     }
+  };
+
+  // Export to PDF
+  const handleExportPdf = () => {
+    if (filteredReadings.length === 0) return;
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const totalUnitsSum = filteredReadings.reduce((s, r) => s + (Number(r.totalUnits) || 0), 0);
+    const totalCostSum = filteredReadings.reduce((s, r) => s + (Number(r.totalCost) || 0), 0);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(31, 78, 121);
+    doc.text('PERLA TEXTILES PROCESSOR', pageWidth / 2, 12, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text('EB Monitoring & Power Consumption Report', pageWidth / 2, 17.5, { align: 'center' });
+
+    doc.setFontSize(8);
+    doc.text(
+      `Generated: ${formatDate(new Date().toISOString().split('T')[0])}  |  Entries: ${filteredReadings.length}  |  Total Units: ${totalUnitsSum.toLocaleString('en-IN')} kW  |  Total Cost: Rs. ${totalCostSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      pageWidth / 2,
+      22.5,
+      { align: 'center' }
+    );
+
+    const bodyRows: any[][] = filteredReadings.map((r, idx) => [
+      String(idx + 1),
+      formatDate(r.date),
+      r.unitType || 'PTP',
+      String(r.openingReading),
+      r.openingTime || '—',
+      String(r.closingReading),
+      r.closingTime || '—',
+      String(r.totalUnits),
+      `Rs. ${Number(r.spendingAmountPerUnit || 0).toFixed(2)}`,
+      `Rs. ${Number(r.totalCost || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      r.readingTakenBy || '—'
+    ]);
+
+    bodyRows.push([
+      { content: 'GRAND TOTAL', colSpan: 7, styles: { fontStyle: 'bold', fillColor: [235, 243, 250], textColor: [31, 78, 121] } },
+      { content: `${totalUnitsSum.toLocaleString('en-IN')} kW`, styles: { fontStyle: 'bold', fillColor: [235, 243, 250], textColor: [31, 78, 121], halign: 'right' } },
+      { content: '', styles: { fillColor: [235, 243, 250] } },
+      { content: `Rs. ${totalCostSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, styles: { fontStyle: 'bold', fillColor: [235, 243, 250], textColor: [31, 78, 121], halign: 'right' } },
+      { content: '', styles: { fillColor: [235, 243, 250] } }
+    ]);
+
+    autoTable(doc, {
+      startY: 26,
+      margin: { left: 8, right: 8 },
+      head: [['#', 'Date', 'Plant', 'Opening (kW)', 'Time', 'Closing (kW)', 'Time', 'Total Units', 'Rate', 'Total Cost', 'Taken By']],
+      body: bodyRows,
+      theme: 'grid',
+      styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [186, 210, 234], lineWidth: 0.2 },
+      headStyles: { fillColor: [235, 243, 250], textColor: [31, 78, 121], fontStyle: 'bold', fontSize: 7.5 },
+      columnStyles: { 3: { halign: 'right' }, 5: { halign: 'right' }, 7: { halign: 'right', fontStyle: 'bold' }, 8: { halign: 'right' }, 9: { halign: 'right', fontStyle: 'bold' } }
+    });
+
+    doc.save(`Perla_EB_Readings_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
   return (
@@ -1059,14 +1207,14 @@ export const EBMonitoringPage: React.FC = () => {
               />
             </div>
 
-            <button
-              type="button"
+            <PdfExportButton
+              onClick={handleExportPdf}
+              disabled={filteredReadings.length === 0}
+            />
+            <ExcelExportButton
               onClick={handleExportExcel}
-              className="h-9 px-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ml-auto cursor-pointer"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Export Excel</span>
-            </button>
+              disabled={filteredReadings.length === 0}
+            />
           </div>
         </div>
 

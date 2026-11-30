@@ -17,6 +17,7 @@ import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { PurchaseOrdersPage } from './pages/purchaseOrders/PurchaseOrdersPage';
 import { SamplePoPage } from './pages/sampleProcess/SamplePoPage';
 import { SampleOutwardPage } from './pages/sampleProcess/SampleOutwardPage';
+import { SampleStatementPage } from './pages/sampleProcess/SampleStatementPage';
 import { SampleInvoicePage } from './pages/sampleProcess/SampleInvoicePage';
 import { InwardPage } from './pages/inward/InwardPage';
 import { OutwardPage } from './pages/outward/OutwardPage';
@@ -67,6 +68,7 @@ const pageTitles: Record<string, { title: string; subtitle: string }> = {
   'sample-po': { title: 'Sample PO / Inward', subtitle: 'Sample process work orders, style specifications, wash types, and line items' },
   sample: { title: 'Sample PO / Inward', subtitle: 'Sample process work orders, style specifications, wash types, and line items' },
   'sample-outward': { title: 'Sample Outward', subtitle: 'Outbound sample dispatches, challan delivery tracking, and inward balance updates' },
+  'sample-statement': { title: 'Sample Statement', subtitle: 'Sample PO / Inward vs Outward reconciliation ledger & balance summary' },
   'sample-invoice': { title: 'Sample Invoice', subtitle: 'Sample inward & outward reconciliation, GST billing, and tax invoice generation' },
   inward: { title: 'Inward Receipt Entry', subtitle: 'Record incoming customer fabric batches against POs' },
   outward: { title: 'Outward Dispatch Entry', subtitle: 'Record finished processed goods dispatched to customers' },
@@ -185,6 +187,7 @@ const ErpLayout: React.FC<ErpLayoutProps> = (props) => {
             {moduleId === 'po' && <PurchaseOrdersPage pos={props.pos} vendors={props.vendors} inwards={props.inwards} outwards={props.outwards} onAddPo={props.onAddPo} onUpdatePo={props.onUpdatePo} />}
             {(moduleId === 'sample-po' || moduleId === 'sample') && <SamplePoPage vendors={props.vendors} />}
             {moduleId === 'sample-outward' && <SampleOutwardPage vendors={props.vendors} />}
+            {moduleId === 'sample-statement' && <SampleStatementPage vendors={props.vendors} />}
             {moduleId === 'sample-invoice' && <SampleInvoicePage vendors={props.vendors} />}
             {moduleId === 'inward' && <InwardPage pos={props.pos} inwards={props.inwards} vendors={props.vendors} onAddInward={props.onAddInward} onUpdateInward={props.onUpdateInward} />}
             {moduleId === 'outward' && <OutwardPage pos={props.pos} inwards={props.inwards} outwards={props.outwards} vendors={props.vendors} onAddOutward={props.onAddOutward} onUpdateOutward={props.onUpdateOutward} />}

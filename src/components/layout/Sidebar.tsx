@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   LayoutDashboard,
   FileText,
@@ -15,12 +15,12 @@ import {
   Truck,
   Building2,
   Package,
-  Home,
   LogOut,
   Shirt,
   UserCheck,
   Settings,
-  ShieldCheck,
+  ChevronLeft,
+  ChevronRight,
   X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -47,6 +47,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile
 }) => {
   const { user, designation, isAdmin, canView, logout } = useAuth();
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('perla_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleCollapse = () => {
+    setIsCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('perla_sidebar_collapsed', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const navCategories = [
     [
@@ -62,6 +81,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     [
       { id: 'sample-po', label: 'Sample PO / Inward', icon: <Shirt className="w-4 h-4" /> },
       { id: 'sample-outward', label: 'Sample Outward', icon: <Truck className="w-4 h-4" /> },
+      { id: 'sample-statement', label: 'Sample Statement', icon: <Scale className="w-4 h-4" /> },
       { id: 'sample-invoice', label: 'Sample Invoice', icon: <Receipt className="w-4 h-4" /> },
     ],
     [
@@ -103,15 +123,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-[#F8F9FA] text-slate-800 flex flex-col shrink-0 h-screen border-r border-slate-200/80 transition-transform duration-300 ease-in-out md:static md:w-64 md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-[#F8F9FA] text-slate-800 flex flex-col shrink-0 h-screen border-r border-slate-200/80 transition-all duration-200 ease-in-out md:static md:translate-x-0 ${
+          isCollapsed ? 'md:w-[72px]' : 'md:w-64'
+        } ${
           isMobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:translate-x-0'
         }`}
       >
         {/* Brand Header */}
-        <div className="px-5 py-5 border-b border-slate-200/80 flex items-center justify-between bg-white h-16 shrink-0">
-          <div className="min-w-0">
+        <div
+          className={`py-5 border-b border-slate-200/80 flex items-center bg-white h-16 shrink-0 ${
+            isCollapsed ? 'px-5 md:px-2 md:justify-center justify-between' : 'px-5 justify-between gap-2'
+          }`}
+        >
+          <div className={`min-w-0 ${isCollapsed ? 'md:hidden' : ''}`}>
             <h1 className="font-bold text-base tracking-wide text-slate-900 leading-tight truncate">Perla Textiles Processor</h1>
           </div>
+          <button
+            type="button"
+            onClick={toggleCollapse}
+            title={isCollapsed ? 'Expand navbar' : 'Minimize navbar'}
+            aria-label={isCollapsed ? 'Expand navbar' : 'Minimize navbar'}
+            className="hidden md:inline-flex p-1 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
+          >
+            {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          </button>
           {onCloseMobile && (
             <button
               type="button"
@@ -125,7 +160,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Navigation List */}
-        <div className="flex-1 overflow-y-auto py-4 px-3 space-y-3">
+        <div className={`flex-1 overflow-y-auto py-4 space-y-3 ${isCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
           {visibleCategories.map((category, catIndex) => (
             <React.Fragment key={catIndex}>
               <div className="space-y-1">
@@ -134,34 +169,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   return (
                     <button
                       key={item.id}
+                      title={isCollapsed ? item.label : undefined}
                       onClick={() => {
                         onSelectTab(item.id);
                         onCloseMobile?.();
                       }}
-                      className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all duration-150 cursor-pointer ${
+                      className={`w-full flex items-center py-2.5 rounded-xl text-[13px] font-semibold transition-all duration-150 cursor-pointer ${
+                        isCollapsed ? 'px-3 space-x-3 md:px-0 md:space-x-0 md:justify-center' : 'px-3 space-x-3'
+                      } ${
                         isActive
                           ? 'bg-black text-white shadow-xs'
                           : 'text-slate-600 hover:bg-slate-200/60 hover:text-slate-900'
                       }`}
                     >
-                      <span className={`${isActive ? 'text-white' : 'text-slate-400'}`}>{item.icon}</span>
-                      <span className="truncate">{item.label}</span>
+                      <span className={`shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`}>{item.icon}</span>
+                      <span className={`truncate ${isCollapsed ? 'md:hidden' : ''}`}>{item.label}</span>
                     </button>
                   );
                 })}
               </div>
               {/* Divider between categories (skip after last category) */}
               {catIndex < visibleCategories.length - 1 && (
-                <div className="border-b border-slate-300/80 mx-2" />
+                <div className={`border-b border-slate-300/80 ${isCollapsed ? 'mx-2 md:mx-1' : 'mx-2'}`} />
               )}
             </React.Fragment>
           ))}
         </div>
 
         {/* User Info & Footer Controls */}
-        <div className="p-3 border-t border-slate-200/80 space-y-2 bg-[#F8F9FA]">
-          <div className="px-3 py-2 bg-white rounded-xl border border-slate-200/60 flex items-center justify-between gap-2 shadow-xs">
-            <div className="min-w-0">
+        <div className={`p-3 border-t border-slate-200/80 space-y-2 bg-[#F8F9FA] ${isCollapsed ? 'md:px-2' : ''}`}>
+          <div
+            title={isCollapsed ? `${user?.displayName || 'User'} (${designation})` : undefined}
+            className={`bg-white rounded-xl border border-slate-200/60 flex items-center gap-2 shadow-xs ${
+              isCollapsed ? 'px-3 py-2 justify-between md:px-1 md:py-2 md:justify-center' : 'px-3 py-2 justify-between'
+            }`}
+          >
+            <div className={`min-w-0 ${isCollapsed ? 'md:hidden' : ''}`}>
               <div className="text-xs font-semibold text-slate-900 truncate">
                 {user?.displayName || 'User'}
               </div>
@@ -175,15 +218,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
 
           <button
+            title={isCollapsed ? 'Sign Out' : undefined}
             onClick={async () => {
               onCloseMobile?.();
               await logout();
               onGoToLogin();
             }}
-            className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+            className={`w-full flex items-center py-2 rounded-xl text-xs font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer ${
+              isCollapsed ? 'px-3 space-x-2.5 md:px-0 md:space-x-0 md:justify-center' : 'px-3 space-x-2.5'
+            }`}
           >
-            <LogOut className="w-4 h-4 text-rose-500" />
-            <span>Sign Out</span>
+            <LogOut className="w-4 h-4 text-rose-500 shrink-0" />
+            <span className={isCollapsed ? 'md:hidden' : ''}>Sign Out</span>
           </button>
         </div>
       </aside>

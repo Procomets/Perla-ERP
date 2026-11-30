@@ -701,8 +701,8 @@ export const OutwardPrintView: React.FC<OutwardPrintViewProps> = ({ outward, inw
                   <input
                     type="text"
                     value={formState.vehicleNumber || ''}
-                    onChange={(e) => setFormState({ ...formState, vehicleNumber: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded p-2 text-xs font-mono font-bold"
+                    onChange={(e) => setFormState({ ...formState, vehicleNumber: e.target.value.toUpperCase() })}
+                    className="w-full bg-white border border-slate-300 rounded p-2 text-xs font-mono font-bold uppercase placeholder:normal-case"
                     placeholder="e.g. TN22 AY 4512"
                   />
                 </div>

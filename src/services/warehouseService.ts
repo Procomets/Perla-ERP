@@ -675,6 +675,122 @@ export class WarehouseService {
   }
 
   /**
+   * Atomically adjusts warehouse stock when a received Raw Material Purchase is edited or deleted.
+   * Updates warehouse_stock (availableStock, averageRate, totalValue), items.currentStock, and stock_transactions.
+   */
+  static async adjustStockForPurchaseChange(
+    payload: {
+      itemId: string;
+      qtyDelta: number;
+      newRate?: number;
+      referenceNumber: string;
+      referenceId: string;
+      vendorName?: string;
+      date?: string;
+      remarks?: string;
+    },
+    user: { uid: string; name: string }
+  ): Promise<void> {
+    if (!payload.itemId || !payload.qtyDelta) return;
+
+    await runTransaction(db, async (txn) => {
+      const stockDocRef = doc(db, 'warehouse_stock', `stock_${payload.itemId}`);
+      const itemDocRef = doc(db, 'items', payload.itemId);
+
+      const [stockSnap, itemSnap] = await Promise.all([
+        txn.get(stockDocRef),
+        txn.get(itemDocRef)
+      ]);
+
+      if (!itemSnap.exists()) return;
+
+      const itemData = itemSnap.data();
+      const currentStock = stockSnap.exists()
+        ? Number(stockSnap.data()?.availableStock || 0)
+        : Number(itemData?.currentStock || 0);
+
+      const newStock = Math.max(0, Math.round((currentStock + payload.qtyDelta) * 1000) / 1000);
+      const previousCost = Number(
+        stockSnap.data()?.averageRate ||
+        itemData?.defaultPurchaseRate ||
+        (itemData as any)?.lastPurchaseRate ||
+        0
+      );
+
+      let newAvgCost = previousCost;
+      const recentCost = Number(payload.newRate || 0);
+      if (recentCost > 0 && payload.qtyDelta > 0) {
+        newAvgCost = previousCost > 0
+          ? Math.round(((previousCost + recentCost) / 2) * 100) / 100
+          : Math.round(recentCost * 100) / 100;
+      }
+
+      const nowIso = new Date().toISOString();
+      const txDate = payload.date || nowIso.split('T')[0];
+      const isAddition = payload.qtyDelta > 0;
+      const absQty = Math.abs(payload.qtyDelta);
+      const txId = `stk_tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const txNumber = `TX-${isAddition ? 'IN' : 'OUT'}-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
+
+      const transactionRecord: StockTransaction = {
+        id: txId,
+        transactionNumber: txNumber,
+        itemId: payload.itemId,
+        itemCode: itemData.itemCode || '',
+        itemName: itemData.itemName || '',
+        categoryName: itemData.categoryName || '',
+        baseUnit: itemData.baseUnit || '',
+        type: isAddition ? 'INWARD' : 'OUTWARD',
+        source: isAddition ? 'PURCHASE_RECEIPT' : 'SHOPFLOOR_ISSUE',
+        quantity: absQty,
+        previousStock: currentStock,
+        newStock,
+        referenceNumber: payload.referenceNumber,
+        referenceId: payload.referenceId,
+        receivedFrom: isAddition ? (payload.vendorName || '') : undefined,
+        issuedTo: !isAddition ? (payload.vendorName || 'Warehouse Stock Reversal') : undefined,
+        purpose: !isAddition ? (payload.remarks || `Purchase Adjustment: ${payload.referenceNumber}`) : undefined,
+        date: txDate,
+        remarks: payload.remarks || '',
+        createdBy: user.uid,
+        createdByName: user.name,
+        createdAt: nowIso
+      };
+
+      txn.set(
+        stockDocRef,
+        {
+          id: `stock_${payload.itemId}`,
+          itemId: payload.itemId,
+          itemCode: itemData.itemCode || '',
+          itemName: itemData.itemName || '',
+          categoryId: itemData.categoryId || '',
+          categoryName: itemData.categoryName || '',
+          baseUnit: itemData.baseUnit || '',
+          availableStock: newStock,
+          averageRate: newAvgCost,
+          totalValue: Math.round(newStock * newAvgCost * 100) / 100,
+          minimumStockLevel: Number(itemData.minimumStockLevel || 0),
+          ...(isAddition ? { lastInwardDate: txDate } : { lastOutwardDate: txDate }),
+          updatedAt: nowIso,
+          updatedBy: user.name
+        },
+        { merge: true }
+      );
+
+      txn.update(itemDocRef, {
+        currentStock: newStock,
+        defaultPurchaseRate: newAvgCost,
+        updatedAt: nowIso,
+        updatedBy: user.name
+      });
+
+      const txRef = doc(db, 'stock_transactions', txId);
+      txn.set(txRef, transactionRecord);
+    });
+  }
+
+  /**
    * Updates minimum stock level for low-stock alerts
    */
   static async updateMinimumStock(

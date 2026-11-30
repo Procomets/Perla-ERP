@@ -102,6 +102,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [baseUnit, setBaseUnit] = useState<string>('kg');
   // Number field rule: no default 0 in place, keep it empty!
   const [minimumStockLevel, setMinimumStockLevel] = useState<string>('');
+  const [avgCost, setAvgCost] = useState<string>('');
   const [status, setStatus] = useState<'active' | 'inactive'>('active');
   const [description, setDescription] = useState<string>('');
 
@@ -213,6 +214,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       setItemName(initialItem.itemName || '');
       setBaseUnit(initialItem.baseUnit || 'kg');
       setMinimumStockLevel(initialItem.minimumStockLevel !== undefined ? String(initialItem.minimumStockLevel) : '');
+      setAvgCost(initialItem.defaultPurchaseRate !== undefined && initialItem.defaultPurchaseRate !== null ? String(initialItem.defaultPurchaseRate) : '');
       setStatus(initialItem.status || 'active');
       setDescription(initialItem.description || '');
       setError(null);
@@ -221,6 +223,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       setItemName('');
       setDescription('');
       setMinimumStockLevel(''); // Keep empty, no default 0!
+      setAvgCost('');
       setStatus('active');
       setError(null);
 
@@ -358,6 +361,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       const targetCat = selectedCategory || selectableCategories[0];
       const derivedType = inferItemType(targetCat?.categoryName || '', targetCat?.categoryCode || '');
       const parsedMinStock = minimumStockLevel.trim() === '' ? 0 : Number(minimumStockLevel);
+      const parsedAvgCost = avgCost.trim() === '' ? 0 : Number(avgCost);
 
       const payload: Partial<MasterItem> = {
         itemCode: itemCode.trim().toUpperCase(),
@@ -370,6 +374,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         baseUnitId: `uom_${baseUnit.toLowerCase().trim()}`,
         baseUnit: baseUnit.trim(),
         baseUnitSymbol: baseUnit.trim(),
+        defaultPurchaseRate: isNaN(parsedAvgCost) ? 0 : parsedAvgCost,
         minimumStockLevel: isNaN(parsedMinStock) ? 0 : parsedMinStock,
         reorderLevel: isNaN(parsedMinStock) ? 0 : parsedMinStock
       };
@@ -623,7 +628,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           />
         </div>
 
-        {/* 4. Min Stock (Alert Level) & Item Status */}
+        {/* 4. Min Stock (Alert Level) & Avg Cost */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -642,6 +647,29 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           </div>
 
           <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+              Avg Cost (₹ / {baseUnit || 'unit'})
+            </label>
+            <div className="flex items-center">
+              <span className="h-11 px-3.5 flex items-center bg-slate-100 border border-r-0 border-slate-300 rounded-l-xl text-xs font-bold text-slate-500">
+                ₹
+              </span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={avgCost}
+                onChange={(e) => setAvgCost(e.target.value)}
+                placeholder="0.00"
+                className="w-full h-11 bg-white border border-slate-300 rounded-r-xl px-3.5 text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1F4E79] focus:border-[#1F4E79] transition shadow-2xs"
+              />
+            </div>
+            <div className="text-[10px] text-slate-400">Default warehouse average cost per {baseUnit || 'unit'}.</div>
+          </div>
+        </div>
+
+        {/* 5. Item Status */}
+        <div className="space-y-1.5">
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
               Item Status (Active or Not Active) <span className="text-red-500">*</span>
             </label>
@@ -672,9 +700,8 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               </button>
             </div>
           </div>
-        </div>
 
-        {/* 5. General Description & Purpose */}
+        {/* 6. General Description & Purpose */}
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
             General Description & Purpose

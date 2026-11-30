@@ -12,6 +12,10 @@ import { DailyExpenseMonitorSection } from './DailyExpenseMonitorSection';
 import { Modal } from '../../components/ui/Modal';
 import { LoadingOverlay } from '../../components/ui/LoadingOverlay';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../components/ui/TableMaximizeWrapper';
+import { PdfExportButton, ExcelExportButton } from '../../components/ui/ExportButtons';
+import { formatDate } from '../../utils/formatters';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import {
   Truck,
   Plus,
@@ -508,48 +512,90 @@ export const VehicleMasterPage: React.FC = () => {
     }
   };
 
-  // Export to Excel
+  // Export to Excel with company header & formatting
   const handleExportExcel = async () => {
     try {
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Vehicle Master');
 
+      worksheet.mergeCells('A1:N1');
+      const titleCell = worksheet.getCell('A1');
+      titleCell.value = 'PERLA TEXTILES PROCESSOR — VEHICLE MASTER REPORT';
+      titleCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+      titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } };
+      titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      worksheet.getRow(1).height = 28;
+
+      worksheet.mergeCells('A2:N2');
+      const subCell = worksheet.getCell('A2');
+      subCell.value = `Generated: ${formatDate(new Date().toISOString().split('T')[0])} | Vehicles: ${filteredVehicles.length}`;
+      subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF1F4E79' } };
+      subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF3FA' } };
+      subCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      worksheet.getRow(2).height = 20;
+
       worksheet.columns = [
-        { header: 'S.No.', key: 'sNo', width: 8 },
-        { header: 'VEHICLE NO', key: 'vehicleNo', width: 18 },
-        { header: 'TYPE OF VEHICLE', key: 'typeOfVehicle', width: 26 },
-        { header: 'MODEL / MAKE', key: 'modelMake', width: 18 },
-        { header: 'FUEL TYPE', key: 'fuelType', width: 14 },
-        { header: 'MILEAGE', key: 'mileage', width: 16 },
-        { header: 'PURCHASE YEAR', key: 'purchaseYear', width: 16 },
-        { header: 'FC DUE DATE', key: 'fcDueDate', width: 16 },
-        { header: 'INS. DUE DATE', key: 'insuranceDueDate', width: 16 },
-        { header: 'OWNERSHIP', key: 'ownerType', width: 14 },
-        { header: 'DRIVER NAME', key: 'driverName', width: 20 },
-        { header: 'DRIVER PHONE', key: 'driverPhone', width: 18 },
-        { header: 'STATUS', key: 'status', width: 14 },
-        { header: 'REMARKS', key: 'remarks', width: 28 }
+        { key: 'sNo', width: 8 },
+        { key: 'vehicleNo', width: 18 },
+        { key: 'typeOfVehicle', width: 24 },
+        { key: 'modelMake', width: 18 },
+        { key: 'fuelType', width: 14 },
+        { key: 'mileage', width: 16 },
+        { key: 'purchaseYear', width: 15 },
+        { key: 'fcDueDate', width: 15 },
+        { key: 'insuranceDueDate', width: 15 },
+        { key: 'ownerType', width: 14 },
+        { key: 'driverName', width: 20 },
+        { key: 'driverPhone', width: 18 },
+        { key: 'status', width: 14 },
+        { key: 'remarks', width: 26 }
       ];
 
+      const hRow = worksheet.addRow([
+        'S.No.', 'VEHICLE NO', 'TYPE OF VEHICLE', 'MODEL / MAKE', 'FUEL TYPE', 'MILEAGE',
+        'PURCHASE YEAR', 'FC DUE DATE', 'INS. DUE DATE', 'OWNERSHIP', 'DRIVER NAME',
+        'DRIVER PHONE', 'STATUS', 'REMARKS'
+      ]);
+      hRow.height = 24;
+      hRow.eachCell((cell) => {
+        cell.font = { bold: true, size: 10, color: { argb: 'FF1F4E79' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCE9F5' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          bottom: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          left: { style: 'thin', color: { argb: 'FF93C5FD' } },
+          right: { style: 'thin', color: { argb: 'FF93C5FD' } }
+        };
+      });
+
       filteredVehicles.forEach((v, idx) => {
-        worksheet.addRow({
-          sNo: idx + 1,
-          vehicleNo: v.vehicleNo,
-          typeOfVehicle: v.typeOfVehicle,
-          modelMake: v.modelMake,
-          fuelType: v.fuelType || 'Diesel',
-          mileage:
-            v.mileage !== undefined && v.mileage !== null && String(v.mileage).trim() !== ''
-              ? `${v.mileage} ${v.fuelType === 'Electric' ? 'km/charge' : 'km/L'}`
-              : '—',
-          purchaseYear: v.purchaseYear,
-          fcDueDate: VehicleService.formatDisplayDate(v.fcDueDate),
-          insuranceDueDate: VehicleService.formatDisplayDate(v.insuranceDueDate),
-          ownerType: v.ownerType || 'Own',
-          driverName: v.driverName || '—',
-          driverPhone: v.driverPhone || '—',
-          status: v.status,
-          remarks: v.remarks || ''
+        const row = worksheet.addRow([
+          idx + 1,
+          v.vehicleNo,
+          v.typeOfVehicle,
+          v.modelMake,
+          v.fuelType || 'Diesel',
+          v.mileage !== undefined && v.mileage !== null && String(v.mileage).trim() !== ''
+            ? `${v.mileage} ${v.fuelType === 'Electric' ? 'km/charge' : 'km/L'}`
+            : '—',
+          v.purchaseYear,
+          VehicleService.formatDisplayDate(v.fcDueDate),
+          VehicleService.formatDisplayDate(v.insuranceDueDate),
+          v.ownerType || 'Own',
+          v.driverName || '—',
+          v.driverPhone || '—',
+          v.status,
+          v.remarks || ''
+        ]);
+        row.eachCell((cell) => {
+          cell.font = { size: 10, color: { argb: 'FF1E293B' } };
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+          };
         });
       });
 
@@ -567,6 +613,59 @@ export const VehicleMasterPage: React.FC = () => {
     } catch (err) {
       console.error('Error exporting vehicles Excel:', err);
     }
+  };
+
+  // Export to PDF
+  const handleExportPdf = () => {
+    if (filteredVehicles.length === 0) return;
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(31, 78, 121);
+    doc.text('PERLA TEXTILES PROCESSOR', pageWidth / 2, 12, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text('Vehicle Master & Fleet Compliance Report', pageWidth / 2, 17.5, { align: 'center' });
+
+    doc.setFontSize(8);
+    doc.text(
+      `Generated: ${formatDate(new Date().toISOString().split('T')[0])}  |  Total Vehicles: ${filteredVehicles.length}`,
+      pageWidth / 2,
+      22.5,
+      { align: 'center' }
+    );
+
+    const bodyRows: any[][] = filteredVehicles.map((v, idx) => [
+      String(idx + 1),
+      v.vehicleNo,
+      v.typeOfVehicle,
+      v.modelMake,
+      v.fuelType || 'Diesel',
+      v.mileage !== undefined && v.mileage !== null && String(v.mileage).trim() !== ''
+        ? `${v.mileage} ${v.fuelType === 'Electric' ? 'km/chg' : 'km/L'}`
+        : '—',
+      String(v.purchaseYear || '—'),
+      VehicleService.formatDisplayDate(v.fcDueDate),
+      VehicleService.formatDisplayDate(v.insuranceDueDate),
+      v.driverName || '—',
+      v.status
+    ]);
+
+    autoTable(doc, {
+      startY: 26,
+      margin: { left: 8, right: 8 },
+      head: [['#', 'Vehicle No', 'Type', 'Make', 'Fuel', 'Mileage', 'Year', 'FC Due', 'Ins. Due', 'Driver', 'Status']],
+      body: bodyRows,
+      theme: 'grid',
+      styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [186, 210, 234], lineWidth: 0.2 },
+      headStyles: { fillColor: [235, 243, 250], textColor: [31, 78, 121], fontStyle: 'bold', fontSize: 7.5 }
+    });
+
+    doc.save(`Perla_Vehicle_Master_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
   // Render section selection tabs row (Daily Expense & Vehicle Monitor vs Vehicle Master)
@@ -625,15 +724,14 @@ export const VehicleMasterPage: React.FC = () => {
                 <span>Reload</span>
               </button>
 
-              <button
-                type="button"
+              <PdfExportButton
+                onClick={handleExportPdf}
+                disabled={filteredVehicles.length === 0}
+              />
+              <ExcelExportButton
                 onClick={handleExportExcel}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-medium hover:bg-slate-50 transition cursor-pointer"
-                title="Export Excel"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Export Excel</span>
-              </button>
+                disabled={filteredVehicles.length === 0}
+              />
             </div>
           </div>
 

@@ -88,7 +88,10 @@ export class ProcessMasterService {
       (snapshot) => {
         if (snapshot.exists()) {
           const data = snapshot.data();
-          const processes = Array.isArray(data?.processes) ? data.processes : [];
+          const processes = Array.isArray(data?.processes) ? [...data.processes] : [];
+          processes.sort((a: ProcessItem, b: ProcessItem) =>
+            (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' })
+          );
           callback(processes);
         } else {
           // Auto-seed defaults if not present
@@ -99,7 +102,7 @@ export class ProcessMasterService {
             isActive: true,
             createdAt: Timestamp.now(),
             createdBy: 'system'
-          }));
+          })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
           setDoc(this.getDocRef(), { processes: defaultItems }, { merge: true }).catch(() => {});
           callback(defaultItems);
         }
