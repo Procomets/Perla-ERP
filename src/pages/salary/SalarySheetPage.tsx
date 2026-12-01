@@ -301,7 +301,7 @@ export const SalarySheetPage: React.FC = () => {
       {/* Main Tab Card */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
         {/* Tab Headers */}
-        <div className="flex items-center border-b border-slate-100 bg-slate-50/50 px-4 pt-2">
+        <div className="flex items-center overflow-x-auto border-b border-slate-100 bg-slate-50/50 px-3 sm:px-4 pt-2">
           <button
             type="button"
             onClick={() => setActiveTab(0)}

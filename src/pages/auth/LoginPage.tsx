@@ -67,15 +67,23 @@ export const LoginPage: React.FC = () => {
       </div>
 
       {/* Right Side - Auth Form */}
-      <div className="flex-1 bg-white flex flex-col justify-center p-8 sm:p-16 lg:p-24 relative overflow-y-auto">
+      <div className="flex-1 bg-white flex flex-col justify-center p-6 sm:p-12 lg:p-24 relative overflow-y-auto">
         <div className="max-w-md w-full mx-auto space-y-8">
           
-          <div className="md:hidden flex items-center gap-3 mb-8">
-            <span className="text-lg font-bold tracking-wide text-[#111111]">Perla Textiles™</span>
+          <div className="md:hidden flex items-center justify-between gap-3 mb-6">
+            <span className="text-lg font-bold tracking-wide text-[#111111]">Perla Textiles Processor</span>
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Home</span>
+            </button>
           </div>
 
           <div>
-            <h2 className="text-4xl sm:text-5xl font-medium tracking-tight text-[#111111] mb-2 leading-tight">
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight text-[#111111] mb-2 leading-tight">
               Welcome, login to your account.
             </h2>
           </div>

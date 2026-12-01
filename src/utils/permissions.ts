@@ -26,6 +26,7 @@ export const ERP_MODULES: ModuleConfig[] = [
   { id: 'salary', label: 'Salary Sheet', category: 'Human Resources', description: 'Payroll computation, advances, and payment payouts' },
   { id: 'eb', label: 'EB / Electricity Entry', category: 'Expenses', description: 'Factory utility meter logs and power cost tracking' },
   { id: 'transport', label: 'Transport Expenses', category: 'Expenses', description: 'Logistics freight expenses tied to dispatches' },
+  { id: 'miscellaneous', label: 'Misc. Spending & Credits', category: 'Expenses', description: 'Miscellaneous expenses and credits with user & timestamp audit' },
   { id: 'vendors', label: 'Vendor Master', category: 'Masters & Settings', description: 'Directory of customers, mills, suppliers, and subcontractors' },
   { id: 'items', label: 'Item / Chemical Master', category: 'Masters & Settings', description: 'Chemicals, auxiliaries, dyes, and item master' },
   { id: 'users', label: 'User Management', category: 'Masters & Settings', description: 'System accessibility, designations, and permissions' },
@@ -156,10 +157,10 @@ export const createDefaultPermissions = (
       }
 
       case 'accountant': {
-        const isAccountantModule = ['statement', 'invoices', 'purchases', 'salary', 'eb', 'transport', 'vendors'].includes(mod.id);
+        const isAccountantModule = ['statement', 'invoices', 'purchases', 'salary', 'eb', 'transport', 'miscellaneous', 'vendors'].includes(mod.id);
         map[mod.id] = {
           view: isAccountantModule,
-          edit: ['statement', 'invoices', 'purchases', 'salary', 'eb', 'transport'].includes(mod.id),
+          edit: ['statement', 'invoices', 'purchases', 'salary', 'eb', 'transport', 'miscellaneous'].includes(mod.id),
           delete: false
         };
         break;

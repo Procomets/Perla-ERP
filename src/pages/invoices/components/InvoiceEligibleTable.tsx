@@ -818,7 +818,7 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
         const hasUnbalancedPO = unbalancedLines.length > 0;
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-4">
+          <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-3 sm:p-4">
             <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden">
               <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between">
                 <div>

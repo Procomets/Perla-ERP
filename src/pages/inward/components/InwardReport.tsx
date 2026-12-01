@@ -707,7 +707,7 @@ export const InwardReport: React.FC<InwardReportProps> = ({
         {/* Second Row: Date Filters & Search */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-1">
           {/* Date Range Inputs */}
-          <div className="lg:col-span-5 grid grid-cols-2 gap-2">
+          <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                 Start Date (From)
@@ -1145,7 +1145,7 @@ export const InwardReport: React.FC<InwardReportProps> = ({
               {/* Table Controls Bar */}
               <div className="p-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
                 {/* Search Bar with Column Selector */}
-                <div className="flex items-center bg-white border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 min-w-[280px] max-w-lg">
+                <div className="flex items-center bg-white border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 w-full min-w-0 sm:min-w-[280px] max-w-lg">
                   <div className="relative">
                     <select
                       value={inwardTableControls.searchColumn}

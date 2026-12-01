@@ -19,6 +19,7 @@ export type ModuleId =
   | 'salary'
   | 'eb'
   | 'transport'
+  | 'miscellaneous'
   | 'vendors'
   | 'items'
   | 'users'

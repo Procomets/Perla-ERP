@@ -539,7 +539,7 @@ export const POList: React.FC<POListProps> = ({
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3">
         <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
           {/* Search Bar with Column Selector */}
-          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 min-w-[280px]">
+          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 w-full min-w-0 sm:min-w-[280px]">
             <div className="relative">
               <select
                 value={searchColumn}
@@ -695,7 +695,7 @@ export const POList: React.FC<POListProps> = ({
             </div>
 
             {/* Customer Filter */}
-            <div className="flex flex-col gap-1 min-w-[180px] max-w-[240px]">
+            <div className="flex flex-col gap-1 w-full sm:w-auto sm:min-w-[180px] sm:max-w-[240px]">
               <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Customer</label>
               <select
                 value={filters.customerId || ''}

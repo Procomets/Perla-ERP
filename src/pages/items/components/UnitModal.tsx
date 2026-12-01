@@ -105,7 +105,7 @@ export const UnitModal: React.FC<UnitModalProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input
             label="Unit Name"
             value={unitName}
@@ -141,7 +141,7 @@ export const UnitModal: React.FC<UnitModalProps> = ({
           </select>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
           <Input
             label="Base Metric Reference"
             value={baseUnit}

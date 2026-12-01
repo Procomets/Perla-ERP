@@ -332,7 +332,7 @@ export const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({
 
       {/* Aadhaar Image Preview Modal */}
       {showFullAadhar && employee.aadharPhotoUrl && (
-        <div className="fixed inset-0 z-60 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-60 overflow-y-auto bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
           <div className="relative max-w-2xl w-full bg-white rounded-2xl overflow-hidden p-2 shadow-2xl">
             <button
               onClick={() => setShowFullAadhar(false)}

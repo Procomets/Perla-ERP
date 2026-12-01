@@ -137,7 +137,7 @@ const SearchableItemSelect: React.FC<SearchableItemSelectProps> = ({
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 top-full mt-1 z-50 w-full min-w-[320px] max-w-[480px] bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-100">
+        <div className="absolute left-0 top-full mt-1 z-50 w-full min-w-0 sm:min-w-[320px] max-w-[calc(100vw-2rem)] sm:max-w-[480px] bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-100">
           <div className="p-2 border-b border-slate-100 bg-slate-50/80">
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1681,7 +1681,7 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
             </div>
           )}
 
-          <div className="relative flex-1 flex items-center min-w-[200px] sm:min-w-[260px]">
+          <div className="relative flex-1 flex items-center min-w-0 sm:min-w-[260px]">
             <Search className="w-3.5 h-3.5 absolute left-3 text-slate-400 pointer-events-none" />
             <input
               type="text"

@@ -88,7 +88,7 @@ export const GeneralSettingsModal: React.FC<GeneralSettingsModalProps> = ({
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
             {/* Timing Range */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-slate-500 font-semibold text-[11px] block mb-1">
                   Access Start Time

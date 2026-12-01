@@ -27,7 +27,7 @@ export function Table<T>({
         <thead className="bg-[#EEF5FB] text-[#1F4E79] font-bold uppercase tracking-wider sticky top-0 z-10 border-b-2 border-slate-300 text-[11px]">
           <tr>
             {columns.map((col, idx) => (
-              <th key={idx} className={`px-5 py-3 border-r border-slate-200 last:border-r-0 ${col.className || ''}`}>
+              <th key={idx} className={`px-3 sm:px-4 lg:px-5 py-2.5 sm:py-3 border-r border-slate-200 last:border-r-0 ${col.className || ''}`}>
                 {col.header}
               </th>
             ))}
@@ -36,7 +36,7 @@ export function Table<T>({
         <tbody className="divide-y divide-slate-100 font-medium">
           {data.length === 0 ? (
             <tr>
-              <td colSpan={columns.length} className="px-5 py-8 text-center text-slate-400 font-normal">
+              <td colSpan={columns.length} className="px-4 sm:px-5 py-8 text-center text-slate-400 font-normal">
                 {emptyMessage}
               </td>
             </tr>
@@ -51,7 +51,7 @@ export function Table<T>({
               >
                 <td colSpan={0} className="hidden"></td>
                 {columns.map((col, cIdx) => (
-                  <td key={cIdx} className={`px-5 py-3.5 whitespace-nowrap text-slate-800 ${col.className || ''}`}>
+                  <td key={cIdx} className={`px-3 sm:px-4 lg:px-5 py-3 lg:py-3.5 whitespace-nowrap text-slate-800 ${col.className || ''}`}>
                     {typeof col.accessor === 'function'
                       ? col.accessor(row)
                       : (row[col.accessor] as React.ReactNode)}

@@ -1125,7 +1125,7 @@ export const UsersPage: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase">
                           Password <span className="text-rose-500">*</span>

@@ -2363,7 +2363,7 @@ const ChemicalEntryContent: React.FC = () => {
         {/* Integrated Search & Filters Header */}
         <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-white">
           {/* Left: Column Selector Dropdown + Search Input + Column Filters Toggle */}
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[300px]">
+          <div className="flex flex-wrap items-center gap-2 flex-1 w-full min-w-0 sm:min-w-[300px]">
             {/* Column Selector & Search Group */}
             <div className="flex items-center rounded-lg border border-slate-300 bg-white overflow-hidden shadow-2xs h-9">
               <select
@@ -4415,7 +4415,7 @@ const ChemicalEntryContent: React.FC = () => {
             </div>
 
             {/* Details Grid */}
-            <div className="grid grid-cols-2 gap-3 bg-white p-4 rounded-xl border border-slate-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white p-4 rounded-xl border border-slate-200">
               <div>
                 <div className="text-[10px] font-bold text-slate-400 uppercase">
                   {viewEntry.materialType === 'wood' || (viewEntry.entryNumber || '').startsWith('WD-')

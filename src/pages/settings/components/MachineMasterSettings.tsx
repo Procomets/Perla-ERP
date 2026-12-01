@@ -539,7 +539,7 @@ export const MachineMasterSettings: React.FC<MachineMasterSettingsProps> = ({
         {/* Integrated Search Bar & Table Controls */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1 border-t border-slate-100">
           {/* Integrated Column Selector & Search Input */}
-          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 min-w-[280px]">
+          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 w-full min-w-0 sm:min-w-[280px]">
             <div className="relative">
               <select
                 value={searchColumn}

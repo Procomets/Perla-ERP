@@ -186,7 +186,7 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
       (Number(invoice.totalIgst) || 0);
 
   return (
-    <div className="bg-white text-black text-xs sm:text-[13px] leading-tight font-sans select-text border border-black max-w-[900px] w-full mx-auto shadow-sm">
+    <div className="bg-white text-black text-xs sm:text-[13px] leading-tight font-sans select-text border border-black min-w-[680px] sm:min-w-0 max-w-[900px] w-full mx-auto shadow-sm">
       {/* 1. TOP TITLE BAR */}
       <div className="border-b border-black text-center py-2 font-bold text-base sm:text-lg tracking-wider uppercase bg-white relative">
         <span>INVOICE</span>

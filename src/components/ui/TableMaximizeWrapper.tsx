@@ -224,11 +224,11 @@ export const TableMaximizeWrapper: React.FC<TableMaximizeWrapperProps> = ({
       onClick={() => handleToggle(false)}
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl flex flex-col w-full h-[96vh] max-h-[96vh] border border-slate-300 overflow-hidden animate-in zoom-in-95 duration-150"
+        className="bg-white rounded-2xl shadow-2xl flex flex-col w-full h-[96dvh] max-h-[96dvh] border border-slate-300 overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Top Header Bar */}
-        <div className="px-5 py-3.5 bg-[#EEF5FB] border-b border-slate-300 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-3 sm:px-5 py-2.5 sm:py-3.5 bg-[#EEF5FB] border-b border-slate-300 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
               {title}

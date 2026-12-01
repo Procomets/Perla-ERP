@@ -999,7 +999,7 @@ export const ProcessEntryReport: React.FC<ProcessEntryReportProps> = ({
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Global Search Bar with Column Selector */}
-          <div className="flex items-center flex-1 min-w-[260px] max-w-xl bg-slate-50 border border-slate-200 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-slate-900/10 focus-within:border-slate-400">
+          <div className="flex items-center flex-1 w-full min-w-0 sm:min-w-[260px] max-w-xl bg-slate-50 border border-slate-200 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-slate-900/10 focus-within:border-slate-400">
             <select
               value={searchColumn}
               onChange={(e) => setSearchColumn(e.target.value)}

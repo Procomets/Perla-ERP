@@ -767,12 +767,12 @@ export const POReport: React.FC<POReportProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="flex items-center gap-3 flex-1 flex-wrap">
             {/* Status Select */}
-            <div className="flex items-center gap-1.5 min-w-[170px]">
+            <div className="flex items-center gap-1.5 w-full sm:w-auto sm:min-w-[170px]">
               <span className="text-[11px] font-bold text-slate-600 whitespace-nowrap">Status:</span>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="h-8 px-2.5 bg-white border border-slate-200 text-slate-800 rounded-lg text-xs font-medium focus:outline-hidden focus:border-[#1F4E79] shadow-2xs cursor-pointer"
+                className="flex-1 sm:flex-initial h-8 px-2.5 bg-white border border-slate-200 text-slate-800 rounded-lg text-xs font-medium focus:outline-hidden focus:border-[#1F4E79] shadow-2xs cursor-pointer"
               >
                 <option value="all">All Statuses</option>
                 {dynamicStatusOptions.map((st) => (
@@ -784,7 +784,7 @@ export const POReport: React.FC<POReportProps> = ({
             </div>
 
             {/* Keyword Search */}
-            <div className="relative flex-1 min-w-[200px] max-w-md">
+            <div className="relative flex-1 w-full min-w-0 sm:min-w-[200px] sm:max-w-md">
               <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
               <input
                 type="text"
@@ -1150,7 +1150,7 @@ export const POReport: React.FC<POReportProps> = ({
               {/* Table Controls Bar */}
               <div className="p-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
                 {/* Search Bar with Column Selector */}
-                <div className="flex items-center bg-white border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 min-w-[280px] max-w-lg">
+                <div className="flex items-center bg-white border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 w-full min-w-0 sm:min-w-[280px] max-w-lg">
                   <div className="relative">
                     <select
                       value={poTableControls.searchColumn}

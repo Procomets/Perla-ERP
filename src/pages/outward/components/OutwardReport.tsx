@@ -1216,7 +1216,7 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
               {/* Table Controls Bar */}
               <div className="p-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
                 {/* Search Bar with Column Selector */}
-                <div className="flex items-center bg-white border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 min-w-[280px] max-w-lg">
+                <div className="flex items-center bg-white border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 w-full min-w-0 sm:min-w-[280px] max-w-lg">
                   <div className="relative">
                     <select
                       value={outwardTableControls.searchColumn}

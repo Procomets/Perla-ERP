@@ -292,12 +292,12 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
         </div>
 
         {/* Paper Sheet Preview Container (A4 preview canvas) */}
-        <div className="bg-neutral-200/60 p-4 sm:p-6 rounded-xl overflow-x-auto shadow-inner flex justify-center max-h-[560px] overflow-y-auto">
+        <div className="bg-neutral-200/60 p-3 sm:p-6 rounded-xl overflow-x-auto shadow-inner block sm:flex sm:justify-center max-h-[560px] overflow-y-auto">
           <OfficialInvoiceDocument invoice={formData} isDraft={true} />
         </div>
 
         {/* Modal Actions */}
-        <div className="flex justify-between items-center pt-2 border-t border-slate-200">
+        <div className="flex flex-col-reverse sm:flex-row justify-between items-stretch sm:items-center gap-3 pt-2 border-t border-slate-200">
           <Button
             variant="outline"
             onClick={onClose}

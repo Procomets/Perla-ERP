@@ -65,7 +65,7 @@ export const InwardPrintView: React.FC<InwardPrintViewProps> = ({ inward, custom
       </div>
 
       {/* Printable Sheet */}
-      <div className="bg-white p-8 sm:p-12 border border-slate-300 rounded-xl max-w-4xl mx-auto text-slate-900 font-sans shadow-sm print:border-none print:shadow-none print:p-0">
+      <div className="bg-white p-4 sm:p-8 lg:p-12 border border-slate-300 rounded-xl max-w-4xl mx-auto text-slate-900 font-sans shadow-sm print:border-none print:shadow-none print:p-0">
         {/* Header with Perla Textiles Processor Branding */}
         <div className="text-center pb-4 border-b-2 border-slate-800">
           <h1 className="text-2xl font-black tracking-wider text-[#1F4E79] uppercase">
@@ -90,7 +90,7 @@ export const InwardPrintView: React.FC<InwardPrintViewProps> = ({ inward, custom
         </div>
 
         {/* Meta Grid */}
-        <div className="grid grid-cols-2 gap-6 text-xs mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 print:grid-cols-2 text-xs mb-6">
           {/* Left: Customer Info */}
           <div className="border border-slate-200 rounded p-3 space-y-1 bg-slate-50/50">
             <span className="font-bold text-[10px] uppercase text-slate-400 block tracking-wider">
@@ -176,7 +176,7 @@ export const InwardPrintView: React.FC<InwardPrintViewProps> = ({ inward, custom
         </div>
 
         {/* PO Reference strip */}
-        <div className="bg-slate-100 p-3 rounded mb-4 grid grid-cols-4 gap-2 text-xs border border-slate-200">
+        <div className="bg-slate-100 p-3 rounded mb-4 grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-2 text-xs border border-slate-200">
           <div>
             <span className="text-[10px] uppercase font-bold text-slate-500 block">Purchase Order No</span>
             <span className="font-bold text-[#1F4E79]">{inward.poNumberSnapshot || inward.poNumber}</span>
@@ -196,8 +196,8 @@ export const InwardPrintView: React.FC<InwardPrintViewProps> = ({ inward, custom
         </div>
 
         {/* Colour-Wise Quantity Table */}
-        <div className="mb-6">
-          <table className="w-full text-left text-xs border border-slate-300">
+        <div className="mb-6 overflow-x-auto">
+          <table className="w-full min-w-[680px] text-left text-xs border border-slate-300">
             <thead className="bg-[#EEF5FB] text-[#1F4E79] font-bold border-b border-slate-300">
               <tr>
                 <th className="p-2 border-r border-slate-300 text-center w-10">S.No</th>
@@ -239,7 +239,7 @@ export const InwardPrintView: React.FC<InwardPrintViewProps> = ({ inward, custom
         </div>
 
         {/* Totals & Remarks */}
-        <div className="grid grid-cols-2 gap-4 text-xs mb-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 text-xs mb-10">
           <div className="border border-slate-200 rounded p-3 bg-slate-50/30">
             <span className="font-bold text-[10px] uppercase text-slate-400 block mb-1">REMARKS & VERIFICATION</span>
             <p className="text-slate-600 italic">
@@ -265,7 +265,7 @@ export const InwardPrintView: React.FC<InwardPrintViewProps> = ({ inward, custom
         </div>
 
         {/* Signatures */}
-        <div className="grid grid-cols-3 gap-8 pt-8 border-t border-slate-300 text-center text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-6 sm:gap-8 pt-8 border-t border-slate-300 text-center text-xs">
           <div>
             <div className="h-12 border-b border-dashed border-slate-400 mb-1"></div>
             <p className="font-bold text-slate-800">Delivered By</p>

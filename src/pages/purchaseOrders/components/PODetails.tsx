@@ -1055,7 +1055,7 @@ export const PODetails: React.FC<PODetailsProps> = ({
       {/* Delete Confirmation Popup Card */}
       {isDeleteModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150"
           onClick={() => setIsDeleteModalOpen(false)}
         >
           <div

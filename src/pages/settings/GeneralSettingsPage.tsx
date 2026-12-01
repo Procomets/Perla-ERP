@@ -606,14 +606,14 @@ export const GeneralSettingsPage: React.FC = () => {
       )}
 
       {/* 2-Column Layout with Sub Side Navbar */}
-      <div className="flex flex-col md:flex-row gap-6 items-start">
-        {/* Sub Side Navigation Bar - Fixed / Sticky */}
-        <aside className="w-full md:w-60 shrink-0 bg-white rounded-xl border border-slate-200/90 p-3 shadow-2xs md:sticky md:top-6 self-start z-10">
+      <div className="flex flex-col lg:flex-row gap-4 lg:gap-6 items-start">
+        {/* Sub Side Navigation Bar - Horizontal pills on Mobile/Tablet, Sticky Sidebar on Desktop */}
+        <aside className="w-full lg:w-60 shrink-0 bg-white rounded-xl border border-slate-200/90 p-2 lg:p-3 shadow-2xs lg:sticky lg:top-6 self-start z-10">
            
-          <nav className="space-y-1">
+          <nav className="flex lg:flex-col gap-1.5 lg:gap-0 lg:space-y-1 overflow-x-auto pb-1 lg:pb-0">
             <button
               onClick={() => handleSelectTab('colours')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
                 activeTab === 'colours'
                   ? 'bg-black text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -624,7 +624,7 @@ export const GeneralSettingsPage: React.FC = () => {
             </button>
             <button
               onClick={() => handleSelectTab('processes')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
                 activeTab === 'processes'
                   ? 'bg-black text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -635,7 +635,7 @@ export const GeneralSettingsPage: React.FC = () => {
             </button>
             <button
               onClick={() => handleSelectTab('categories')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
                 activeTab === 'categories'
                   ? 'bg-black text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -646,7 +646,7 @@ export const GeneralSettingsPage: React.FC = () => {
             </button>
             <button
               onClick={() => handleSelectTab('poItems')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
                 activeTab === 'poItems'
                   ? 'bg-black text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -657,7 +657,7 @@ export const GeneralSettingsPage: React.FC = () => {
             </button>
             <button
               onClick={() => handleSelectTab('hsn')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
                 activeTab === 'hsn'
                   ? 'bg-black text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -668,7 +668,7 @@ export const GeneralSettingsPage: React.FC = () => {
             </button>
             <button
               onClick={() => handleSelectTab('tax')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
                 activeTab === 'tax'
                   ? 'bg-black text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -679,7 +679,7 @@ export const GeneralSettingsPage: React.FC = () => {
             </button>
             <button
               onClick={() => handleSelectTab('attendance')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
                 activeTab === 'attendance'
                   ? 'bg-black text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -690,7 +690,7 @@ export const GeneralSettingsPage: React.FC = () => {
             </button>
             <button
               onClick={() => handleSelectTab('eb')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
                 activeTab === 'eb'
                   ? 'bg-black text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -701,7 +701,7 @@ export const GeneralSettingsPage: React.FC = () => {
             </button>
             <button
               onClick={() => handleSelectTab('machines')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
                 activeTab === 'machines'
                   ? 'bg-black text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'

@@ -35,6 +35,7 @@ import { EmployeeMasterPage } from './pages/employees/EmployeeMasterPage';
 import { SalarySheetPage } from './pages/salary/SalarySheetPage';
 import { EBMonitoringPage } from './pages/ebMonitoring/EBMonitoringPage';
 import { VehicleMasterPage } from './pages/transportation/VehicleMasterPage';
+import { MiscellaneousPage } from './pages/miscellaneous/MiscellaneousPage';
 import { GeneralSettingsPage } from './pages/settings/GeneralSettingsPage';
 
 // Initial Mock Data
@@ -82,6 +83,7 @@ const pageTitles: Record<string, { title: string; subtitle: string }> = {
   employees: { title: 'Employee Master', subtitle: 'Manage employee directory, wages, documents, and roles' },
   eb: { title: 'EB Monitoring', subtitle: 'Daily meter readings, unit consumption (kW), and power cost tracking' },
   transport: { title: 'Transportation', subtitle: 'Fleet vehicle master, trip dispatches, and freight management' },
+  miscellaneous: { title: 'Misc. Spending & Credits', subtitle: 'Track miscellaneous expenses and credits with user & timestamp audit' },
   vendors: { title: 'Vendor Directory Master', subtitle: 'Directory of customers, suppliers, and subcontractors' },
   items: { title: 'Item & Chemical Master', subtitle: 'Catalog of chemicals, firewood, and packaging materials' },
   users: { title: 'User Management', subtitle: 'Manage system access, roles, and profiles' },
@@ -167,7 +169,7 @@ const ErpLayout: React.FC<ErpLayoutProps> = (props) => {
   const activeTitle = pageTitles[moduleId] || { title: 'Perla ERP', subtitle: 'Textiles Processing Platform' };
 
   return (
-    <div className="flex h-screen bg-slate-50 font-sans overflow-hidden">
+    <div className="flex h-[100dvh] bg-slate-50 font-sans overflow-hidden">
       <Sidebar
         activeTab={moduleId}
         onSelectTab={(tabId) => navigate(`/erp/${tabId}`)}
@@ -175,14 +177,14 @@ const ErpLayout: React.FC<ErpLayoutProps> = (props) => {
         isMobileOpen={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
-      <div className="flex-1 flex flex-col min-w-0 h-screen">
+      <div className="flex-1 flex flex-col min-w-0 h-[100dvh]">
         <Header
           title={activeTitle.title}
           subtitle={activeTitle.subtitle}
           onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
         />
         <main className="flex-1 overflow-y-auto bg-[#F8F9FA]">
-          <div className="max-w-7xl mx-auto p-3 sm:p-5 md:p-8">
+          <div className="max-w-7xl mx-auto p-3 sm:p-4 md:p-6 lg:p-8">
             {moduleId === 'dashboard' && <DashboardPage pos={props.pos} inventory={props.inventory} onNavigate={(tabId) => navigate(`/erp/${tabId}`)} />}
             {moduleId === 'po' && <PurchaseOrdersPage pos={props.pos} vendors={props.vendors} inwards={props.inwards} outwards={props.outwards} onAddPo={props.onAddPo} onUpdatePo={props.onUpdatePo} />}
             {(moduleId === 'sample-po' || moduleId === 'sample') && <SamplePoPage vendors={props.vendors} />}
@@ -220,6 +222,7 @@ const ErpLayout: React.FC<ErpLayoutProps> = (props) => {
             {moduleId === 'salary' && <SalarySheetPage />}
             {moduleId === 'eb' && <EBMonitoringPage />}
             {moduleId === 'transport' && <VehicleMasterPage />}
+            {moduleId === 'miscellaneous' && <MiscellaneousPage />}
             {moduleId === 'vendors' && <VendorMasterPage />}
             {moduleId === 'items' && <ItemMasterPage />}
             {moduleId === 'users' && <UsersPage />}

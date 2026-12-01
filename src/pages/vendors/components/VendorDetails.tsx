@@ -597,7 +597,7 @@ export const VendorDetails: React.FC<VendorDetailsProps> = ({
 
       {/* Modal for Adding Contact */}
       {showAddContactModal && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
           <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
             <h3 className="font-bold text-base text-slate-900">Add New Contact Person</h3>
             <form onSubmit={handleAddContactSubmit} className="space-y-3 text-xs">
@@ -654,7 +654,7 @@ export const VendorDetails: React.FC<VendorDetailsProps> = ({
 
       {/* Modal for Document Upload */}
       {showUploadDocModal && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
           <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
             <h3 className="font-bold text-base text-slate-900">Upload Vendor Document</h3>
             <form onSubmit={handleFileUploadSubmit} className="space-y-3 text-xs">

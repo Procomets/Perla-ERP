@@ -171,7 +171,7 @@ export const POPrintView: React.FC<POPrintViewProps> = ({
       </div>
 
       {/* Printable Sheet */}
-      <div className="bg-white p-8 md:p-12 rounded-xl border border-slate-200 shadow-sm print:border-none print:shadow-none print:p-0 text-slate-900 space-y-6">
+      <div className="bg-white p-4 sm:p-8 md:p-12 rounded-xl border border-slate-200 shadow-sm print:border-none print:shadow-none print:p-0 text-slate-900 space-y-6">
         {/* Header Section */}
         <div className="border-b-2 border-[#1F4E79] pb-4 flex flex-col sm:flex-row justify-between items-start gap-4">
           <div>
@@ -214,7 +214,7 @@ export const POPrintView: React.FC<POPrintViewProps> = ({
         </div>
 
         {/* Customer & Processing Information Grid */}
-        <div className="grid grid-cols-2 gap-6 text-xs border border-slate-200 rounded-lg p-4 bg-slate-50/50">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 print:grid-cols-2 text-xs border border-slate-200 rounded-lg p-4 bg-slate-50/50">
           <div>
             <h4 className="font-bold text-[#1F4E79] uppercase tracking-wider text-[11px] mb-2 border-b border-slate-200 pb-1">
               Customer Details
@@ -302,8 +302,8 @@ export const POPrintView: React.FC<POPrintViewProps> = ({
         </div>
 
         {/* Colour Breakdown Table */}
-        <div className="border border-slate-200 rounded-lg overflow-hidden text-xs">
-          <table className="w-full text-left">
+        <div className="border border-slate-200 rounded-lg overflow-x-auto text-xs">
+          <table className="w-full min-w-[680px] text-left">
             <thead>
               <tr className="bg-[#1F4E79] text-white uppercase text-[10px] tracking-wider font-semibold">
                 <th className="py-2.5 px-3">#</th>
@@ -394,7 +394,7 @@ export const POPrintView: React.FC<POPrintViewProps> = ({
         )}
 
         {/* Terms & Signatures */}
-        <div className="pt-8 border-t border-slate-200 grid grid-cols-2 gap-8 text-xs">
+        <div className="pt-8 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-8 print:grid-cols-2 text-xs">
           <div className="space-y-1 text-slate-500 text-[11px]">
             <h5 className="font-bold text-slate-700 uppercase text-[10px]">
               Terms of Processing:

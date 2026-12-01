@@ -464,8 +464,8 @@ export const JoinedDcModal: React.FC<JoinedDcModalProps> = ({
             </span>
           </div>
 
-          <div className="max-h-56 overflow-y-auto">
-            <table className="w-full text-xs text-left border-collapse">
+          <div className="max-h-56 overflow-y-auto overflow-x-auto">
+            <table className="w-full min-w-[540px] text-xs text-left border-collapse">
               <thead className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider sticky top-0">
                 <tr>
                   <th className="py-2.5 px-3 text-center w-12">S.No</th>

@@ -1469,7 +1469,7 @@ export const VehicleMasterPage: React.FC = () => {
               <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                 Fuel Type <span className="text-rose-500">*</span>
               </label>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(['Diesel', 'Petrol', 'Electric', 'CNG'] as VehicleFuelType[]).map((ft) => (
                   <button
                     key={ft}

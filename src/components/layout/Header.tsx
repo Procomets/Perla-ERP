@@ -18,7 +18,7 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, onToggleMobileM
           <button
             type="button"
             onClick={onToggleMobileMenu}
-            className="md:hidden p-2 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer shrink-0"
+            className="lg:hidden p-2 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer shrink-0"
             aria-label="Open navigation menu"
           >
             <Menu className="w-5 h-5" />

@@ -793,7 +793,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
             <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden flex-1 flex flex-col min-h-0">
               {/* Table Controls Bar */}
               <div className="p-3.5 pr-14 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center bg-white border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 min-w-[280px] max-w-lg">
+                <div className="flex items-center bg-white border border-slate-200 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 w-full min-w-0 sm:min-w-[280px] max-w-lg">
                   <div className="relative">
                     <select
                       value={tableSearchColumn}

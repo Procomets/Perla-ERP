@@ -633,7 +633,7 @@ export const InwardList: React.FC<InwardListProps> = ({
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3">
         <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
           {/* Search bar with Column Selector */}
-          <div className="flex items-center bg-slate-50 border border-slate-300 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 min-w-[280px] max-w-lg">
+          <div className="flex items-center bg-slate-50 border border-slate-300 rounded-lg shadow-2xs divide-x divide-slate-200 flex-1 w-full min-w-0 sm:min-w-[280px] max-w-lg">
             <div className="relative">
               <select
                 value={searchColumn}

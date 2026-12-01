@@ -522,7 +522,7 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
 
       {/* Section-Specific Filter Bar: Search, Multi-Colour Filter, Date-Wise */}
       <div className="p-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 w-full min-w-0 sm:min-w-[280px]">
           {/* 1. Search Bar */}
           <div className="relative flex-1 sm:flex-initial sm:w-60">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />

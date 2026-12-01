@@ -212,8 +212,8 @@ export const EmployeePdfModal: React.FC<EmployeePdfModalProps> = ({
                 Month-by-Month Attendance Breakdown
               </div>
 
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <table className="w-full text-left border-collapse text-xs">
+              <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-semibold">
                       <th className="py-2.5 px-3">Month</th>
@@ -265,7 +265,7 @@ export const EmployeePdfModal: React.FC<EmployeePdfModalProps> = ({
             </div>
 
             {/* Signatures Section */}
-            <div className="pt-8 grid grid-cols-3 gap-8 text-center text-xs text-slate-500">
+            <div className="pt-8 grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-6 sm:gap-8 text-center text-xs text-slate-500">
               <div className="border-t border-slate-300 pt-2">
                 <span className="font-semibold block text-slate-700">Prepared By</span>
                 <span className="text-[10px] text-slate-400">Attendance Officer</span>
