@@ -32,6 +32,7 @@ import {
 import { StatusChip } from '../../../components/ui/StatusChip';
 import { Button } from '../../../components/ui/Button';
 import { VendorService } from '../../../services/vendorService';
+import { useAuth } from '../../../context/AuthContext';
 
 interface VendorDetailsProps {
   vendorId: string;
@@ -48,6 +49,8 @@ export const VendorDetails: React.FC<VendorDetailsProps> = ({
   onEdit,
   onNavigateToVendor
 }) => {
+  const { isModuleEditLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('vendors');
   const [activeTab, setActiveTab] = useState<
     'overview' | 'tax' | 'financial' | 'contacts' | 'subcompanies' | 'documents' | 'history'
   >('overview');
@@ -202,11 +205,13 @@ export const VendorDetails: React.FC<VendorDetailsProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <Button variant="outline" icon={<Edit className="w-4 h-4" />} onClick={() => onEdit(vendor.vendorId)}>
-              Edit Vendor
-            </Button>
-          </div>
+          {!isEditLocked && (
+            <div className="flex items-center gap-2 shrink-0">
+              <Button variant="outline" icon={<Edit className="w-4 h-4" />} onClick={() => onEdit(vendor.vendorId)}>
+                Edit Vendor
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Tab Navigation */}

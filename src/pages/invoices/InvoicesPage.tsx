@@ -43,7 +43,8 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
   onAddInvoice,
   onUpdateInvoice
 }) => {
-  const { user, isDemoMode } = useAuth();
+  const { user, isDemoMode, isModuleEditLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('invoices');
   const navigate = useNavigate();
 
   const userRole = (user as any)?.role || 'Admin';
@@ -509,6 +510,10 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
 
   // 7. Edit Invoice (Admin Only)
   const handleOpenEdit = (inv: Invoice) => {
+    if (isEditLocked) {
+      showToast('error', 'Edit access is locked by Admin.');
+      return;
+    }
     setInvoiceToEdit(inv);
     setIsEditOpen(true);
   };

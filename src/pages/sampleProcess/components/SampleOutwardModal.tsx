@@ -410,12 +410,27 @@ export const SampleOutwardModal: React.FC<SampleOutwardModalProps> = ({
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 font-bold uppercase block">Total Inward Qty</span>
-                  <span className="font-mono font-bold text-slate-800">{activeInward.totalQuantity} PCS</span>
+                  <span className="font-mono font-bold text-slate-800">
+                    {Array.from(
+                      (activeInward.items || []).reduce((m, it) => {
+                        const u = (it.unit || 'PCS').toUpperCase();
+                        m.set(u, (m.get(u) || 0) + (Number(it.quantity) || 0));
+                        return m;
+                      }, new Map<string, number>())
+                    ).map(([u, q]) => `${q} ${u}`).join(' / ') || `${activeInward.totalQuantity} PCS`}
+                  </span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 font-bold uppercase block">Balance to Dispatch</span>
                   <span className="font-mono font-bold text-amber-700">
-                    {Math.max(0, activeInward.totalQuantity - (activeInward.totalDispatchedQuantity || 0))} PCS
+                    {Array.from(
+                      (activeInward.items || []).reduce((m, it) => {
+                        const u = (it.unit || 'PCS').toUpperCase();
+                        const rem = Math.max(0, (Number(it.quantity) || 0) - (Number(it.dispatchedQuantity) || 0));
+                        m.set(u, (m.get(u) || 0) + rem);
+                        return m;
+                      }, new Map<string, number>())
+                    ).map(([u, q]) => `${q} ${u}`).join(' / ') || `${Math.max(0, activeInward.totalQuantity - (activeInward.totalDispatchedQuantity || 0))} PCS`}
                   </span>
                 </div>
               </div>
@@ -483,7 +498,17 @@ export const SampleOutwardModal: React.FC<SampleOutwardModalProps> = ({
                 <span>Inward Items &amp; Dispatch Allocation ({lines.length} Lines)</span>
               </h4>
               <div className="text-xs font-bold text-slate-700">
-                Total Dispatch: <span className="font-mono text-[#1F4E79] font-extrabold">{totalDispatchQty} PCS</span>
+                Total Dispatch:{' '}
+                <span className="font-mono text-[#1F4E79] font-extrabold">
+                  {Array.from(
+                    lines.reduce((m, l) => {
+                      const q = Number(l.dispatchQuantity) || 0;
+                      const u = (l.unit || 'PCS').toUpperCase();
+                      if (q > 0) m.set(u, (m.get(u) || 0) + q);
+                      return m;
+                    }, new Map<string, number>())
+                  ).map(([u, q]) => `${q} ${u}`).join(' / ') || `${totalDispatchQty} ${lines[0]?.unit || 'PCS'}`}
+                </span>
               </div>
             </div>
 
@@ -556,7 +581,7 @@ export const SampleOutwardModal: React.FC<SampleOutwardModalProps> = ({
           <div className="text-xs text-slate-500">
             {activeInward ? (
               <span>
-                Allocating dispatch for <strong className="text-slate-800">{activeInward.entryNumber}</strong> ({totalDispatchQty} pieces)
+                Allocating dispatch for <strong className="text-slate-800">{activeInward.entryNumber}</strong> ({totalDispatchQty} {Array.from(new Set(lines.map((l) => l.unit || 'PCS'))).join(' / ') || 'units'})
               </span>
             ) : (
               <span>Select a Company and Sample PO above to begin dispatch.</span>

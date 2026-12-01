@@ -67,10 +67,13 @@ const MISC_TABLE_COLUMNS: TableColumnConfig<MiscEntryRecord>[] = [
 ];
 
 export const MiscellaneousPage: React.FC = () => {
-  const { user, isDemoMode, canEdit, canDelete } = useAuth();
+  const { user, isDemoMode, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('miscellaneous');
+  const isDeleteLocked = isModuleDeleteLocked('miscellaneous');
   const userIsAdmin = isUserAdmin(user);
-  const canManage = userIsAdmin || canEdit('miscellaneous');
-  const canRemove = userIsAdmin || canDelete('miscellaneous');
+  const canAdd = userIsAdmin || canEdit('miscellaneous') || isEditLocked;
+  const canManage = !isEditLocked && (userIsAdmin || canEdit('miscellaneous'));
+  const canRemove = !isDeleteLocked && (userIsAdmin || canDelete('miscellaneous'));
 
   // Data state
   const [entries, setEntries] = useState<MiscEntryRecord[]>([]);
@@ -614,7 +617,7 @@ export const MiscellaneousPage: React.FC = () => {
             <span>Reload</span>
           </button>
 
-          {canManage && (
+          {canAdd && (
             <button
               type="button"
               onClick={handleOpenAddModal}
@@ -1022,7 +1025,7 @@ export const MiscellaneousPage: React.FC = () => {
                           </td>
                           <td className="py-3 px-3.5 whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
-                              {canManage && (
+                              {canAdd && (
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEditModal(entry)}

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { POLockStatus, POLockService } from '../../../services/poLockService';
 import { DeliveryChallanPdfService } from '../../../services/deliveryChallanPdfService';
+import { useAuth } from '../../../context/AuthContext';
 
 interface OutwardDetailsProps {
   outward: OutwardEntry;
@@ -53,6 +54,8 @@ export const OutwardDetails: React.FC<OutwardDetailsProps> = ({
   isProcessing,
   lockedPOMap = {}
 }) => {
+  const { isModuleEditLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('outward');
   const lockStatus = POLockService.isLocked(outward, lockedPOMap);
   const [isReverseModalOpen, setIsReverseModalOpen] = useState(false);
   const [reversalReason, setReversalReason] = useState('');
@@ -128,7 +131,7 @@ export const OutwardDetails: React.FC<OutwardDetailsProps> = ({
                 </Button>
               )}
 
-              {onEditDraft && (
+              {onEditDraft && !isEditLocked && (
                 lockStatus ? (
                   <Button
                     variant="outline"

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { EmployeeMaster } from '../../../types/employee';
 import { AttendanceRecord, AttendanceStatus } from '../../../types/attendance';
+import { useAuth } from '../../../context/AuthContext';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../../components/ui/TableMaximizeWrapper';
 import {
   calculateWorkingHours,
@@ -50,6 +51,9 @@ export const TodayAttendanceView: React.FC<TodayAttendanceViewProps> = ({
   onTargetDateChange,
   defaultCategory = 'Monthly Salary'
 }) => {
+  const { isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('attendance');
+  const isDeleteLocked = isModuleDeleteLocked('attendance');
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'All' | 'Monthly Salary' | 'Labour'>(defaultCategory);
   const [currentTime, setCurrentTime] = useState<string>('');
@@ -189,13 +193,14 @@ export const TodayAttendanceView: React.FC<TodayAttendanceViewProps> = ({
 
   // Start editing a time field
   const handleStartEdit = (employeeId: string, field: 'timeIn' | 'timeOut', currentValue?: string | null) => {
+    if (isEditLocked) return;
     setEditingField(`${employeeId}_${field}`);
     setEditValue(currentValue || getCurrentTimeString());
   };
 
   // Save edited time
   const handleSaveEdit = async (employeeId: string, field: 'timeIn' | 'timeOut') => {
-    if (!editValue) return;
+    if (isEditLocked || !editValue) return;
     const existing = dateRecordsMap.get(employeeId);
     setSavingEmpId(employeeId);
     try {
@@ -229,6 +234,7 @@ export const TodayAttendanceView: React.FC<TodayAttendanceViewProps> = ({
 
   // Clear a time field if mistakenly entered
   const handleClearTime = async (employeeId: string, field: 'timeIn' | 'timeOut') => {
+    if (isDeleteLocked) return;
     const existing = dateRecordsMap.get(employeeId);
     setSavingEmpId(employeeId);
     try {
@@ -606,22 +612,26 @@ export const TodayAttendanceView: React.FC<TodayAttendanceViewProps> = ({
                               <span className="font-mono font-bold text-xs text-slate-800">
                                 {formatTime24To12(record?.timeIn)}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => handleStartEdit(emp.employeeId, 'timeIn', record?.timeIn)}
-                                className="p-1 text-slate-400 hover:text-slate-800 transition cursor-pointer"
-                                title="Edit Time In"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleClearTime(emp.employeeId, 'timeIn')}
-                                className="p-1 text-slate-300 hover:text-rose-600 transition cursor-pointer"
-                                title="Clear Time In"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                              </button>
+                              {!isEditLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEdit(emp.employeeId, 'timeIn', record?.timeIn)}
+                                  className="p-1 text-slate-400 hover:text-slate-800 transition cursor-pointer"
+                                  title="Edit Time In"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {!isDeleteLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleClearTime(emp.employeeId, 'timeIn')}
+                                  className="p-1 text-slate-300 hover:text-rose-600 transition cursor-pointer"
+                                  title="Clear Time In"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           )}
                         </td>
@@ -672,22 +682,26 @@ export const TodayAttendanceView: React.FC<TodayAttendanceViewProps> = ({
                               <span className="font-mono font-bold text-xs text-slate-800">
                                 {formatTime24To12(record?.timeOut)}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => handleStartEdit(emp.employeeId, 'timeOut', record?.timeOut)}
-                                className="p-1 text-slate-400 hover:text-slate-800 transition cursor-pointer"
-                                title="Edit Time Out"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleClearTime(emp.employeeId, 'timeOut')}
-                                className="p-1 text-slate-300 hover:text-rose-600 transition cursor-pointer"
-                                title="Clear Time Out"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                              </button>
+                              {!isEditLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEdit(emp.employeeId, 'timeOut', record?.timeOut)}
+                                  className="p-1 text-slate-400 hover:text-slate-800 transition cursor-pointer"
+                                  title="Edit Time Out"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {!isDeleteLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleClearTime(emp.employeeId, 'timeOut')}
+                                  className="p-1 text-slate-300 hover:text-rose-600 transition cursor-pointer"
+                                  title="Clear Time Out"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           )}
                         </td>

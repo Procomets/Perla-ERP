@@ -186,7 +186,11 @@ export class InwardReportPdfService {
           '-',
           '-',
           (inward.totalQuantity || 0).toLocaleString('en-IN'),
-          inward.totalQtyByUnit?.kg ? 'KG' : 'PCS',
+          [
+            inward.totalQtyByUnit?.piece ? 'PCS' : '',
+            inward.totalQtyByUnit?.kg ? 'KG' : '',
+            inward.totalQtyByUnit?.meter ? 'MTR' : ''
+          ].filter(Boolean).join(' / ') || 'PCS',
           '-',
           statusText
         ]);

@@ -15,6 +15,7 @@ import {
   Lock
 } from 'lucide-react';
 import { POLockStatus, POLockService } from '../../../services/poLockService';
+import { useAuth } from '../../../context/AuthContext';
 
 interface InwardDetailsProps {
   inward: InwardEntry;
@@ -45,6 +46,8 @@ export const InwardDetails: React.FC<InwardDetailsProps> = ({
   isProcessing,
   lockedPOMap = {}
 }) => {
+  const { isModuleEditLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('inward');
   const lockStatus = POLockService.isLocked(inward, lockedPOMap);
   const [isReverseModalOpen, setIsReverseModalOpen] = useState(false);
   const [reversalReason, setReversalReason] = useState('');
@@ -145,7 +148,7 @@ export const InwardDetails: React.FC<InwardDetailsProps> = ({
                 </Button>
               )}
 
-              {onEditDraft && (
+              {onEditDraft && !isEditLocked && (
                 lockStatus ? (
                   <Button
                     variant="outline"
@@ -434,6 +437,13 @@ export const InwardDetails: React.FC<InwardDetailsProps> = ({
             <div className="px-3 py-1.5 bg-indigo-50 rounded-lg border border-indigo-200 text-indigo-800">
               Total Kilograms Current Received:{' '}
               <span className="font-bold">{inward.totalQtyByUnit.kg.toLocaleString()} kg</span>
+            </div>
+          )}
+
+          {inward.totalQtyByUnit?.meter !== undefined && inward.totalQtyByUnit.meter > 0 && (
+            <div className="px-3 py-1.5 bg-teal-50 rounded-lg border border-teal-200 text-teal-800">
+              Total Meters Current Received:{' '}
+              <span className="font-bold">{inward.totalQtyByUnit.meter.toLocaleString()} mtr</span>
             </div>
           )}
         </div>

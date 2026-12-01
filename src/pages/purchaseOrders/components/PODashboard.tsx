@@ -48,21 +48,32 @@ export const PODashboard: React.FC<PODashboardProps> = ({
         <p className="text-xs text-slate-500 mt-1">From active purchase orders</p>
       </div>
 
-      {/* 3. Fabric / Weight & Value */}
+      {/* 3. Fabric / Weight & Meters */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
         <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-          Fabric / Weight Ordered
+          Fabric / Weight & Length Ordered
         </p>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-bold text-slate-900">
-            {metrics.totalKg.toLocaleString('en-IN')}
-          </span>
-          <span className="text-xs font-semibold text-slate-500">kg</span>
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-2xl font-bold text-slate-900">
+              {metrics.totalKg.toLocaleString('en-IN')}
+            </span>
+            <span className="text-xs font-semibold text-slate-500">kg</span>
+          </div>
+          {metrics.totalMeters > 0 && (
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-slate-300">·</span>
+              <span className="text-xl font-bold text-[#1F4E79]">
+                {metrics.totalMeters.toLocaleString('en-IN')}
+              </span>
+              <span className="text-xs font-semibold text-slate-500">mtr</span>
+            </div>
+          )}
         </div>
         <p className="text-xs text-slate-500 mt-1">
           {metrics.totalOrderValue > 0
-            ? `Weight-based lots · ${formatCurrency(metrics.totalOrderValue)}`
-            : 'Weight-based lots'}
+            ? `Weight/meter lots · ${formatCurrency(metrics.totalOrderValue)}`
+            : 'Weight & meter lots'}
         </p>
       </div>
 

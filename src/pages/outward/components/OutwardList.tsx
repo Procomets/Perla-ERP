@@ -13,6 +13,7 @@ import { InwardEntry } from '../../../types/inward';
 import { DeliveryChallanPdfService } from '../../../services/deliveryChallanPdfService';
 import { JoinedDcModal } from './JoinedDcModal';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../../components/ui/TableMaximizeWrapper';
+import { useAuth } from '../../../context/AuthContext';
 
 export type OutwardSortField =
   | 'outwardNo'
@@ -72,6 +73,9 @@ export const OutwardList: React.FC<OutwardListProps> = ({
   isLoading,
   lockedPOMap = {}
 }) => {
+  const { isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('outward');
+  const isDeleteLocked = isModuleDeleteLocked('outward');
   const [showFilters, setShowFilters] = useState(false);
   const [showQuickOutwardCards, setShowQuickOutwardCards] = useState(false);
   const [deleteTargetOutward, setDeleteTargetOutward] = useState<OutwardEntry | null>(null);
@@ -250,8 +254,14 @@ export const OutwardList: React.FC<OutwardListProps> = ({
     let kgDispatched = 0;
     let kgRemaining = 0;
 
+    let meterOrdered = 0;
+    let meterInward = 0;
+    let meterPrevOutward = 0;
+    let meterDispatched = 0;
+    let meterRemaining = 0;
+
     for (const l of lines) {
-      const u = l.unit === 'kg' ? 'kg' : 'piece';
+      const u = l.unit === 'kg' ? 'kg' : l.unit === 'meter' ? 'meter' : 'piece';
       const ord = Number(l.orderedQtySnapshot) || 0;
       const inw = Number(l.cumulativeInwardQtySnapshot) || 0;
       const prev = Number(l.previouslyDispatchedQtySnapshot) || 0;
@@ -267,6 +277,12 @@ export const OutwardList: React.FC<OutwardListProps> = ({
         kgPrevOutward += prev;
         kgDispatched += disp;
         kgRemaining += rem;
+      } else if (u === 'meter') {
+        meterOrdered += ord;
+        meterInward += inw;
+        meterPrevOutward += prev;
+        meterDispatched += disp;
+        meterRemaining += rem;
       } else {
         pieceOrdered += ord;
         pieceInward += inw;
@@ -277,20 +293,21 @@ export const OutwardList: React.FC<OutwardListProps> = ({
     }
 
     return {
-      ordered: { piece: pieceOrdered, kg: Math.round(kgOrdered * 100) / 100 },
-      inward: { piece: pieceInward, kg: Math.round(kgInward * 100) / 100 },
-      prevOutward: { piece: piecePrevOutward, kg: Math.round(kgPrevOutward * 100) / 100 },
-      dispatched: { piece: pieceDispatched, kg: Math.round(kgDispatched * 100) / 100 },
-      remaining: { piece: pieceRemaining, kg: Math.round(kgRemaining * 100) / 100 }
+      ordered: { piece: pieceOrdered, kg: Math.round(kgOrdered * 100) / 100, meter: Math.round(meterOrdered * 100) / 100 },
+      inward: { piece: pieceInward, kg: Math.round(kgInward * 100) / 100, meter: Math.round(meterInward * 100) / 100 },
+      prevOutward: { piece: piecePrevOutward, kg: Math.round(kgPrevOutward * 100) / 100, meter: Math.round(meterPrevOutward * 100) / 100 },
+      dispatched: { piece: pieceDispatched, kg: Math.round(kgDispatched * 100) / 100, meter: Math.round(meterDispatched * 100) / 100 },
+      remaining: { piece: pieceRemaining, kg: Math.round(kgRemaining * 100) / 100, meter: Math.round(meterRemaining * 100) / 100 }
     };
   };
 
   const renderUnitQty = (
-    data: { piece: number; kg: number },
+    data: { piece: number; kg: number; meter?: number },
     colorClass: string = 'text-slate-700'
   ) => {
     const parts = [];
-    if (data.piece > 0 || data.kg === 0) {
+    const mtr = data.meter || 0;
+    if (data.piece > 0 || (data.kg === 0 && mtr === 0)) {
       parts.push(
         <span key="pc" className="font-medium">
           {data.piece.toLocaleString()}{' '}
@@ -303,6 +320,14 @@ export const OutwardList: React.FC<OutwardListProps> = ({
         <span key="kg" className="font-medium text-amber-700">
           {data.kg.toLocaleString()}{' '}
           <span className="text-[10px] text-amber-500 font-normal">kg</span>
+        </span>
+      );
+    }
+    if (mtr > 0) {
+      parts.push(
+        <span key="mtr" className="font-medium text-teal-700">
+          {mtr.toLocaleString()}{' '}
+          <span className="text-[10px] text-teal-500 font-normal">mtr</span>
         </span>
       );
     }
@@ -335,19 +360,19 @@ export const OutwardList: React.FC<OutwardListProps> = ({
             val = `${row.poNumberSnapshot || row.poNumber || ''} ${row.styleNoSnapshot || row.styleNo || ''}`;
             break;
           case 'poQty':
-            val = `${q.ordered.piece} ${q.ordered.kg}`;
+            val = `${q.ordered.piece} ${q.ordered.kg} ${q.ordered.meter}`;
             break;
           case 'totalInward':
-            val = `${q.inward.piece} ${q.inward.kg}`;
+            val = `${q.inward.piece} ${q.inward.kg} ${q.inward.meter}`;
             break;
           case 'prevDispatched':
-            val = `${q.prevOutward.piece} ${q.prevOutward.kg}`;
+            val = `${q.prevOutward.piece} ${q.prevOutward.kg} ${q.prevOutward.meter}`;
             break;
           case 'thisDispatch':
-            val = `${q.dispatched.piece} ${q.dispatched.kg} ${row.totalQuantity || ''}`;
+            val = `${q.dispatched.piece} ${q.dispatched.kg} ${q.dispatched.meter} ${row.totalQuantity || ''}`;
             break;
           case 'balanceAfter':
-            val = `${q.remaining.piece} ${q.remaining.kg}`;
+            val = `${q.remaining.piece} ${q.remaining.kg} ${q.remaining.meter}`;
             break;
           case 'status':
             val = row.status || '';
@@ -379,19 +404,19 @@ export const OutwardList: React.FC<OutwardListProps> = ({
             haystack = `${row.poNumberSnapshot || row.poNumber || ''} ${row.styleNoSnapshot || row.styleNo || ''}`;
             break;
           case 'poQty':
-            haystack = `${q.ordered.piece} ${q.ordered.kg}`;
+            haystack = `${q.ordered.piece} ${q.ordered.kg} ${q.ordered.meter}`;
             break;
           case 'totalInward':
-            haystack = `${q.inward.piece} ${q.inward.kg}`;
+            haystack = `${q.inward.piece} ${q.inward.kg} ${q.inward.meter}`;
             break;
           case 'prevDispatched':
-            haystack = `${q.prevOutward.piece} ${q.prevOutward.kg}`;
+            haystack = `${q.prevOutward.piece} ${q.prevOutward.kg} ${q.prevOutward.meter}`;
             break;
           case 'thisDispatch':
-            haystack = `${q.dispatched.piece} ${q.dispatched.kg} ${row.totalQuantity || ''}`;
+            haystack = `${q.dispatched.piece} ${q.dispatched.kg} ${q.dispatched.meter} ${row.totalQuantity || ''}`;
             break;
           case 'balanceAfter':
-            haystack = `${q.remaining.piece} ${q.remaining.kg}`;
+            haystack = `${q.remaining.piece} ${q.remaining.kg} ${q.remaining.meter}`;
             break;
           case 'status':
             haystack = row.status || '';
@@ -453,28 +478,28 @@ export const OutwardList: React.FC<OutwardListProps> = ({
           return poA.localeCompare(poB, undefined, { numeric: true, sensitivity: 'base' }) * mult;
         }
         case 'poQty': {
-          const totA = qA.ordered.piece + qA.ordered.kg;
-          const totB = qB.ordered.piece + qB.ordered.kg;
+          const totA = qA.ordered.piece + qA.ordered.kg + qA.ordered.meter;
+          const totB = qB.ordered.piece + qB.ordered.kg + qB.ordered.meter;
           return (totA - totB) * mult;
         }
         case 'totalInward': {
-          const totA = qA.inward.piece + qA.inward.kg;
-          const totB = qB.inward.piece + qB.inward.kg;
+          const totA = qA.inward.piece + qA.inward.kg + qA.inward.meter;
+          const totB = qB.inward.piece + qB.inward.kg + qB.inward.meter;
           return (totA - totB) * mult;
         }
         case 'prevDispatched': {
-          const totA = qA.prevOutward.piece + qA.prevOutward.kg;
-          const totB = qB.prevOutward.piece + qB.prevOutward.kg;
+          const totA = qA.prevOutward.piece + qA.prevOutward.kg + qA.prevOutward.meter;
+          const totB = qB.prevOutward.piece + qB.prevOutward.kg + qB.prevOutward.meter;
           return (totA - totB) * mult;
         }
         case 'thisDispatch': {
-          const totA = qA.dispatched.piece + qA.dispatched.kg || Number(a.totalQuantity) || 0;
-          const totB = qB.dispatched.piece + qB.dispatched.kg || Number(b.totalQuantity) || 0;
+          const totA = qA.dispatched.piece + qA.dispatched.kg + qA.dispatched.meter || Number(a.totalQuantity) || 0;
+          const totB = qB.dispatched.piece + qB.dispatched.kg + qB.dispatched.meter || Number(b.totalQuantity) || 0;
           return (totA - totB) * mult;
         }
         case 'balanceAfter': {
-          const totA = qA.remaining.piece + qA.remaining.kg;
-          const totB = qB.remaining.piece + qB.remaining.kg;
+          const totA = qA.remaining.piece + qA.remaining.kg + qA.remaining.meter;
+          const totB = qB.remaining.piece + qB.remaining.kg + qB.remaining.meter;
           return (totA - totB) * mult;
         }
         case 'status':
@@ -492,22 +517,27 @@ export const OutwardList: React.FC<OutwardListProps> = ({
         const q = getQuantitySummaries(row);
         acc.ordered.piece += q.ordered.piece;
         acc.ordered.kg += q.ordered.kg;
+        acc.ordered.meter += q.ordered.meter;
         acc.inward.piece += q.inward.piece;
         acc.inward.kg += q.inward.kg;
+        acc.inward.meter += q.inward.meter;
         acc.prevOutward.piece += q.prevOutward.piece;
         acc.prevOutward.kg += q.prevOutward.kg;
-        acc.dispatched.piece += (q.dispatched.piece || (!q.dispatched.kg ? Number(row.totalQuantity) || 0 : 0));
+        acc.prevOutward.meter += q.prevOutward.meter;
+        acc.dispatched.piece += (q.dispatched.piece || (!q.dispatched.kg && !q.dispatched.meter ? Number(row.totalQuantity) || 0 : 0));
         acc.dispatched.kg += q.dispatched.kg;
+        acc.dispatched.meter += q.dispatched.meter;
         acc.balance.piece += q.remaining.piece;
         acc.balance.kg += q.remaining.kg;
+        acc.balance.meter += q.remaining.meter;
         return acc;
       },
       {
-        ordered: { piece: 0, kg: 0 },
-        inward: { piece: 0, kg: 0 },
-        prevOutward: { piece: 0, kg: 0 },
-        dispatched: { piece: 0, kg: 0 },
-        balance: { piece: 0, kg: 0 }
+        ordered: { piece: 0, kg: 0, meter: 0 },
+        inward: { piece: 0, kg: 0, meter: 0 },
+        prevOutward: { piece: 0, kg: 0, meter: 0 },
+        dispatched: { piece: 0, kg: 0, meter: 0 },
+        balance: { piece: 0, kg: 0, meter: 0 }
       }
     );
   }, [sortedOutwards]);
@@ -651,15 +681,18 @@ export const OutwardList: React.FC<OutwardListProps> = ({
         const poLines = po.colourLines || po.lines || [];
         let orderedPieces = 0;
         let orderedKg = 0;
+        let orderedMeters = 0;
 
         if (po.totalQtyByUnit) {
           orderedPieces = Number(po.totalQtyByUnit.piece || 0);
           orderedKg = Number(po.totalQtyByUnit.kg || 0);
+          orderedMeters = Number(po.totalQtyByUnit.meter || 0);
         } else if (poLines.length > 0) {
           poLines.forEach((l) => {
             const u = (l.unit || '').toLowerCase();
             const q = Number(l.quantity || 0);
             if (u === 'kg') orderedKg += q;
+            else if (u === 'meter') orderedMeters += q;
             else orderedPieces += q;
           });
         } else {
@@ -668,6 +701,7 @@ export const OutwardList: React.FC<OutwardListProps> = ({
 
         let receivedPieces = 0;
         let receivedKg = 0;
+        let receivedMeters = 0;
 
         matchingInwards.forEach((inw) => {
           if (inw.lines && inw.lines.length > 0) {
@@ -675,11 +709,13 @@ export const OutwardList: React.FC<OutwardListProps> = ({
               const u = (l.unit || '').toLowerCase();
               const q = Number(l.receivedQty || 0);
               if (u === 'kg') receivedKg += q;
+              else if (u === 'meter') receivedMeters += q;
               else receivedPieces += q;
             });
           } else if (inw.totalQtyByUnit) {
             receivedPieces += Number(inw.totalQtyByUnit.piece || 0);
             receivedKg += Number(inw.totalQtyByUnit.kg || 0);
+            receivedMeters += Number(inw.totalQtyByUnit.meter || 0);
           } else {
             receivedPieces += Number(inw.totalQuantity || 0);
           }
@@ -687,6 +723,7 @@ export const OutwardList: React.FC<OutwardListProps> = ({
 
         let dispatchedPieces = 0;
         let dispatchedKg = 0;
+        let dispatchedMeters = 0;
 
         matchingOutwards.forEach((outw) => {
           if (outw.lines && outw.lines.length > 0) {
@@ -694,11 +731,13 @@ export const OutwardList: React.FC<OutwardListProps> = ({
               const u = (l.unit || '').toLowerCase();
               const q = Number(l.dispatchQty || 0);
               if (u === 'kg') dispatchedKg += q;
+              else if (u === 'meter') dispatchedMeters += q;
               else dispatchedPieces += q;
             });
           } else if (outw.totalQtyByUnit) {
             dispatchedPieces += Number(outw.totalQtyByUnit.piece || 0);
             dispatchedKg += Number(outw.totalQtyByUnit.kg || 0);
+            dispatchedMeters += Number(outw.totalQtyByUnit.meter || 0);
           } else {
             dispatchedPieces += Number(outw.totalQuantity || 0);
           }
@@ -706,7 +745,8 @@ export const OutwardList: React.FC<OutwardListProps> = ({
 
         const availablePieces = Math.max(0, receivedPieces - dispatchedPieces);
         const availableKg = Math.max(0, receivedKg - dispatchedKg);
-        const totalAvailable = availablePieces + availableKg;
+        const availableMeters = Math.max(0, receivedMeters - dispatchedMeters);
+        const totalAvailable = availablePieces + availableKg + availableMeters;
 
         const vendor =
           vendorMap.get(po.customerId || '') ||
@@ -727,12 +767,16 @@ export const OutwardList: React.FC<OutwardListProps> = ({
           processType,
           orderedPieces,
           orderedKg,
+          orderedMeters,
           receivedPieces,
           receivedKg,
+          receivedMeters,
           dispatchedPieces,
           dispatchedKg,
+          dispatchedMeters,
           availablePieces,
           availableKg,
+          availableMeters,
           totalAvailable,
           hasPostedInward: matchingInwards.length > 0
         };
@@ -756,10 +800,12 @@ export const OutwardList: React.FC<OutwardListProps> = ({
     });
   }, [eligiblePoCards, filters.searchQuery]);
 
-  const formatCardQtyStr = (pcs: number, kg: number) => {
-    if (pcs > 0 && kg > 0) return `${pcs} pcs + ${kg} kg`;
-    if (kg > 0) return `${kg} kg`;
-    return `${pcs} pcs`;
+  const formatCardQtyStr = (pcs: number, kg: number, mtr: number = 0) => {
+    const parts: string[] = [];
+    if (pcs > 0) parts.push(`${pcs} pcs`);
+    if (kg > 0) parts.push(`${kg} kg`);
+    if (mtr > 0) parts.push(`${mtr} mtr`);
+    return parts.join(' + ') || '0 pcs';
   };
 
   return (
@@ -1061,10 +1107,13 @@ export const OutwardList: React.FC<OutwardListProps> = ({
                   processType,
                   receivedPieces,
                   receivedKg,
+                  receivedMeters,
                   dispatchedPieces,
                   dispatchedKg,
+                  dispatchedMeters,
                   availablePieces,
-                  availableKg
+                  availableKg,
+                  availableMeters
                 } = stat;
 
                 return (
@@ -1107,7 +1156,7 @@ export const OutwardList: React.FC<OutwardListProps> = ({
                             Received
                           </div>
                           <div className="font-bold text-blue-600 text-xs">
-                            {formatCardQtyStr(receivedPieces, receivedKg)}
+                            {formatCardQtyStr(receivedPieces, receivedKg, receivedMeters)}
                           </div>
                         </div>
 
@@ -1116,7 +1165,7 @@ export const OutwardList: React.FC<OutwardListProps> = ({
                             Dispatched
                           </div>
                           <div className="font-bold text-slate-700 text-xs">
-                            {formatCardQtyStr(dispatchedPieces, dispatchedKg)}
+                            {formatCardQtyStr(dispatchedPieces, dispatchedKg, dispatchedMeters)}
                           </div>
                         </div>
 
@@ -1125,7 +1174,7 @@ export const OutwardList: React.FC<OutwardListProps> = ({
                             Available
                           </div>
                           <div className="font-bold text-emerald-600 text-xs">
-                            {formatCardQtyStr(availablePieces, availableKg)}
+                            {formatCardQtyStr(availablePieces, availableKg, availableMeters)}
                           </div>
                         </div>
                       </div>
@@ -1678,7 +1727,7 @@ export const OutwardList: React.FC<OutwardListProps> = ({
                                     View
                                   </button>
 
-                                  {canManage && (() => {
+                                  {canManage && !isEditLocked && (() => {
                                     const lockStatus = POLockService.isLocked(row, lockedPOMap);
                                     if (lockStatus) {
                                       return (
@@ -1701,7 +1750,7 @@ export const OutwardList: React.FC<OutwardListProps> = ({
                                     );
                                   })()}
 
-                                  {isAdmin && (() => {
+                                  {isAdmin && !isDeleteLocked && (() => {
                                     const lockStatus = POLockService.isLocked(row, lockedPOMap);
                                     if (lockStatus) {
                                       return (
@@ -1743,11 +1792,11 @@ export const OutwardList: React.FC<OutwardListProps> = ({
                     <TableTotalsFooter
                       cells={[
                         { colSpan: isJoiningMode ? 6 : 5, label: `TOTAL (${sortedOutwards.length} ${sortedOutwards.length === 1 ? 'entry' : 'entries'})` },
-                        { pieces: outwardTotals.ordered.piece, kgs: outwardTotals.ordered.kg, isTotal: true },
-                        { pieces: outwardTotals.inward.piece, kgs: outwardTotals.inward.kg, isTotal: true },
-                        { pieces: outwardTotals.prevOutward.piece, kgs: outwardTotals.prevOutward.kg, isTotal: true },
-                        { pieces: outwardTotals.dispatched.piece, kgs: outwardTotals.dispatched.kg, isTotal: true },
-                        { pieces: outwardTotals.balance.piece, kgs: outwardTotals.balance.kg, isTotal: true },
+                        { pieces: outwardTotals.ordered.piece, kgs: outwardTotals.ordered.kg, meters: outwardTotals.ordered.meter, isTotal: true },
+                        { pieces: outwardTotals.inward.piece, kgs: outwardTotals.inward.kg, meters: outwardTotals.inward.meter, isTotal: true },
+                        { pieces: outwardTotals.prevOutward.piece, kgs: outwardTotals.prevOutward.kg, meters: outwardTotals.prevOutward.meter, isTotal: true },
+                        { pieces: outwardTotals.dispatched.piece, kgs: outwardTotals.dispatched.kg, meters: outwardTotals.dispatched.meter, isTotal: true },
+                        { pieces: outwardTotals.balance.piece, kgs: outwardTotals.balance.kg, meters: outwardTotals.balance.meter, isTotal: true },
                         { align: 'center' },
                         { align: 'center' }
                       ]}

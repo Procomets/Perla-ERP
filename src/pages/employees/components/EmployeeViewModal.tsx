@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Edit, ExternalLink, User } from 'lucide-react';
 import { EmployeeMaster } from '../../../types/employee';
+import { useAuth } from '../../../context/AuthContext';
 
 interface EmployeeViewModalProps {
   isOpen: boolean;
@@ -17,6 +18,8 @@ export const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({
   onEdit,
   onToggleStatus
 }) => {
+  const { isModuleEditLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('employees');
   const [showFullAadhar, setShowFullAadhar] = useState(false);
 
   if (!isOpen || !employee) return null;
@@ -298,25 +301,31 @@ export const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({
 
           {/* Footer - Minimal & Refined */}
           <div className="px-7 py-4 bg-white border-t border-slate-100 flex items-center justify-between">
-            <button
-              onClick={() => onToggleStatus(employee)}
-              className="text-xs font-medium text-slate-500 hover:text-amber-600 transition cursor-pointer"
-            >
-              {isActive ? 'Deactivate Employee' : 'Activate Employee'}
-            </button>
+            {!isEditLocked ? (
+              <button
+                onClick={() => onToggleStatus(employee)}
+                className="text-xs font-medium text-slate-500 hover:text-amber-600 transition cursor-pointer"
+              >
+                {isActive ? 'Deactivate Employee' : 'Activate Employee'}
+              </button>
+            ) : (
+              <span />
+            )}
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onEdit(employee);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-              >
-                <Edit className="w-3.5 h-3.5 text-slate-500" />
-                <span>Edit</span>
-              </button>
+              {!isEditLocked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onEdit(employee);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                >
+                  <Edit className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Edit</span>
+                </button>
+              )}
 
               <button
                 type="button"

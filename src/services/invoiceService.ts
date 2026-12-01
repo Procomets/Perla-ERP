@@ -226,7 +226,7 @@ export class InvoiceService {
               }
             });
           } else {
-            cumulativeInward += Number(inEntry.totalQuantity) || inEntry.totalQtyByUnit?.piece || 0;
+            cumulativeInward += Number(inEntry.totalQuantity) || inEntry.totalQtyByUnit?.piece || inEntry.totalQtyByUnit?.kg || inEntry.totalQtyByUnit?.meter || 0;
           }
         });
 
@@ -243,7 +243,7 @@ export class InvoiceService {
               }
             });
           } else {
-            cumulativeOutward += Number(outEntry.totalQuantity) || outEntry.totalQtyByUnit?.piece || 0;
+            cumulativeOutward += Number(outEntry.totalQuantity) || outEntry.totalQtyByUnit?.piece || outEntry.totalQtyByUnit?.kg || outEntry.totalQtyByUnit?.meter || 0;
           }
         });
 
@@ -299,7 +299,11 @@ export class InvoiceService {
           unit: line.unit || 'piece',
           orderedQty,
           rate: Number(line.rate) || 0,
-          rateBasis: (String(line.rateBasis || '').toLowerCase().includes('kg') ? 'per_kg' : 'per_piece') as RateBasis,
+          rateBasis: (String(line.rateBasis || '').toLowerCase().includes('kg')
+            ? 'per_kg'
+            : String(line.rateBasis || '').toLowerCase().includes('meter')
+              ? 'per_meter'
+              : 'per_piece') as RateBasis,
           hsnNo: (line as any).hsnNo,
           cumulativeInward,
           orderedVsInwardDiff,

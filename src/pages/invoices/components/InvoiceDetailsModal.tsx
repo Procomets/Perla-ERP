@@ -5,6 +5,7 @@ import { Invoice } from '../../../types/invoice';
 import { formatDate } from '../../../utils/formatters';
 import { Printer, Download, AlertOctagon, Pencil } from 'lucide-react';
 import { OfficialInvoiceDocument } from './OfficialInvoiceDocument';
+import { useAuth } from '../../../context/AuthContext';
 
 interface InvoiceDetailsModalProps {
   isOpen: boolean;
@@ -25,6 +26,8 @@ export const InvoiceDetailsModal: React.FC<InvoiceDetailsModalProps> = ({
   onPrintPdf,
   onEditInvoice
 }) => {
+  const { isModuleEditLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('invoices');
   if (!invoice) return null;
 
   const isCancelled = invoice.status.toLowerCase() === 'cancelled';
@@ -64,7 +67,7 @@ export const InvoiceDetailsModal: React.FC<InvoiceDetailsModalProps> = ({
           </Button>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {isAdmin && onEditInvoice && (
+            {isAdmin && !isEditLocked && onEditInvoice && (
               <Button
                 variant="outline"
                 onClick={() => {

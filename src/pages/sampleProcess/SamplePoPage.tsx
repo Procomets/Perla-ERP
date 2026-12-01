@@ -129,7 +129,9 @@ function formatDisplayDate(dateStr?: string): string {
 }
 
 export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
-  const { user, isDemoMode, isAdmin } = useAuth();
+  const { user, isDemoMode, isAdmin, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('sample-po');
+  const isDeleteLocked = isModuleDeleteLocked('sample-po');
   const userIsAdmin = Boolean(isAdmin || isUserAdmin(user));
   const navigate = useNavigate();
 
@@ -688,6 +690,10 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
 
   // Open Edit Modal (locked if invoice already generated for this PO)
   const handleOpenEditModal = (po: SamplePoInward) => {
+    if (isEditLocked) {
+      setNotice({ type: 'error', text: 'Edit access is locked by Admin.' });
+      return;
+    }
     if (isPoInvoiced(po)) {
       setNotice({
         type: 'error',
@@ -1140,11 +1146,22 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
     return formState.items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
   }, [formState.items]);
 
-  const sampleTotals = useMemo(() => {
-    return filteredAndSortedPos.reduce(
-      (sum, p) => sum + (p.totalQuantity || 0),
-      0
-    );
+  const sampleTotalsText = useMemo(() => {
+    const byUnit = new Map<string, number>();
+    filteredAndSortedPos.forEach((p) => {
+      if (p.items && p.items.length > 0) {
+        p.items.forEach((it) => {
+          const u = (it.unit || 'PCS').trim().toUpperCase();
+          byUnit.set(u, (byUnit.get(u) || 0) + (Number(it.quantity) || 0));
+        });
+      } else {
+        byUnit.set('PCS', (byUnit.get('PCS') || 0) + (p.totalQuantity || 0));
+      }
+    });
+    if (byUnit.size === 0) return '0 PCS';
+    return Array.from(byUnit.entries())
+      .map(([u, q]) => `${q.toLocaleString()} ${u}`)
+      .join(' / ');
   }, [filteredAndSortedPos]);
 
   return (
@@ -1689,7 +1706,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                                       {po.totalQuantity.toLocaleString()}
                                     </span>
                                     <span className="text-[10.5px] text-slate-500 font-bold block uppercase tracking-wider">
-                                      {firstItem?.unit || 'PCS'}
+                                      {Array.from(new Set(items.map((it) => it?.unit || 'PCS'))).join(' / ') || 'PCS'}
                                     </span>
                                   </td>
                                 )}
@@ -1750,48 +1767,52 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                                         return (
                                           <>
                                             {/* Edit Action in words (allowed before invoice is generated) */}
-                                            <button
-                                              type="button"
-                                              disabled={invLocked}
-                                              onClick={() => {
-                                                if (!invLocked) handleOpenEditModal(po);
-                                              }}
-                                              className={`px-2.5 py-1 rounded font-bold text-xs transition ${
-                                                invLocked
-                                                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-70'
-                                                  : 'bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer'
-                                              }`}
-                                              title={
-                                                invLocked
-                                                  ? 'Locked: Invoice generated for this PO'
-                                                  : 'Edit Sample PO'
-                                              }
-                                            >
-                                              Edit
-                                            </button>
+                                            {!isEditLocked && (
+                                              <button
+                                                type="button"
+                                                disabled={invLocked}
+                                                onClick={() => {
+                                                  if (!invLocked) handleOpenEditModal(po);
+                                                }}
+                                                className={`px-2.5 py-1 rounded font-bold text-xs transition ${
+                                                  invLocked
+                                                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-70'
+                                                    : 'bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer'
+                                                }`}
+                                                title={
+                                                  invLocked
+                                                    ? 'Locked: Invoice generated for this PO'
+                                                    : 'Edit Sample PO'
+                                                }
+                                              >
+                                                Edit
+                                              </button>
+                                            )}
 
                                             {/* Delete Action in words (locked if invoiced or outward exists) */}
-                                            <button
-                                              type="button"
-                                              disabled={deleteLocked}
-                                              onClick={() => {
-                                                if (!deleteLocked) setDeleteConfirmPo(po);
-                                              }}
-                                              className={`px-2.5 py-1 rounded font-bold text-xs transition ${
-                                                deleteLocked
-                                                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-70'
-                                                  : 'bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer'
-                                              }`}
-                                              title={
-                                                invLocked
-                                                  ? 'Locked: Invoice generated for this PO'
-                                                  : outLocked
-                                                  ? 'Locked: Outward dispatch exists for this PO'
-                                                  : 'Delete Sample PO'
-                                              }
-                                            >
-                                              Delete
-                                            </button>
+                                            {!isDeleteLocked && (
+                                              <button
+                                                type="button"
+                                                disabled={deleteLocked}
+                                                onClick={() => {
+                                                  if (!deleteLocked) setDeleteConfirmPo(po);
+                                                }}
+                                                className={`px-2.5 py-1 rounded font-bold text-xs transition ${
+                                                  deleteLocked
+                                                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-70'
+                                                    : 'bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer'
+                                                }`}
+                                                title={
+                                                  invLocked
+                                                    ? 'Locked: Invoice generated for this PO'
+                                                    : outLocked
+                                                    ? 'Locked: Outward dispatch exists for this PO'
+                                                    : 'Delete Sample PO'
+                                                }
+                                              >
+                                                Delete
+                                              </button>
+                                            )}
                                           </>
                                         );
                                       })()}
@@ -1809,7 +1830,15 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                 <TableTotalsFooter
                   cells={[
                     { colSpan: 5, label: `Total (${filteredAndSortedPos.length} Sample Orders)`, isTotal: true },
-                    { quantity: sampleTotals, unit: 'piece', isTotal: true },
+                    {
+                      content: (
+                        <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">
+                          {sampleTotalsText}
+                        </span>
+                      ),
+                      align: 'right',
+                      isTotal: true
+                    },
                     { content: '—', align: 'center' },
                     { content: '—', align: 'center', className: 'pr-12' }
                   ]}
@@ -2209,7 +2238,15 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                     Total Quantity:
                   </span>
                   <span className="font-mono font-black text-slate-900 text-sm">
-                    {currentTotalCalculated.toLocaleString()} {formState.items[0]?.unit || 'PCS'}
+                    {Array.from(
+                      formState.items.reduce((m, it) => {
+                        const u = (it.unit || 'PCS').toUpperCase();
+                        m.set(u, (m.get(u) || 0) + (Number(it.quantity) || 0));
+                        return m;
+                      }, new Map<string, number>())
+                    )
+                      .map(([u, q]) => `${q.toLocaleString()} ${u}`)
+                      .join(' / ') || `${currentTotalCalculated.toLocaleString()} PCS`}
                   </span>
                 </div>
               </div>
@@ -2287,7 +2324,15 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
               <div>
                 <span className="text-[10.5px] font-bold uppercase text-slate-400 block">Total Qty</span>
                 <span className="font-mono font-black text-slate-900 text-sm">
-                  {viewDetailsPo.totalQuantity.toLocaleString()} {viewDetailsPo.items?.[0]?.unit || 'PCS'}
+                  {Array.from(
+                    (viewDetailsPo.items || []).reduce((m, it) => {
+                      const u = (it.unit || 'PCS').toUpperCase();
+                      m.set(u, (m.get(u) || 0) + (Number(it.quantity) || 0));
+                      return m;
+                    }, new Map<string, number>())
+                  )
+                    .map(([u, q]) => `${q.toLocaleString()} ${u}`)
+                    .join(' / ') || `${viewDetailsPo.totalQuantity.toLocaleString()} PCS`}
                 </span>
               </div>
               <div>

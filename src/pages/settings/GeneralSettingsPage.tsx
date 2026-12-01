@@ -43,7 +43,9 @@ import { EBSettingsPanel } from './components/EBSettingsPanel';
 import { MachineMasterSettings } from './components/MachineMasterSettings';
 
 export const GeneralSettingsPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('settings');
+  const isDeleteLocked = isModuleDeleteLocked('settings');
   const currentUserId = user?.uid || 'user';
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -907,20 +909,24 @@ export const GeneralSettingsPage: React.FC = () => {
                           {/* Actions */}
                           <td className="py-3.5 px-4 text-left">
                             <div className="flex items-center justify-start gap-1.5">
-                              <button
-                                onClick={() => handleOpenEdit(colour)}
-                                className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
-                                title="Edit Name"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => handleOpenDelete(colour)}
-                                className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-xs transition cursor-pointer"
-                                title="Delete Colour"
-                              >
-                                Delete
-                              </button>
+                              {!isEditLocked && (
+                                <button
+                                  onClick={() => handleOpenEdit(colour)}
+                                  className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
+                                  title="Edit Name"
+                                >
+                                  Edit
+                                </button>
+                              )}
+                              {!isDeleteLocked && (
+                                <button
+                                  onClick={() => handleOpenDelete(colour)}
+                                  className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-xs transition cursor-pointer"
+                                  title="Delete Colour"
+                                >
+                                  Delete
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1112,20 +1118,24 @@ export const GeneralSettingsPage: React.FC = () => {
                           {/* Actions */}
                           <td className="py-3.5 px-4 text-left">
                             <div className="flex items-center justify-start gap-1.5">
-                              <button
-                                onClick={() => handleOpenEditProcess(proc)}
-                                className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
-                                title="Edit Process"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => handleOpenDeleteProcess(proc)}
-                                className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-xs transition cursor-pointer"
-                                title="Delete Process"
-                              >
-                                Delete
-                              </button>
+                              {!isEditLocked && (
+                                <button
+                                  onClick={() => handleOpenEditProcess(proc)}
+                                  className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
+                                  title="Edit Process"
+                                >
+                                  Edit
+                                </button>
+                              )}
+                              {!isDeleteLocked && (
+                                <button
+                                  onClick={() => handleOpenDeleteProcess(proc)}
+                                  className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-xs transition cursor-pointer"
+                                  title="Delete Process"
+                                >
+                                  Delete
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

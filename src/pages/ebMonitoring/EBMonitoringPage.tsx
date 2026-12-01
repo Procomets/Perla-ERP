@@ -68,7 +68,9 @@ const formatTimeDisplay = (timeStr?: string | null): string => {
 };
 
 export const EBMonitoringPage: React.FC = () => {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('eb');
+  const isDeleteLocked = isModuleDeleteLocked('eb');
   const userIsAdmin = Boolean(isAdmin || isUserAdmin(user));
 
   // Electricity Unit Price (Stored in General Settings, Admin Editable Only)
@@ -1518,23 +1520,27 @@ export const EBMonitoringPage: React.FC = () => {
                     {/* Action */}
                     <td className="py-3 px-3.5 align-middle text-left whitespace-nowrap">
                       <div className="flex items-center justify-start gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditModal(reading)}
-                          className="px-2.5 py-1 rounded text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
-                          title="Edit reading"
-                        >
-                          Edit
-                        </button>
+                        {!isEditLocked && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditModal(reading)}
+                            className="px-2.5 py-1 rounded text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
+                            title="Edit reading"
+                          >
+                            Edit
+                          </button>
+                        )}
 
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteReading(reading)}
-                          className="px-2.5 py-1 rounded text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 transition cursor-pointer"
-                          title="Delete reading"
-                        >
-                          Delete
-                        </button>
+                        {!isDeleteLocked && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteReading(reading)}
+                            className="px-2.5 py-1 rounded text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 transition cursor-pointer"
+                            title="Delete reading"
+                          >
+                            Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

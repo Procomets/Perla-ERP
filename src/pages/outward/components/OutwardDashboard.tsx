@@ -38,18 +38,29 @@ export const OutwardDashboard: React.FC<OutwardDashboardProps> = ({ metrics, onF
         <p className="text-xs text-slate-500 mt-1">From posted dispatches</p>
       </div>
 
-      {/* 3. Fabric / Kg Dispatched */}
+      {/* 3. Fabric / Kg & Meters Dispatched */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
         <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-          Fabric / Weight Dispatched
+          Fabric / Weight & Length Dispatched
         </p>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-bold text-slate-900">
-            {metrics.totalKgDispatched.toLocaleString()}
-          </span>
-          <span className="text-xs font-semibold text-slate-500">kg</span>
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-2xl font-bold text-slate-900">
+              {metrics.totalKgDispatched.toLocaleString()}
+            </span>
+            <span className="text-xs font-semibold text-slate-500">kg</span>
+          </div>
+          {(metrics.totalMetersDispatched || 0) > 0 && (
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-slate-300">·</span>
+              <span className="text-xl font-bold text-teal-700">
+                {(metrics.totalMetersDispatched || 0).toLocaleString()}
+              </span>
+              <span className="text-xs font-semibold text-slate-500">mtr</span>
+            </div>
+          )}
         </div>
-        <p className="text-xs text-slate-500 mt-1">Weight-based dispatches</p>
+        <p className="text-xs text-slate-500 mt-1">Weight & meter dispatches</p>
       </div>
 
       {/* 4. Workflow Status & Pending Balances */}

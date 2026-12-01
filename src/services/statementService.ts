@@ -231,7 +231,7 @@ export class StatementService {
         });
       } else {
         // Fallback for single document entry
-        const qty = Number(inEntry.totalQuantity) || inEntry.totalQtyByUnit?.piece || 0;
+        const qty = Number(inEntry.totalQuantity) || inEntry.totalQtyByUnit?.piece || inEntry.totalQtyByUnit?.kg || inEntry.totalQtyByUnit?.meter || 0;
         if (qty > 0) {
           inwardRows.push({
             id: inEntry.id,
@@ -243,7 +243,7 @@ export class StatementService {
             poLineId: 'default',
             colour: 'All Colours',
             qtyReceived: qty,
-            unit: inEntry.totalQtyByUnit?.kg ? 'kg' : 'piece',
+            unit: inEntry.totalQtyByUnit?.kg ? 'kg' : inEntry.totalQtyByUnit?.meter ? 'meter' : 'piece',
             status: inEntry.status,
             styleNo,
             poNumber
@@ -289,7 +289,7 @@ export class StatementService {
           }
         });
       } else {
-        const qty = Number(outEntry.totalQuantity) || outEntry.totalQtyByUnit?.piece || 0;
+        const qty = Number(outEntry.totalQuantity) || outEntry.totalQtyByUnit?.piece || outEntry.totalQtyByUnit?.kg || outEntry.totalQtyByUnit?.meter || 0;
         if (qty > 0) {
           outwardRows.push({
             id: outEntry.id,
@@ -301,7 +301,7 @@ export class StatementService {
             poLineId: 'default',
             colour: 'All Colours',
             qtyDispatched: qty,
-            unit: outEntry.totalQtyByUnit?.kg ? 'kg' : 'piece',
+            unit: outEntry.totalQtyByUnit?.kg ? 'kg' : outEntry.totalQtyByUnit?.meter ? 'meter' : 'piece',
             status: outEntry.status,
             styleNo,
             poNumber
@@ -388,15 +388,17 @@ export class StatementService {
       });
     });
 
-    // 9. Calculate Unit-Wise Bottom Summaries (Strict separation of piece and kg)
+    // 9. Calculate Unit-Wise Bottom Summaries (Strict separation of piece, kg, and meter)
     let pieceOrdered = 0;
     let kgOrdered = 0;
+    let meterOrdered = 0;
     matchedPOs.forEach((po) => {
       const rawLines = po.colourLines || po.lines || [];
       rawLines.forEach((l) => {
         const u = l.unit || 'piece';
         const q = Number(l.quantity) || 0;
         if (u === 'kg') kgOrdered += q;
+        else if (u === 'meter') meterOrdered += q;
         else pieceOrdered += q;
       });
     });
@@ -405,14 +407,18 @@ export class StatementService {
     let pieceOutward = 0;
     let kgInward = 0;
     let kgOutward = 0;
+    let meterInward = 0;
+    let meterOutward = 0;
 
     inwardRows.forEach((r) => {
       if (r.unit === 'kg') kgInward += r.qtyReceived;
+      else if (r.unit === 'meter') meterInward += r.qtyReceived;
       else pieceInward += r.qtyReceived;
     });
 
     outwardRows.forEach((r) => {
       if (r.unit === 'kg') kgOutward += r.qtyDispatched;
+      else if (r.unit === 'meter') meterOutward += r.qtyDispatched;
       else pieceOutward += r.qtyDispatched;
     });
 
@@ -436,6 +442,17 @@ export class StatementService {
         orderVsInwardDiff: Math.round((kgOrdered - kgInward) * 100) / 100,
         totalOutward: Math.round(kgOutward * 100) / 100,
         balance: Math.round((kgInward - kgOutward) * 100) / 100
+      });
+    }
+
+    if (meterOrdered > 0 || meterInward > 0 || meterOutward > 0 || colourLines.some((c) => c.unit === 'meter')) {
+      unitTotals.push({
+        unit: 'meter',
+        totalOrdered: Math.round(meterOrdered * 100) / 100,
+        totalInward: Math.round(meterInward * 100) / 100,
+        orderVsInwardDiff: Math.round((meterOrdered - meterInward) * 100) / 100,
+        totalOutward: Math.round(meterOutward * 100) / 100,
+        balance: Math.round((meterInward - meterOutward) * 100) / 100
       });
     }
 
@@ -1040,9 +1057,12 @@ export class StatementService {
       );
     }
 
+    const inUnits = Array.from(new Set(validInwards.map((r) => r.unit).filter(Boolean))).join(' / ') || 'piece';
+    const outUnits = Array.from(new Set(outwardDisplayItems.map((r) => r.unit).filter(Boolean))).join(' / ') || 'piece';
+
     // Grand Total summary line
     lines.push(
-      `"","","Total","","Total Inward",${grandInwardQty},"piece",|,"","","Total Outward",${grandOutwardQty},"piece"`
+      `"","","Total","","Total Inward",${grandInwardQty},"${inUnits}",|,"","","Total Outward",${grandOutwardQty},"${outUnits}"`
     );
 
     return lines.join('\n');

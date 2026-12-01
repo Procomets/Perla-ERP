@@ -125,6 +125,7 @@ export class OutwardReportPdfService {
     let totalPrevDisp = 0;
     let totalPiecesDispatched = 0;
     let totalKgDispatched = 0;
+    let totalMetersDispatched = 0;
     let totalRemaining = 0;
 
     params.outwards.forEach((outw) => {
@@ -137,6 +138,8 @@ export class OutwardReportPdfService {
           const qty = Number(l.dispatchQty) || 0;
           if (l.unit === 'kg') {
             totalKgDispatched += qty;
+          } else if (l.unit === 'meter') {
+            totalMetersDispatched += qty;
           } else {
             totalPiecesDispatched += qty;
           }
@@ -145,6 +148,7 @@ export class OutwardReportPdfService {
       } else {
         totalPiecesDispatched += outw.totalQtyByUnit?.piece || 0;
         totalKgDispatched += outw.totalQtyByUnit?.kg || 0;
+        totalMetersDispatched += outw.totalQtyByUnit?.meter || 0;
       }
     });
 
@@ -176,17 +180,26 @@ export class OutwardReportPdfService {
           line ? (Number(line.previouslyDispatchedQtySnapshot) || 0).toLocaleString() : '—',
           line ? (Number(line.dispatchQty) || 0).toLocaleString() : '0',
           line ? (Number(line.remainingAfterDispatchSnapshot) || 0).toLocaleString() : '0',
-          line ? (line.unit === 'kg' ? 'KG' : 'PCS') : 'PCS',
+          line ? (line.unit === 'kg' ? 'KG' : line.unit === 'meter' ? 'MTR' : 'PCS') : 'PCS',
           isFirst ? `${outw.vehicleNumber || '—'}\n${outw.driverName || '—'}` : '',
           isFirst ? (outw.status || 'posted').toUpperCase() : ''
         ]);
       });
     });
 
-    const dispatchedTotalText =
-      totalKgDispatched > 0
-        ? `${totalPiecesDispatched.toLocaleString()}\n(${totalKgDispatched.toLocaleString()} kg)`
-        : totalPiecesDispatched.toLocaleString();
+    const dispParts: string[] = [];
+    if (totalPiecesDispatched > 0 || (totalKgDispatched === 0 && totalMetersDispatched === 0)) {
+      dispParts.push(`${totalPiecesDispatched.toLocaleString()} pcs`);
+    }
+    if (totalKgDispatched > 0) dispParts.push(`${totalKgDispatched.toLocaleString()} kg`);
+    if (totalMetersDispatched > 0) dispParts.push(`${totalMetersDispatched.toLocaleString()} mtr`);
+    const dispatchedTotalText = dispParts.join('\n');
+
+    const unitBadges = [
+      totalPiecesDispatched > 0 ? 'PCS' : '',
+      totalKgDispatched > 0 ? 'KG' : '',
+      totalMetersDispatched > 0 ? 'MTR' : ''
+    ].filter(Boolean).join(' / ') || 'PCS';
 
     runAutoTable(doc, {
       startY: currentY,
@@ -239,7 +252,7 @@ export class OutwardReportPdfService {
             styles: { halign: 'right', fontStyle: 'bold' }
           },
           {
-            content: totalKgDispatched > 0 ? 'PCS / KG' : 'PCS',
+            content: unitBadges,
             styles: { halign: 'center', fontStyle: 'bold' }
           },
           { content: '' },

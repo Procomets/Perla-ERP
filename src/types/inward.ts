@@ -72,6 +72,7 @@ export interface InwardEntry {
   totalQtyByUnit: {
     piece?: number;
     kg?: number;
+    meter?: number;
   };
   totalQuantity: number;
 
@@ -139,8 +140,10 @@ export interface InwardDashboardMetrics {
   reversedCount: number;
   totalPiecesReceived: number;
   totalKgReceived: number;
+  totalMetersReceived: number;
   pendingInwardPieces: number;
   pendingInwardKg: number;
+  pendingInwardMeters: number;
 }
 
 export interface InwardLineBalance {
@@ -174,6 +177,11 @@ export interface InwardBalancesResponse {
       remaining: number;
     };
     kg?: {
+      ordered: number;
+      previouslyReceived: number;
+      remaining: number;
+    };
+    meter?: {
       ordered: number;
       previouslyReceived: number;
       remaining: number;

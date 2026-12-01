@@ -39,7 +39,9 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
   onAddInward,
   onUpdateInward
 }) => {
-  const { user, activeRole, isDemoMode, canEdit, canDelete } = useAuth();
+  const { user, activeRole, isDemoMode, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('inward');
+  const isDeleteLocked = isModuleDeleteLocked('inward');
   const canManage = activeRole === 'Admin' || activeRole === 'Manager' || canEdit('inward');
   const isAdmin =
     activeRole === 'Admin' ||
@@ -76,8 +78,10 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
     reversedCount: 0,
     totalPiecesReceived: 0,
     totalKgReceived: 0,
+    totalMetersReceived: 0,
     pendingInwardPieces: 0,
-    pendingInwardKg: 0
+    pendingInwardKg: 0,
+    pendingInwardMeters: 0
   });
 
   const [loading, setLoading] = useState(!initialInwards || initialInwards.length === 0);
@@ -142,6 +146,7 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
       let reversedCount = 0;
       let totalPiecesReceived = 0;
       let totalKgReceived = 0;
+      let totalMetersReceived = 0;
 
       for (const item of entries) {
         if (item.status === 'draft') draftCount++;
@@ -149,6 +154,7 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
           postedCount++;
           totalPiecesReceived += item.totalQtyByUnit?.piece || 0;
           totalKgReceived += item.totalQtyByUnit?.kg || 0;
+          totalMetersReceived += item.totalQtyByUnit?.meter || 0;
         } else if (item.status === 'reversed') reversedCount++;
       }
 
@@ -159,8 +165,10 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
         reversedCount,
         totalPiecesReceived,
         totalKgReceived,
+        totalMetersReceived: Math.round(totalMetersReceived * 100) / 100,
         pendingInwardPieces: 0,
-        pendingInwardKg: 0
+        pendingInwardKg: 0,
+        pendingInwardMeters: 0
       });
     } catch (err) {
       console.error('Failed to load inward data:', err);
@@ -240,6 +248,10 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
   };
 
   const handleEditDraft = (inwardId: string) => {
+    if (isEditLocked) {
+      alert('Edit access is locked by Admin.');
+      return;
+    }
     const target = inwards.find((i) => i.inwardId === inwardId || i.id === inwardId) || selectedInwardDetails.inward;
     const lock = POLockService.isLocked(target, lockedPOMap);
     if (lock) {
@@ -257,6 +269,10 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
   };
 
   const handleDeleteInward = async (inwardId: string) => {
+    if (isDeleteLocked) {
+      alert('Delete access is locked by Admin.');
+      return;
+    }
     const target = inwards.find((i) => i.inwardId === inwardId || i.id === inwardId) || selectedInwardDetails.inward;
     const lock = POLockService.isLocked(target, lockedPOMap);
     if (lock) {

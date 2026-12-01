@@ -290,7 +290,7 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
         inwardQty: l ? Number(l.cumulativeInwardQtySnapshot) || 0 : 0,
         dispatchQty: l ? Number(l.dispatchQty) || 0 : 0,
         remainingQty: l ? Number(l.remainingAfterDispatchSnapshot) || 0 : 0,
-        unit: l ? (l.unit === 'kg' ? 'KG' : 'PCS') : 'PCS',
+        unit: l ? (l.unit === 'kg' ? 'KG' : l.unit === 'meter' ? 'MTR' : 'PCS') : 'PCS',
         vehicleNumber: outw.vehicleNumber || '—',
         status: (outw.status || 'Posted').toUpperCase(),
       }));
@@ -357,11 +357,18 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
       }
 
       const totalPieces = filteredLines
-        .filter((l) => (l.unit || '').toLowerCase() !== 'kg')
+        .filter((l) => {
+          const u = (l.unit || 'piece').toLowerCase();
+          return u !== 'kg' && u !== 'meter';
+        })
         .reduce((sum, l) => sum + (Number(l.dispatchQty) || 0), 0);
 
       const totalKg = filteredLines
         .filter((l) => (l.unit || '').toLowerCase() === 'kg')
+        .reduce((sum, l) => sum + (Number(l.dispatchQty) || 0), 0);
+
+      const totalMeters = filteredLines
+        .filter((l) => (l.unit || '').toLowerCase() === 'meter')
         .reduce((sum, l) => sum + (Number(l.dispatchQty) || 0), 0);
 
       result.push({
@@ -369,7 +376,8 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
         lines: filteredLines,
         totalQtyByUnit: {
           piece: totalPieces,
-          kg: totalKg
+          kg: totalKg,
+          meter: totalMeters
         }
       });
     });
@@ -388,6 +396,7 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
   const metrics = useMemo(() => {
     let totalPieces = 0;
     let totalKg = 0;
+    let totalMeters = 0;
     let totalColourLines = 0;
     let totalInward = 0;
     let totalRemaining = 0;
@@ -398,6 +407,7 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
     effectiveOutwards.forEach((outw) => {
       totalPieces += Number(outw.totalQtyByUnit?.piece) || 0;
       totalKg += Number(outw.totalQtyByUnit?.kg) || 0;
+      totalMeters += Number(outw.totalQtyByUnit?.meter) || 0;
 
       const style = outw.styleNoSnapshot || outw.styleNo;
       if (style) styleSet.add(style.trim().toLowerCase());
@@ -420,6 +430,7 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
       totalOutwards: effectiveOutwards.length,
       totalPieces,
       totalKg,
+      totalMeters: Math.round(totalMeters * 100) / 100,
       totalColourLines,
       totalInward,
       totalRemaining,
@@ -680,13 +691,20 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
           <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider">
-            Fabric Weight
+            Fabric Weight / Length
           </p>
-          <div className="mt-2 flex items-baseline gap-2">
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-2xl font-black text-slate-900">{metrics.totalKg.toLocaleString()}</span>
             <span className="text-xs text-slate-500 font-semibold">kg</span>
+            {metrics.totalMeters > 0 && (
+              <>
+                <span className="text-slate-300">·</span>
+                <span className="text-xl font-black text-teal-700">{metrics.totalMeters.toLocaleString()}</span>
+                <span className="text-xs text-teal-600 font-semibold">mtr</span>
+              </>
+            )}
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">Weight-based lots</p>
+          <p className="text-[11px] text-slate-400 mt-1">Weight & meter lots</p>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
@@ -1040,6 +1058,11 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
                             / {Number(outw.totalQtyByUnit?.kg).toLocaleString()} kg
                           </span>
                         )}
+                        {Number(outw.totalQtyByUnit?.meter) > 0 && (
+                          <span className="text-teal-800 ml-1.5 font-bold">
+                            / {Number(outw.totalQtyByUnit?.meter).toLocaleString()} mtr
+                          </span>
+                        )}
                       </div>
                       <span className="text-[11px] text-slate-400 font-medium">
                         Style: {outw.styleNoSnapshot || outw.styleNo || '—'}
@@ -1150,7 +1173,7 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
                                 {lines.reduce((acc, l) => acc + (Number(l.remainingAfterDispatchSnapshot) || 0), 0).toLocaleString()}
                               </td>
                               <td className="py-2.5 px-3 text-center uppercase text-[10px] text-slate-500">
-                                {outw.totalQtyByUnit?.kg ? 'KG' : 'PCS'}
+                                {[outw.totalQtyByUnit?.piece ? 'PCS' : '', outw.totalQtyByUnit?.kg ? 'KG' : '', outw.totalQtyByUnit?.meter ? 'MTR' : ''].filter(Boolean).join(' / ') || 'PCS'}
                               </td>
                             </tr>
                           </tfoot>
@@ -1793,7 +1816,7 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
                     {outwardTableControls.processedData.reduce((acc, r) => acc + r.remainingQty, 0).toLocaleString('en-IN')}
                   </td>
                   <td className="py-2.5 px-3 text-center uppercase text-[10px] text-slate-600 border-r border-slate-200 align-middle">
-                    PCS / KG
+                    PCS / KG / MTR
                   </td>
                   <td colSpan={2} className="py-2.5 px-3 text-center align-middle"></td>
                 </tr>
@@ -1810,7 +1833,7 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
               )}
             </span>
             <span className="font-semibold text-slate-700">
-              Total Dispatched in View: {outwardTableControls.processedData.reduce((acc, r) => acc + r.dispatchQty, 0).toLocaleString('en-IN')} pcs
+              Total Dispatched in View: {outwardTableControls.processedData.reduce((acc, r) => acc + r.dispatchQty, 0).toLocaleString('en-IN')} units
             </span>
           </div>
         </div>

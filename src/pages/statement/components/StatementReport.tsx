@@ -238,7 +238,8 @@ export const StatementReport: React.FC<StatementReportProps> = ({
         const lineColour = col.colourName || col.colour || col.name || `Colour #${idx + 1}`;
         const colourLower = lineColour.trim().toLowerCase();
         const process = col.washProcess || col.washType || col.process || (po as any).processCategory || 'Standard Wash';
-        const unit = (col.unit || col.rateBasis || 'piece').toLowerCase().includes('kg') ? 'kg' : 'piece';
+        const rawUnit = String(col.unit || col.rateBasis || 'piece').toLowerCase();
+        const unit = rawUnit.includes('kg') ? 'kg' : rawUnit.includes('meter') ? 'meter' : 'piece';
         const orderQty = Number(col.quantity || col.qty || col.orderQty) || 0;
 
         // Cumulative Inward for this colour line

@@ -86,13 +86,14 @@ function formatTimeDisplay(time24?: string): string {
   return time24;
 }
 
-function parseQuantityAndUnit(quantityStr?: string): { value: string; unit: 'kg' | 'ps' } {
+function parseQuantityAndUnit(quantityStr?: string): { value: string; unit: 'kg' | 'ps' | 'mtr' } {
   if (!quantityStr) return { value: '', unit: 'ps' };
   const str = quantityStr.trim();
   const isKg = /kg/i.test(str);
+  const isMeter = /mtr|meter/i.test(str);
   const match = str.replace(/,/g, '').match(/([0-9]+(?:\.[0-9]+)?)/);
-  const value = match ? match[1] : str.replace(/(kg|ps|pcs|pieces)/gi, '').trim();
-  return { value, unit: isKg ? 'kg' : 'ps' };
+  const value = match ? match[1] : str.replace(/(kg|ps|pcs|pieces|mtr|meter|meters)/gi, '').trim();
+  return { value, unit: isKg ? 'kg' : isMeter ? 'mtr' : 'ps' };
 }
 
 interface OutwardPrintViewProps {
@@ -866,7 +867,7 @@ export const OutwardPrintView: React.FC<OutwardPrintViewProps> = ({ outward, inw
                             <select
                               value={qUnit}
                               onChange={(e) => {
-                                const newUnit = e.target.value as 'kg' | 'ps';
+                                const newUnit = e.target.value as 'kg' | 'ps' | 'mtr';
                                 const nextItems = [...formState.items];
                                 nextItems[idx].quantity = qVal ? `${qVal} ${newUnit}` : `0 ${newUnit}`;
                                 const autoTotal = DeliveryChallanPdfService.calculateTotalQuantity(nextItems);
@@ -880,6 +881,7 @@ export const OutwardPrintView: React.FC<OutwardPrintViewProps> = ({ outward, inw
                             >
                               <option value="kg">kg</option>
                               <option value="ps">ps</option>
+                              <option value="mtr">mtr</option>
                             </select>
                           </div>
                         );

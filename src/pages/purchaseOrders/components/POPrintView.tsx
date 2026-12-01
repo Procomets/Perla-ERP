@@ -361,7 +361,11 @@ export const POPrintView: React.FC<POPrintViewProps> = ({
                   Total Quantities:
                 </td>
                 <td className="py-2.5 px-3 text-right font-black text-[#1F4E79]">
-                  {formatQuantity(po.totalQuantity, po.colourLines[0]?.unit || 'piece')}
+                  {[
+                    (po.totalQtyByUnit?.piece || 0) > 0 ? formatQuantity(po.totalQtyByUnit!.piece!, 'piece') : '',
+                    (po.totalQtyByUnit?.kg || 0) > 0 ? formatQuantity(po.totalQtyByUnit!.kg!, 'kg') : '',
+                    (po.totalQtyByUnit?.meter || 0) > 0 ? formatQuantity(po.totalQtyByUnit!.meter!, 'meter') : ''
+                  ].filter(Boolean).join(' / ') || formatQuantity(po.totalQuantity, po.colourLines[0]?.unit || 'piece')}
                 </td>
                 <td colSpan={2}></td>
                 <td className="py-2.5 px-3 text-right uppercase text-[11px] text-slate-600">

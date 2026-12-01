@@ -85,7 +85,9 @@ export const PODetails: React.FC<PODetailsProps> = ({
   lockedPOMap = {}
 }) => {
   const lockStatus = POLockService.isLocked(po, lockedPOMap);
-  const { isDemoMode } = useAuth();
+  const { isDemoMode, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('po');
+  const isDeleteLocked = isModuleDeleteLocked('po');
   const [activeTab, setActiveTab] = useState<'overview' | 'audit' | 'downstream'>('overview');
 
   // Modals state
@@ -175,7 +177,7 @@ export const PODetails: React.FC<PODetailsProps> = ({
           sum += Number(l.receivedQty) || 0;
         });
       } else {
-        sum = Number(inE.totalQuantity) || inE.totalQtyByUnit?.piece || inE.totalQtyByUnit?.kg || 0;
+        sum = Number(inE.totalQuantity) || inE.totalQtyByUnit?.piece || inE.totalQtyByUnit?.kg || inE.totalQtyByUnit?.meter || 0;
       }
       totalReceivedQty += sum;
     }
@@ -190,7 +192,7 @@ export const PODetails: React.FC<PODetailsProps> = ({
           sum += Number(l.dispatchQty) || 0;
         });
       } else {
-        sum = Number(outE.totalQuantity) || outE.totalQtyByUnit?.piece || outE.totalQtyByUnit?.kg || 0;
+        sum = Number(outE.totalQuantity) || outE.totalQtyByUnit?.piece || outE.totalQtyByUnit?.kg || outE.totalQtyByUnit?.meter || 0;
       }
       totalDispatchedQty += sum;
     }
@@ -277,7 +279,7 @@ export const PODetails: React.FC<PODetailsProps> = ({
               Print / PDF
             </Button>
 
-            {canManage && !isCancelled && (
+            {canManage && !isCancelled && !isEditLocked && (
               lockStatus?.isFullyLocked ? (
                 <Button
                   variant="secondary"
@@ -359,7 +361,7 @@ export const PODetails: React.FC<PODetailsProps> = ({
               </Button>
             )}
 
-            {isAdmin && onDeletePO && (
+            {isAdmin && onDeletePO && !isDeleteLocked && (
               lockStatus ? (
                 <Button
                   variant="outline"
@@ -695,6 +697,17 @@ export const PODetails: React.FC<PODetailsProps> = ({
                     </strong>
                   </div>
                 )}
+
+                {(po.totalQtyByUnit?.meter || 0) > 0 && (
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">
+                      Total Ordered Meters
+                    </span>
+                    <strong className="text-slate-900 text-sm">
+                      {formatQuantity(po.totalQtyByUnit?.meter || 0, 'meter')}
+                    </strong>
+                  </div>
+                )}
               </div>
 
               <div className="text-right">
@@ -880,7 +893,7 @@ export const PODetails: React.FC<PODetailsProps> = ({
                           0
                         );
                       } else {
-                        totalInward = Number(inE.totalQuantity) || inE.totalQtyByUnit?.piece || inE.totalQtyByUnit?.kg || 0;
+                        totalInward = Number(inE.totalQuantity) || inE.totalQtyByUnit?.piece || inE.totalQtyByUnit?.kg || inE.totalQtyByUnit?.meter || 0;
                       }
                       const inwUnit = inE.lines?.[0]?.unit || po.colourLines?.[0]?.unit || po.lines?.[0]?.unit || 'piece';
                       return (
@@ -942,7 +955,7 @@ export const PODetails: React.FC<PODetailsProps> = ({
                           0
                         );
                       } else {
-                        totalOutward = Number(outE.totalQuantity) || outE.totalQtyByUnit?.piece || outE.totalQtyByUnit?.kg || 0;
+                        totalOutward = Number(outE.totalQuantity) || outE.totalQtyByUnit?.piece || outE.totalQtyByUnit?.kg || outE.totalQtyByUnit?.meter || 0;
                       }
                       const outUnit = outE.lines?.[0]?.unit || po.colourLines?.[0]?.unit || po.lines?.[0]?.unit || 'piece';
                       return (

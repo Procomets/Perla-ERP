@@ -327,8 +327,16 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
     }));
   };
 
-  const totalDispatched = useMemo(() => {
-    return filteredAndSortedLines.reduce((sum, r) => sum + r.quantity, 0);
+  const totalDispatchedText = useMemo(() => {
+    const byUnit = new Map<string, number>();
+    filteredAndSortedLines.forEach((r) => {
+      const u = (r.unit || 'PCS').trim().toUpperCase();
+      byUnit.set(u, (byUnit.get(u) || 0) + r.quantity);
+    });
+    if (byUnit.size === 0) return '0 PCS';
+    return Array.from(byUnit.entries())
+      .map(([u, q]) => `${q.toLocaleString()} ${u}`)
+      .join(' / ');
   }, [filteredAndSortedLines]);
 
   const handleExportExcel = async () => {
@@ -676,7 +684,13 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
                               Outward Subtotal ({items.length} {items.length === 1 ? 'Line' : 'Lines'})
                             </td>
                             <td className="py-2 px-3 text-right font-mono text-[#1F4E79]">
-                              {totalQty} PCS
+                              {Array.from(
+                                items.reduce((m, it) => {
+                                  const u = (it.unit || 'PCS').toUpperCase();
+                                  m.set(u, (m.get(u) || 0) + (Number(it.quantity) || 0));
+                                  return m;
+                                }, new Map<string, number>())
+                              ).map(([u, q]) => `${q} ${u}`).join(' / ') || `${totalQty} PCS`}
                             </td>
                           </tr>
                         </tfoot>
@@ -1084,7 +1098,15 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
                   <TableTotalsFooter
                     cells={[
                       { colSpan: 11, label: `Total (${filteredAndSortedLines.length} Split Lines)`, isTotal: true },
-                      { quantity: totalDispatched, unit: 'piece', isTotal: true },
+                      {
+                        content: (
+                          <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">
+                            {totalDispatchedText}
+                          </span>
+                        ),
+                        align: 'right',
+                        isTotal: true
+                      },
                       { content: '—', align: 'center', className: 'pr-12' }
                     ]}
                   />

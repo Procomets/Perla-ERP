@@ -779,7 +779,8 @@ export class InwardService {
 
     const totalsByUnit: InwardBalancesResponse['totalsByUnit'] = {
       piece: { ordered: 0, previouslyReceived: 0, remaining: 0 },
-      kg: { ordered: 0, previouslyReceived: 0, remaining: 0 }
+      kg: { ordered: 0, previouslyReceived: 0, remaining: 0 },
+      meter: { ordered: 0, previouslyReceived: 0, remaining: 0 }
     };
 
     const colourLines = po.colourLines || po.lines || [];
@@ -792,7 +793,7 @@ export class InwardService {
         cumulativeMap[lineId] ?? (colourKey ? cumulativeMap[`colour_${colourKey}`] : 0) ?? 0
       );
       const remaining = Math.max(0, ordered - prev);
-      const unit = line.unit === 'kg' ? 'kg' : 'piece';
+      const unit = line.unit === 'kg' ? 'kg' : line.unit === 'meter' ? 'meter' : 'piece';
 
       if (totalsByUnit[unit]) {
         totalsByUnit[unit]!.ordered += ordered;
@@ -848,7 +849,7 @@ export class InwardService {
         itemName: string;
         processType: string;
         orderedQty: number;
-        unit: 'piece' | 'kg';
+        unit: 'piece' | 'kg' | 'meter';
         previouslyReceivedQty: number;
         receivedQty: number;
       }>;
@@ -919,7 +920,7 @@ export class InwardService {
       customerDcNo,
       inwardDate,
       status: 'draft',
-      totalQtyByUnit: { piece: totals.piece, kg: totals.kg },
+      totalQtyByUnit: { piece: totals.piece, kg: totals.kg, meter: totals.meter },
       totalQuantity: totals.totalQuantity,
       remarks: remarks || '',
       createdBy: user.uid,
@@ -983,7 +984,7 @@ export class InwardService {
         itemName: string;
         processType: string;
         orderedQty: number;
-        unit: 'piece' | 'kg';
+        unit: 'piece' | 'kg' | 'meter';
         previouslyReceivedQty: number;
         receivedQty: number;
       }>;
@@ -1081,7 +1082,7 @@ export class InwardService {
       customerDcNo,
       inwardDate,
       status: 'posted',
-      totalQtyByUnit: { piece: totals.piece, kg: totals.kg },
+      totalQtyByUnit: { piece: totals.piece, kg: totals.kg, meter: totals.meter },
       totalQuantity: totals.totalQuantity,
       remarks: remarks || '',
       createdBy: user.uid,
@@ -1136,7 +1137,7 @@ export class InwardService {
             performedBy: user.uid,
             performedByName: user.displayName || 'Authorized User',
             performedAt: now,
-            summary: `Inward Receipt ${inwardNo} posted for PO ${po.poNumber} with DC No '${customerDcNo}'. Total Qty: ${totals.totalQuantity} (${totals.piece} pcs, ${totals.kg} kg). PO status updated to ${updatedPOStatus}.`
+            summary: `Inward Receipt ${inwardNo} posted for PO ${po.poNumber} with DC No '${customerDcNo}'. Total Qty: ${totals.totalQuantity} (${totals.piece} pcs, ${totals.kg} kg, ${totals.meter} mtr). PO status updated to ${updatedPOStatus}.`
           })
         ]);
       } catch (err) {
@@ -1158,7 +1159,7 @@ export class InwardService {
       performedBy: user.uid,
       performedByName: user.displayName || 'Authorized User',
       performedAt: now,
-      summary: `Inward Receipt ${inwardNo} posted for PO ${po.poNumber} with DC No '${customerDcNo}'. Total Qty: ${totals.totalQuantity} (${totals.piece} pcs, ${totals.kg} kg).`
+      summary: `Inward Receipt ${inwardNo} posted for PO ${po.poNumber} with DC No '${customerDcNo}'. Total Qty: ${totals.totalQuantity} (${totals.piece} pcs, ${totals.kg} kg, ${totals.meter} mtr).`
     };
     auditMap[inwardId] = [entryAudit, ...(auditMap[inwardId] || [])];
     saveLocalAuditLogs(auditMap);
@@ -1209,7 +1210,7 @@ export class InwardService {
       itemName: l.itemNameSnapshot || po.itemName,
       processType: l.processType || 'Softener Wash',
       orderedQty: Number(l.orderedQtySnapshot) || 0,
-      unit: (l.unit === 'kg' ? 'kg' : 'piece') as 'piece' | 'kg',
+      unit: (l.unit === 'kg' ? 'kg' : l.unit === 'meter' ? 'meter' : 'piece') as 'piece' | 'kg' | 'meter',
       previouslyReceivedQty: Number(l.previouslyReceivedQtySnapshot) || 0,
       receivedQty: Number(l.receivedQty) || 0
     }));
@@ -1328,6 +1329,7 @@ export class InwardService {
     let reversedCount = 0;
     let totalPiecesReceived = 0;
     let totalKgReceived = 0;
+    let totalMetersReceived = 0;
 
     for (const item of inwards) {
       if (item.status === 'draft') draftCount++;
@@ -1335,6 +1337,7 @@ export class InwardService {
         postedCount++;
         totalPiecesReceived += item.totalQtyByUnit?.piece || 0;
         totalKgReceived += item.totalQtyByUnit?.kg || 0;
+        totalMetersReceived += item.totalQtyByUnit?.meter || 0;
       } else if (item.status === 'reversed') reversedCount++;
     }
 
@@ -1345,8 +1348,10 @@ export class InwardService {
       reversedCount,
       totalPiecesReceived,
       totalKgReceived,
+      totalMetersReceived: Math.round(totalMetersReceived * 100) / 100,
       pendingInwardPieces: 0,
-      pendingInwardKg: 0
+      pendingInwardKg: 0,
+      pendingInwardMeters: 0
     };
   }
 

@@ -24,6 +24,7 @@ import {
   TableMaximizeWrapper,
   TableTotalsFooter
 } from '../../../components/ui/TableMaximizeWrapper';
+import { useAuth } from '../../../context/AuthContext';
 
 interface VendorListProps {
   vendors: Vendor[];
@@ -56,6 +57,8 @@ export const VendorList: React.FC<VendorListProps> = ({
   onViewHistory,
   onAddNewVendor
 }) => {
+  const { isModuleEditLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('vendors');
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [searchColumn, setSearchColumn] = useState<string>('ALL');
   const [showColumnFilters, setShowColumnFilters] = useState<boolean>(false);
@@ -904,13 +907,15 @@ export const VendorList: React.FC<VendorListProps> = ({
                           View
                         </button>
 
-                        <button
-                          title="Edit Vendor"
-                          onClick={() => onEditVendor(vendor.vendorId)}
-                          className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition-colors cursor-pointer"
-                        >
-                          Edit
-                        </button>
+                        {!isEditLocked && (
+                          <button
+                            title="Edit Vendor"
+                            onClick={() => onEditVendor(vendor.vendorId)}
+                            className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition-colors cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                        )}
 
                         <button
                           title="Add Contact"

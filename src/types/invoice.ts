@@ -1,7 +1,7 @@
 import { UnitType } from './po';
 
 export type InvoiceStatus = 'draft' | 'finalized' | 'cancelled' | 'Draft' | 'Finalized' | 'Cancelled';
-export type RateBasis = 'per_piece' | 'per_kg';
+export type RateBasis = 'per_piece' | 'per_kg' | 'per_meter';
 
 export interface CustomerBillingSnapshot {
   companyName: string;

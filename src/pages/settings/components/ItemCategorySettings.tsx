@@ -18,6 +18,7 @@ import { Input } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
 import { Card } from '../../../components/ui/Card';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../../components/ui/TableMaximizeWrapper';
+import { useAuth } from '../../../context/AuthContext';
 
 interface ItemCategorySettingsProps {
   currentUserId: string;
@@ -30,6 +31,9 @@ export const ItemCategorySettings: React.FC<ItemCategorySettingsProps> = ({
   usersMap = {},
   onNotify
 }) => {
+  const { isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('settings');
+  const isDeleteLocked = isModuleDeleteLocked('settings');
   const [categories, setCategories] = useState<ItemCategoryMasterItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [search, setSearch] = useState<string>('');
@@ -444,20 +448,24 @@ export const ItemCategorySettings: React.FC<ItemCategorySettingsProps> = ({
                           {/* Actions */}
                           <td className="py-3.5 px-4 text-left">
                             <div className="flex items-center justify-start gap-1.5">
-                              <button
-                                onClick={() => handleOpenEdit(cat)}
-                                className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
-                                title="Edit category"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => handleOpenDelete(cat)}
-                                className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-xs transition cursor-pointer"
-                                title="Delete category"
-                              >
-                                Delete
-                              </button>
+                              {!isEditLocked && (
+                                <button
+                                  onClick={() => handleOpenEdit(cat)}
+                                  className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
+                                  title="Edit category"
+                                >
+                                  Edit
+                                </button>
+                              )}
+                              {!isDeleteLocked && (
+                                <button
+                                  onClick={() => handleOpenDelete(cat)}
+                                  className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-xs transition cursor-pointer"
+                                  title="Delete category"
+                                >
+                                  Delete
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

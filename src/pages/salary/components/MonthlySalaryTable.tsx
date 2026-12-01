@@ -3,6 +3,7 @@ import { Save } from 'lucide-react';
 import type { EmployeeMaster } from '../../../types/employee';
 import type { AttendanceRecord } from '../../../types/attendance';
 import type { SalaryRecord } from '../types/salarySheet';
+import { useAuth } from '../../../context/AuthContext';
 import { TableMaximizeWrapper } from '../../../components/ui/TableMaximizeWrapper';
 import { exportMonthlySalaryToExcel } from '../utils/salarySheetExport';
 import { exportMonthlySalaryToPdf } from '../utils/salarySheetPdfExport';
@@ -32,6 +33,8 @@ export const MonthlySalaryTable = React.forwardRef<SalaryTableRef, MonthlySalary
   monthYearStr,
   onSaveRecord
 }, ref) => {
+  const { isModuleEditLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('salary');
   // Local editable rows state
   const [editableRows, setEditableRows] = useState<Record<string, Partial<SalaryRecord>>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -75,6 +78,7 @@ export const MonthlySalaryTable = React.forwardRef<SalaryTableRef, MonthlySalary
   };
 
   const handleSave = async (employeeId: string) => {
+    if (isEditLocked) return;
     const data = editableRows[employeeId] || {};
     setSavingId(employeeId);
     try {
@@ -246,10 +250,11 @@ export const MonthlySalaryTable = React.forwardRef<SalaryTableRef, MonthlySalary
                   <td className="py-1.5 px-1 text-right border-r border-slate-200">
                     <input
                       type="number"
+                      disabled={isEditLocked}
                       value={rowState.hike === 0 || rowState.hike === undefined ? '' : rowState.hike}
                       placeholder="0"
                       onChange={(e) => handleInputChange(emp.employeeId, 'hike', e.target.value)}
-                      className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600"
+                      className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:cursor-not-allowed"
                     />
                   </td>
                   {/* Salary */}
@@ -296,30 +301,33 @@ export const MonthlySalaryTable = React.forwardRef<SalaryTableRef, MonthlySalary
                   <td className="py-1.5 px-1 text-right border-r border-slate-200">
                     <input
                       type="number"
+                      disabled={isEditLocked}
                       value={rowState.pf === 0 || rowState.pf === undefined ? '' : rowState.pf}
                       placeholder="0"
                       onChange={(e) => handleInputChange(emp.employeeId, 'pf', e.target.value)}
-                      className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600"
+                      className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:cursor-not-allowed"
                     />
                   </td>
                   {/* ESI */}
                   <td className="py-1.5 px-1 text-right border-r border-slate-200">
                     <input
                       type="number"
+                      disabled={isEditLocked}
                       value={rowState.esi === 0 || rowState.esi === undefined ? '' : rowState.esi}
                       placeholder="0"
                       onChange={(e) => handleInputChange(emp.employeeId, 'esi', e.target.value)}
-                      className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600"
+                      className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:cursor-not-allowed"
                     />
                   </td>
                   {/* Salary Advance */}
                   <td className="py-1.5 px-1 text-right border-r border-slate-200">
                     <input
                       type="number"
+                      disabled={isEditLocked}
                       value={rowState.salaryAdvance === 0 || rowState.salaryAdvance === undefined ? '' : rowState.salaryAdvance}
                       placeholder="0"
                       onChange={(e) => handleInputChange(emp.employeeId, 'salaryAdvance', e.target.value)}
-                      className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600"
+                      className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:cursor-not-allowed"
                     />
                   </td>
                   {/* No Of Leave */}
@@ -330,10 +338,11 @@ export const MonthlySalaryTable = React.forwardRef<SalaryTableRef, MonthlySalary
                   <td className="py-1.5 px-1 text-right border-r border-slate-200">
                     <input
                       type="number"
+                      disabled={isEditLocked}
                       value={rowState.lop === 0 || rowState.lop === undefined ? '' : rowState.lop}
                       placeholder="0"
                       onChange={(e) => handleInputChange(emp.employeeId, 'lop', e.target.value)}
-                      className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600"
+                      className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:cursor-not-allowed"
                     />
                   </td>
                   {/* Net Salary */}
@@ -356,23 +365,28 @@ export const MonthlySalaryTable = React.forwardRef<SalaryTableRef, MonthlySalary
                   <td className="py-1.5 px-1 border-r border-slate-200">
                     <input
                       type="text"
+                      disabled={isEditLocked}
                       value={rowState.remark || ''}
                       placeholder="Remarks..."
                       onChange={(e) => handleInputChange(emp.employeeId, 'remark', e.target.value)}
-                      className="w-28 px-1.5 py-0.5 border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600"
+                      className="w-28 px-1.5 py-0.5 border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:cursor-not-allowed"
                     />
                   </td>
                   {/* Action */}
                   <td className="py-1.5 px-2 text-left">
-                    <button
-                      type="button"
-                      disabled={savingId === emp.employeeId}
-                      onClick={() => handleSave(emp.employeeId)}
-                      title="Save Salary Record to Database"
-                      className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold transition cursor-pointer disabled:opacity-50"
-                    >
-                      {savingId === emp.employeeId ? 'Saving...' : 'Save'}
-                    </button>
+                    {!isEditLocked ? (
+                      <button
+                        type="button"
+                        disabled={savingId === emp.employeeId}
+                        onClick={() => handleSave(emp.employeeId)}
+                        title="Save Salary Record to Database"
+                        className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                      >
+                        {savingId === emp.employeeId ? 'Saving...' : 'Save'}
+                      </button>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-slate-400">Locked</span>
+                    )}
                   </td>
                 </tr>
               );

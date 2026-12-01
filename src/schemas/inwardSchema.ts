@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { InwardLine, InwardLineBalance } from '../types/inward';
 
-export const quantityUnitSchema = z.enum(['piece', 'kg']);
+export const quantityUnitSchema = z.enum(['piece', 'kg', 'meter']);
 
 export const inwardLineInputSchema = z.object({
   inwardLineId: z.string().optional(),
@@ -97,7 +97,7 @@ export function calculateInwardLineBalances(
     itemName: string;
     processType: string;
     orderedQty: number;
-    unit: 'piece' | 'kg';
+    unit: 'piece' | 'kg' | 'meter';
   },
   previouslyReceivedQty: number,
   currentReceiptQty: number
@@ -126,22 +126,26 @@ export function calculateInwardLineBalances(
 }
 
 /**
- * Aggregate quantities by unit ('piece' vs 'kg') - NEVER add pieces and kg together!
+ * Aggregate quantities by unit ('piece', 'kg', 'meter') - NEVER add different units together!
  */
 export function calculateInwardTotalsByUnit(
-  lines: Array<{ unit: 'piece' | 'kg'; receivedQty?: number; currentReceiptQty?: number }>
+  lines: Array<{ unit: 'piece' | 'kg' | 'meter'; receivedQty?: number; currentReceiptQty?: number }>
 ): {
   piece: number;
   kg: number;
+  meter: number;
   totalQuantity: number;
 } {
   let piece = 0;
   let kg = 0;
+  let meter = 0;
 
   for (const l of lines) {
     const qty = 'receivedQty' in l ? Number(l.receivedQty) || 0 : Number(l.currentReceiptQty) || 0;
     if (l.unit === 'kg') {
       kg += qty;
+    } else if (l.unit === 'meter') {
+      meter += qty;
     } else {
       piece += qty;
     }
@@ -150,6 +154,7 @@ export function calculateInwardTotalsByUnit(
   return {
     piece,
     kg,
-    totalQuantity: piece + kg
+    meter: Math.round(meter * 100) / 100,
+    totalQuantity: piece + kg + meter
   };
 }

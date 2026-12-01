@@ -128,6 +128,7 @@ export class OutwardReportExcelService {
     let totalPrevDispatchedQty = 0;
     let totalPiecesDispatched = 0;
     let totalKgDispatched = 0;
+    let totalMetersDispatched = 0;
     let totalRemainingQty = 0;
 
     for (const outw of params.outwards) {
@@ -169,6 +170,8 @@ export class OutwardReportExcelService {
           const disp = Number(line.dispatchQty) || 0;
           if (line.unit === 'kg') {
             totalKgDispatched += disp;
+          } else if (line.unit === 'meter') {
+            totalMetersDispatched += disp;
           } else {
             totalPiecesDispatched += disp;
           }
@@ -243,7 +246,11 @@ export class OutwardReportExcelService {
       totalPrevDispatchedQty,
       totalPiecesDispatched,
       totalRemainingQty,
-      totalKgDispatched > 0 ? 'PCS / KG' : 'PCS',
+      [
+        totalPiecesDispatched > 0 ? 'PCS' : '',
+        totalKgDispatched > 0 ? 'KG' : '',
+        totalMetersDispatched > 0 ? 'MTR' : ''
+      ].filter(Boolean).join(' / ') || 'PCS',
       '',
       '',
       '',
@@ -278,6 +285,55 @@ export class OutwardReportExcelService {
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
       }
     });
+
+    if (totalMetersDispatched > 0) {
+      const mtrRow = worksheet.addRow([
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        'TOTAL METERS (MTR):',
+        '',
+        '',
+        '',
+        totalMetersDispatched,
+        '',
+        'MTR',
+        '',
+        '',
+        '',
+        '',
+        ''
+      ]);
+      mtrRow.height = 22;
+      mtrRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        cell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FF1F4E79' } };
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FFF8FAFC' }
+        };
+        cell.border = {
+          bottom: { style: 'medium', color: { argb: 'FF1F4E79' } },
+          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+        };
+        if (colNumber === 15) {
+          cell.alignment = { horizontal: 'right', vertical: 'middle' };
+          cell.numFmt = '#,##0.00';
+        } else if (colNumber === 17) {
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        } else if (colNumber === 11) {
+          cell.alignment = { horizontal: 'right', vertical: 'middle' };
+        }
+      });
+    }
 
     if (totalKgDispatched > 0) {
       const kgRow = worksheet.addRow([
@@ -415,6 +471,7 @@ export class OutwardReportExcelService {
       'Process Category',
       'Total Pieces',
       'Total Weight (Kg)',
+      'Total Meters (Mtr)',
       'Vehicle Number',
       'Driver Name',
       'Transporter',
@@ -440,12 +497,15 @@ export class OutwardReportExcelService {
 
     let totalPcs = 0;
     let totalKg = 0;
+    let totalMeters = 0;
 
     params.outwards.forEach((outw) => {
       const pcs = outw.totalQtyByUnit?.piece || 0;
       const kg = outw.totalQtyByUnit?.kg || 0;
+      const mtr = outw.totalQtyByUnit?.meter || 0;
       totalPcs += pcs;
       totalKg += kg;
+      totalMeters += mtr;
 
       const row = worksheet.addRow([
         outw.outwardNo || '—',
@@ -459,6 +519,7 @@ export class OutwardReportExcelService {
         (outw.processCategorySnapshot || outw.processCategory || 'washing').toUpperCase(),
         pcs,
         kg,
+        mtr,
         outw.vehicleNumber || outw.vehicleNo || '—',
         outw.driverName || '—',
         outw.transporterNameSnapshot || (outw.transporterVendorId ? 'Transporter' : 'In-House Logistics'),
@@ -475,10 +536,10 @@ export class OutwardReportExcelService {
           left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
           right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
         };
-        if (colNumber === 10 || colNumber === 11) {
+        if (colNumber === 10 || colNumber === 11 || colNumber === 12) {
           cell.alignment = { horizontal: 'right', vertical: 'middle' };
-          cell.numFmt = colNumber === 11 ? '#,##0.00' : '#,##0';
-        } else if ([2, 16].includes(colNumber)) {
+          cell.numFmt = colNumber === 10 ? '#,##0' : '#,##0.00';
+        } else if ([2, 17].includes(colNumber)) {
           cell.alignment = { horizontal: 'center', vertical: 'middle' };
         } else {
           cell.alignment = { horizontal: 'left', vertical: 'middle' };
@@ -499,6 +560,7 @@ export class OutwardReportExcelService {
       'GRAND TOTAL:',
       totalPcs,
       totalKg,
+      totalMeters,
       '',
       '',
       '',
@@ -519,9 +581,9 @@ export class OutwardReportExcelService {
         left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
         right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
       };
-      if (colNumber === 10 || colNumber === 11) {
+      if (colNumber === 10 || colNumber === 11 || colNumber === 12) {
         cell.alignment = { horizontal: 'right', vertical: 'middle' };
-        cell.numFmt = colNumber === 11 ? '#,##0.00' : '#,##0';
+        cell.numFmt = colNumber === 10 ? '#,##0' : '#,##0.00';
       } else if (colNumber === 9) {
         cell.alignment = { horizontal: 'right', vertical: 'middle' };
       } else if (colNumber <= 2) {
@@ -543,6 +605,7 @@ export class OutwardReportExcelService {
       { width: 16 }, // Process Category
       { width: 14 }, // Total Pieces
       { width: 16 }, // Total Kg
+      { width: 16 }, // Total Meters
       { width: 18 }, // Vehicle
       { width: 18 }, // Driver
       { width: 22 }, // Transporter

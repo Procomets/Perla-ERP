@@ -88,7 +88,8 @@ function formatMoney(val: number): string {
 }
 
 export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = [] }) => {
-  const { user, isDemoMode } = useAuth();
+  const { user, isDemoMode, isModuleDeleteLocked } = useAuth();
+  const isDeleteLocked = isModuleDeleteLocked('sample-invoice');
 
   const [activeTab, setActiveTab] = useState<'generate' | 'history'>('generate');
   const [samplePos, setSamplePos] = useState<SamplePoInward[]>(() => SamplePoService.getCache());
@@ -809,7 +810,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
   }, [filteredAndSortedHistory]);
 
   const handleConfirmCancel = async () => {
-    if (!cancelInvoiceTarget) return;
+    if (!cancelInvoiceTarget || isDeleteLocked) return;
     try {
       setCancelling(true);
       await SampleInvoiceService.cancelSampleInvoice(
@@ -1271,16 +1272,36 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                           isTotal: true
                         },
                         {
-                          quantity: totalEligibleInwQty,
-                          unit: 'piece',
+                          content: (
+                            <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">
+                              {Array.from(
+                                filteredEligibleLines.reduce((m, l) => {
+                                  const u = (l.unit || 'PCS').toUpperCase();
+                                  m.set(u, (m.get(u) || 0) + (Number(l.inwQty) || 0));
+                                  return m;
+                                }, new Map<string, number>())
+                              ).map(([u, q]) => `${q.toLocaleString()} ${u}`).join(' / ') || `${totalEligibleInwQty.toLocaleString()} PCS`}
+                            </span>
+                          ),
+                          align: 'right',
                           isTotal: true
                         },
                         { content: '—', align: 'center' },
                         { content: '—', align: 'center' },
                         { content: '—', align: 'center' },
                         {
-                          quantity: filteredEligibleLines.reduce((s, l) => s + l.qty, 0),
-                          unit: 'piece',
+                          content: (
+                            <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">
+                              {Array.from(
+                                filteredEligibleLines.reduce((m, l) => {
+                                  const u = (l.unit || 'PCS').toUpperCase();
+                                  m.set(u, (m.get(u) || 0) + (Number(l.qty) || 0));
+                                  return m;
+                                }, new Map<string, number>())
+                              ).map(([u, q]) => `${q.toLocaleString()} ${u}`).join(' / ') || '0 PCS'}
+                            </span>
+                          ),
+                          align: 'right',
                           isTotal: true
                         },
                         { content: '—', align: 'center', className: 'pr-12' }
@@ -1338,7 +1359,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                 <span className="text-2xl font-black text-slate-900 font-mono">
                   {historyTotals.out.toLocaleString()}
                 </span>
-                <span className="text-xs text-slate-500 font-medium">Pieces</span>
+                <span className="text-xs text-slate-500 font-medium">Units</span>
               </div>
             </div>
 
@@ -1572,7 +1593,13 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                                 {inv.items?.length || 0}
                               </td>
                               <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
-                                {inv.totalOutQty} PCS
+                                {Array.from(
+                                  (inv.items || []).reduce((m, it) => {
+                                    const u = (it.unit || 'PCS').toUpperCase();
+                                    m.set(u, (m.get(u) || 0) + (Number(it.qty) || 0));
+                                    return m;
+                                  }, new Map<string, number>())
+                                ).map(([u, q]) => `${q} ${u}`).join(' / ') || `${inv.totalOutQty} PCS`}
                               </td>
                               <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                                 ₹{formatMoney(inv.totalAmount)}
@@ -1604,7 +1631,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                                   >
                                     Download
                                   </button>
-                                  {!isCancelled && (
+                                  {!isCancelled && !isDeleteLocked && (
                                     <button
                                       type="button"
                                       onClick={() => setCancelInvoiceTarget(inv)}
@@ -1628,7 +1655,27 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                           label: `Total (${filteredAndSortedHistory.length} Invoices)`,
                           isTotal: true
                         },
-                        { quantity: historyTotals.out, unit: 'piece', isTotal: true },
+                        {
+                          content: (
+                            <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">
+                              {Array.from(
+                                filteredAndSortedHistory.reduce((m, inv) => {
+                                  if (inv.items && inv.items.length > 0) {
+                                    inv.items.forEach((it) => {
+                                      const u = (it.unit || 'PCS').toUpperCase();
+                                      m.set(u, (m.get(u) || 0) + (Number(it.qty) || 0));
+                                    });
+                                  } else {
+                                    m.set('PCS', (m.get('PCS') || 0) + (Number(inv.totalOutQty) || 0));
+                                  }
+                                  return m;
+                                }, new Map<string, number>())
+                              ).map(([u, q]) => `${q.toLocaleString()} ${u}`).join(' / ') || `${historyTotals.out.toLocaleString()} PCS`}
+                            </span>
+                          ),
+                          align: 'right',
+                          isTotal: true
+                        },
                         {
                           content: `₹${formatMoney(historyTotals.amt)}`,
                           align: 'right',

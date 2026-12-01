@@ -187,7 +187,11 @@ export class POReportExcelService {
             line.processType || '-',
             lineQty,
             (line.unit || 'PCS').toUpperCase(),
-            line.rateBasis === 'per_kg' ? '/ Kg' : '/ Pc',
+            String(line.rateBasis || '').toLowerCase().includes('kg')
+              ? '/ Kg'
+              : String(line.rateBasis || '').toLowerCase().includes('meter')
+                ? '/ Mtr'
+                : '/ Pc',
             lineRate,
             lineAmt,
             idx === 0 ? statusText : ''
@@ -401,6 +405,7 @@ export class POReportExcelService {
       'Item Description',
       'Pieces (Pcs)',
       'Weight (Kg)',
+      'Meters (Mtr)',
       'Total Quantity',
       'Total Amount (₹)',
       'Status'
@@ -429,6 +434,7 @@ export class POReportExcelService {
     // --- 4. Populate Data Rows (1 row per PO) ---
     let totalPieces = 0;
     let totalKg = 0;
+    let totalMeters = 0;
     let totalQty = 0;
     let totalAmount = 0;
     let currentRowIndex = 6;
@@ -447,11 +453,13 @@ export class POReportExcelService {
 
       const pieceQty = po.totalQtyByUnit?.piece ?? 0;
       const kgQty = po.totalQtyByUnit?.kg ?? 0;
+      const meterQty = po.totalQtyByUnit?.meter ?? 0;
       const poQty = Number(po.totalQuantity) || 0;
       const poAmt = Number(po.totalAmount) || 0;
 
       totalPieces += pieceQty;
       totalKg += kgQty;
+      totalMeters += meterQty;
       totalQty += poQty;
       totalAmount += poAmt;
 
@@ -466,6 +474,7 @@ export class POReportExcelService {
         itemName,
         pieceQty,
         kgQty,
+        meterQty,
         poQty,
         poAmt,
         statusText
@@ -485,12 +494,12 @@ export class POReportExcelService {
         if (colNumber === 1 || colNumber === 7) {
           cell.font = { name: 'Calibri', size: 9, bold: true };
         }
-        if ([2, 5, 6, 13].includes(colNumber)) {
+        if ([2, 5, 6, 14].includes(colNumber)) {
           cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        } else if ([9, 10, 11].includes(colNumber)) {
+        } else if ([9, 10, 11, 12].includes(colNumber)) {
           cell.numFmt = '#,##0';
           cell.alignment = { horizontal: 'right', vertical: 'middle' };
-        } else if (colNumber === 12) {
+        } else if (colNumber === 13) {
           cell.numFmt = '₹#,##0.00';
           cell.alignment = { horizontal: 'right', vertical: 'middle' };
           cell.font = { name: 'Calibri', size: 9, bold: true };
@@ -515,6 +524,7 @@ export class POReportExcelService {
       '',
       totalPieces,
       totalKg,
+      totalMeters,
       totalQty,
       totalAmount,
       ''
@@ -537,10 +547,10 @@ export class POReportExcelService {
         right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
       };
 
-      if ([9, 10, 11].includes(colNumber)) {
+      if ([9, 10, 11, 12].includes(colNumber)) {
         cell.numFmt = '#,##0';
         cell.alignment = { horizontal: 'right', vertical: 'middle' };
-      } else if (colNumber === 12) {
+      } else if (colNumber === 13) {
         cell.numFmt = '₹#,##0.00';
         cell.alignment = { horizontal: 'right', vertical: 'middle' };
       } else if (colNumber === 1) {
@@ -548,7 +558,7 @@ export class POReportExcelService {
       }
     });
 
-    // --- 6. Adjust Column Widths (13 columns) ---
+    // --- 6. Adjust Column Widths (14 columns) ---
     worksheet.columns = [
       { key: 'poNumber', width: 18 },
       { key: 'poDate', width: 14 },
@@ -560,6 +570,7 @@ export class POReportExcelService {
       { key: 'itemName', width: 24 },
       { key: 'pieces', width: 14 },
       { key: 'weight', width: 14 },
+      { key: 'meters', width: 14 },
       { key: 'totalQuantity', width: 14 },
       { key: 'totalAmount', width: 18 },
       { key: 'status', width: 14 }

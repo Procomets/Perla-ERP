@@ -37,6 +37,7 @@ import { SampleInvoiceService } from '../../../services/sampleInvoiceService';
 import { SamplePoPdfService } from '../../../services/samplePoPdfService';
 import { SampleOutwardModal } from './SampleOutwardModal';
 import { SampleOutwardDetailsModal } from './SampleOutwardDetailsModal';
+import { useAuth } from '../../../context/AuthContext';
 
 interface SampleOutwardTabProps {
   sampleOutwards: SamplePoOutward[];
@@ -90,6 +91,8 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
   preSelectedInward = null,
   onClearPreSelectedInward
 }) => {
+  const { isModuleDeleteLocked } = useAuth();
+  const isDeleteLocked = isModuleDeleteLocked('sample-outward');
   // Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(Boolean(preSelectedInward));
   const [viewDetailsOutward, setViewDetailsOutward] = useState<SamplePoOutward | null>(null);
@@ -349,9 +352,23 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
     };
   }, [sampleOutwards]);
 
-  // Total Quantity sum of filtered rows
-  const filteredTotalQuantity = useMemo(() => {
-    return filteredAndSortedOutwards.reduce((sum, o) => sum + (o.totalQuantity || 0), 0);
+  // Total Quantity sum of filtered rows grouped by unit
+  const filteredTotalQuantityText = useMemo(() => {
+    const byUnit = new Map<string, number>();
+    filteredAndSortedOutwards.forEach((o) => {
+      if (o.items && o.items.length > 0) {
+        o.items.forEach((it) => {
+          const u = (it.unit || 'PCS').trim().toUpperCase();
+          byUnit.set(u, (byUnit.get(u) || 0) + (Number(it.quantity) || 0));
+        });
+      } else {
+        byUnit.set('PCS', (byUnit.get('PCS') || 0) + (o.totalQuantity || 0));
+      }
+    });
+    if (byUnit.size === 0) return '0 PCS';
+    return Array.from(byUnit.entries())
+      .map(([u, q]) => `${q.toLocaleString()} ${u}`)
+      .join(' / ');
   }, [filteredAndSortedOutwards]);
 
   // Excel Export
@@ -971,7 +988,13 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
                                     rowSpan={rowSpan}
                                     className="py-3 px-3 text-right font-mono font-bold text-blue-700 align-middle border-l border-slate-100 whitespace-nowrap"
                                   >
-                                    {outward.totalQuantity} PCS
+                                    {Array.from(
+                                      items.reduce((m, it) => {
+                                        const u = (it?.unit || 'PCS').toUpperCase();
+                                        m.set(u, (m.get(u) || 0) + (Number(it?.quantity) || 0));
+                                        return m;
+                                      }, new Map<string, number>())
+                                    ).map(([u, q]) => `${q} ${u}`).join(' / ') || `${outward.totalQuantity} PCS`}
                                   </td>
                                 )}
                                 {isFirst && (
@@ -1007,7 +1030,7 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
                                       >
                                         Download
                                       </button>
-                                      {(() => {
+                                      {!isDeleteLocked && (() => {
                                         const lockedByInv = isOutwardInvoicedLocked(outward);
                                         return (
                                           <button
@@ -1054,7 +1077,7 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
                         TOTAL ({filteredAndSortedOutwards.length} DISPATCHES)
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-extrabold text-[#1F4E79] bg-blue-100/60 whitespace-nowrap">
-                        {filteredTotalQuantity.toLocaleString()} PCS
+                        {filteredTotalQuantityText}
                       </td>
                       <td colSpan={2} className="py-2.5 px-3 bg-[#EEF5FB] text-slate-400 text-center pr-12">
                         —
@@ -1134,7 +1157,7 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
               <div className="font-bold">Inward Balance Restoration:</div>
               <div>
                 Deleting this dispatch will automatically roll back the {deleteConfirmOutward.totalQuantity}{' '}
-                dispatched pieces on Sample Inward{' '}
+                dispatched {deleteConfirmOutward.items?.[0]?.unit || 'units'} on Sample Inward{' '}
                 <strong className="font-mono">{deleteConfirmOutward.inwardEntryNumber}</strong>,
                 returning them to available balance.
               </div>

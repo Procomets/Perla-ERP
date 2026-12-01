@@ -50,6 +50,7 @@ import {
   formatDate
 } from '../../../utils/formatters';
 import { hasInwardForPO } from '../../../utils/calculations';
+import { useAuth } from '../../../context/AuthContext';
 
 interface POListProps {
   pos: PurchaseOrder[];
@@ -111,6 +112,9 @@ export const POList: React.FC<POListProps> = ({
   isAdmin,
   lockedPOMap = {}
 }) => {
+  const { isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('po');
+  const isDeleteLocked = isModuleDeleteLocked('po');
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
   const [poToDelete, setPoToDelete] = useState<PurchaseOrder | null>(null);
   const [isTableMaximized, setIsTableMaximized] = useState(false);
@@ -270,7 +274,7 @@ export const POList: React.FC<POListProps> = ({
               val = `${po.styleNo || po.styleNumber || ''} ${po.itemName || ''} ${(po.colourLines || []).map((l: any) => `${l.colourName || ''} ${l.processType || ''}`).join(' ')}`;
               break;
             case 'totalQuantity':
-              val = `${po.totalQuantity ?? ''} ${po.totalQtyByUnit?.piece ?? ''} ${po.totalQtyByUnit?.kg ?? ''}`;
+              val = `${po.totalQuantity ?? ''} ${po.totalQtyByUnit?.piece ?? ''} ${po.totalQtyByUnit?.kg ?? ''} ${po.totalQtyByUnit?.meter ?? ''}`;
               break;
             case 'totalAmount':
               val = `${po.totalAmount ?? ''} ${formatCurrency(po.totalAmount) || ''}`;
@@ -313,7 +317,7 @@ export const POList: React.FC<POListProps> = ({
             haystack = `${po.styleNo || po.styleNumber || ''} ${po.itemName || ''} ${(po.colourLines || []).map((l: any) => `${l.colourName || ''} ${l.processType || ''}`).join(' ')}`;
             break;
           case 'totalQuantity':
-            haystack = `${po.totalQuantity ?? ''} ${po.totalQtyByUnit?.piece ?? ''} ${po.totalQtyByUnit?.kg ?? ''}`;
+            haystack = `${po.totalQuantity ?? ''} ${po.totalQtyByUnit?.piece ?? ''} ${po.totalQtyByUnit?.kg ?? ''} ${po.totalQtyByUnit?.meter ?? ''}`;
             break;
           case 'totalAmount':
             haystack = `${po.totalAmount ?? ''} ${formatCurrency(po.totalAmount) || ''}`;
@@ -397,17 +401,20 @@ export const POList: React.FC<POListProps> = ({
     });
   }, [filteredPOs, sortField, sortDirection]);
 
-  const getPoQuantities = (po: PurchaseOrder): { piece: number; kg: number } => {
+  const getPoQuantities = (po: PurchaseOrder): { piece: number; kg: number; meter: number } => {
     let piece = Number(po.totalQtyByUnit?.piece) || 0;
     let kg = Number(po.totalQtyByUnit?.kg) || 0;
+    let meter = Number(po.totalQtyByUnit?.meter) || 0;
 
-    if (piece === 0 && kg === 0) {
+    if (piece === 0 && kg === 0 && meter === 0) {
       const lines = po.colourLines || po.lines || [];
       if (lines.length > 0) {
         for (const l of lines) {
           const q = Number(l.quantity) || 0;
           if (l.unit === 'kg') {
             kg += q;
+          } else if (l.unit === 'meter') {
+            meter += q;
           } else {
             piece += q;
           }
@@ -417,26 +424,29 @@ export const POList: React.FC<POListProps> = ({
         const fallbackUnit = po.colourLines?.[0]?.unit || 'piece';
         if (fallbackUnit === 'kg') {
           kg += q;
+        } else if (fallbackUnit === 'meter') {
+          meter += q;
         } else {
           piece += q;
         }
       }
     }
 
-    return { piece, kg };
+    return { piece, kg, meter };
   };
 
   // Totals for sticky table footer
-  const { totalPcsSum, totalKgSum, totalValueSum } = useMemo(() => {
+  const { totalPcsSum, totalKgSum, totalMetersSum, totalValueSum } = useMemo(() => {
     return sortedPOs.reduce(
       (acc, po) => {
-        const { piece, kg } = getPoQuantities(po);
+        const { piece, kg, meter } = getPoQuantities(po);
         acc.totalPcsSum += piece;
         acc.totalKgSum += kg;
+        acc.totalMetersSum += meter;
         acc.totalValueSum += Number(po.totalAmount) || 0;
         return acc;
       },
-      { totalPcsSum: 0, totalKgSum: 0, totalValueSum: 0 }
+      { totalPcsSum: 0, totalKgSum: 0, totalMetersSum: 0, totalValueSum: 0 }
     );
   }, [sortedPOs]);
 
@@ -502,29 +512,36 @@ export const POList: React.FC<POListProps> = ({
   const renderQuantityDisplay = (po: PurchaseOrder) => {
     const pcs = po.totalQtyByUnit?.piece || 0;
     const kgs = po.totalQtyByUnit?.kg || 0;
+    const mtrs = po.totalQtyByUnit?.meter || 0;
+    const entries: Array<{ qty: number; unit: string }> = [];
+    if (pcs > 0) entries.push({ qty: pcs, unit: 'piece' });
+    if (kgs > 0) entries.push({ qty: kgs, unit: 'kg' });
+    if (mtrs > 0) entries.push({ qty: mtrs, unit: 'meter' });
 
-    if (pcs > 0 && kgs > 0) {
+    if (entries.length > 1) {
       return (
         <div className="text-right">
-          <div className="font-semibold text-slate-800">
-            {formatQuantity(pcs, 'piece')}
-          </div>
-          <div className="text-[11px] text-slate-500 font-mono">
-            {formatQuantity(kgs, 'kg')}
-          </div>
+          {entries.map((entry, idx) => (
+            <div
+              key={entry.unit}
+              className={idx === 0 ? 'font-semibold text-slate-800' : 'text-[11px] text-slate-500 font-mono'}
+            >
+              {formatQuantity(entry.qty, entry.unit)}
+            </div>
+          ))}
         </div>
       );
     }
 
-    if (kgs > 0) {
+    if (entries.length === 1) {
       return (
         <span className="font-semibold text-slate-800 font-mono">
-          {formatQuantity(kgs, 'kg')}
+          {formatQuantity(entries[0].qty, entries[0].unit)}
         </span>
       );
     }
 
-    const total = pcs > 0 ? pcs : po.totalQuantity || 0;
+    const total = po.totalQuantity || 0;
     const unit = po.colourLines[0]?.unit || 'piece';
     return (
       <span className="font-semibold text-slate-800 font-mono">
@@ -1283,7 +1300,7 @@ export const POList: React.FC<POListProps> = ({
                               </button>
 
                               {/* 2. Edit - Available until all colour lines are invoiced completely */}
-                              {canManage && !isCancelled && (() => {
+                              {canManage && !isCancelled && !isEditLocked && (() => {
                                 const lockStatus = POLockService.isLocked(po, lockedPOMap);
                                 if (lockStatus?.isFullyLocked) {
                                   return (
@@ -1319,7 +1336,7 @@ export const POList: React.FC<POListProps> = ({
                               })()}
 
                               {/* 3. Delete (Admin only - Not permitted if inward entered or locked) */}
-                              {isAdmin && onDeletePO && (() => {
+                              {isAdmin && onDeletePO && !isDeleteLocked && (() => {
                                 const poStatus = POLockService.getPOStatus(po, lockedPOMap);
                                 if (poStatus && (poStatus.isFullyLocked || poStatus.approvedLinesCount > 0)) {
                                   return (
@@ -1376,7 +1393,7 @@ export const POList: React.FC<POListProps> = ({
             <TableTotalsFooter
               cells={[
                 { colSpan: 6, label: `Total (${sortedPOs.length} ${sortedPOs.length === 1 ? 'order' : 'orders'})` },
-                { pieces: totalPcsSum, kgs: totalKgSum, isTotal: true },
+                { pieces: totalPcsSum, kgs: totalKgSum, meters: totalMetersSum, isTotal: true },
                 { currency: totalValueSum, isTotal: true },
                 { align: 'center' },
                 { align: 'center' }

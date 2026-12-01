@@ -5,9 +5,10 @@ export interface TableTotalsCell {
   colSpan?: number;
   label?: React.ReactNode;
   align?: 'left' | 'center' | 'right';
-  // Multi-unit quantity support (pieces and/or kg)
+  // Multi-unit quantity support (pieces, kg, and/or meter)
   pieces?: number;
   kgs?: number;
+  meters?: number;
   quantity?: number;
   unit?: string;
   // Currency total support
@@ -57,30 +58,42 @@ export const TableTotalsFooter: React.FC<TableTotalsFooterProps> = ({
 
           let content = cell.content !== undefined ? cell.content : cell.value;
           if (content === undefined) {
-            if (cell.pieces !== undefined || cell.kgs !== undefined) {
+            if (cell.pieces !== undefined || cell.kgs !== undefined || cell.meters !== undefined) {
               const pcs = cell.pieces || 0;
               const kg = cell.kgs || 0;
-              if (pcs > 0 && kg > 0) {
+              const mtr = cell.meters || 0;
+              const entries: Array<{ qty: number; unit: string }> = [];
+              if (pcs > 0) entries.push({ qty: pcs, unit: 'piece' });
+              if (kg > 0) entries.push({ qty: kg, unit: 'kg' });
+              if (mtr > 0) entries.push({ qty: mtr, unit: 'meter' });
+
+              if (entries.length > 1) {
                 content = (
                   <div className="text-right">
-                    <div className="font-extrabold text-[#1F4E79] whitespace-nowrap">
-                      {formatQuantity(pcs, 'piece')}
-                    </div>
-                    <div className="text-[11px] font-bold text-slate-700 whitespace-nowrap mt-0.5">
-                      {formatQuantity(kg, 'kg')}
-                    </div>
+                    {entries.map((entry, entryIdx) => (
+                      <div
+                        key={entry.unit}
+                        className={
+                          entryIdx === 0
+                            ? 'font-extrabold text-[#1F4E79] whitespace-nowrap'
+                            : 'text-[11px] font-bold text-slate-700 whitespace-nowrap mt-0.5'
+                        }
+                      >
+                        {formatQuantity(entry.qty, entry.unit)}
+                      </div>
+                    ))}
                   </div>
                 );
-              } else if (kg > 0) {
+              } else if (entries.length === 1) {
                 content = (
                   <div className="font-extrabold text-[#1F4E79] whitespace-nowrap">
-                    {formatQuantity(kg, 'kg')}
+                    {formatQuantity(entries[0].qty, entries[0].unit)}
                   </div>
                 );
               } else {
                 content = (
                   <div className="font-extrabold text-[#1F4E79] whitespace-nowrap">
-                    {formatQuantity(pcs, cell.unit || 'piece')}
+                    {formatQuantity(0, cell.unit || 'piece')}
                   </div>
                 );
               }

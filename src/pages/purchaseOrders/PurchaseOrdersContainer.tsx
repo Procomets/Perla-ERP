@@ -42,14 +42,16 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
   onAddPo,
   onUpdatePo
 }) => {
-  const { user, activeRole, isDemoMode, canEdit, canDelete } = useAuth();
+  const { user, activeRole, isDemoMode, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('po');
+  const isDeleteLocked = isModuleDeleteLocked('po');
   const canManage = activeRole === 'Admin' || activeRole === 'Manager' || canEdit('po');
   const isAdmin =
     activeRole === 'Admin' ||
     (user as any)?.role === 'Admin' ||
     (user as any)?.role === 'admin' ||
     (user as any)?.designation?.toLowerCase() === 'admin';
-  const canDeletePO = isAdmin || canDelete('po');
+  const canDeletePO = !isDeleteLocked && (isAdmin || canDelete('po'));
 
   // Navigation State
   const [currentView, setCurrentView] = useState<
@@ -163,6 +165,7 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
     let cancelledCount = 0;
     let totalPieces = 0;
     let totalKg = 0;
+    let totalMeters = 0;
     let totalOrderValue = 0;
 
     sourceList.forEach((po) => {
@@ -183,10 +186,12 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
 
       const pieceQty = po.totalQtyByUnit?.piece ?? 0;
       const kgQty = po.totalQtyByUnit?.kg ?? 0;
+      const meterQty = po.totalQtyByUnit?.meter ?? 0;
 
-      if (pieceQty > 0 || kgQty > 0) {
+      if (pieceQty > 0 || kgQty > 0 || meterQty > 0) {
         totalPieces += pieceQty;
         totalKg += kgQty;
+        totalMeters += meterQty;
       } else {
         const lines = po.colourLines || po.lines || [];
         if (lines.length > 0) {
@@ -195,6 +200,8 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
             const q = Number(l.quantity) || 0;
             if (unit === 'kg') {
               totalKg += q;
+            } else if (unit === 'meter') {
+              totalMeters += q;
             } else {
               totalPieces += q;
             }
@@ -214,6 +221,7 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
       cancelledPOs: cancelledCount,
       totalPieces,
       totalKg,
+      totalMeters: Math.round(totalMeters * 100) / 100,
       totalOrderValue
     };
   }, [allPOs, pos]);
@@ -248,6 +256,10 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
   };
 
   const handleEditPO = (poId: string) => {
+    if (isEditLocked) {
+      alert('Edit access is locked by Admin.');
+      return;
+    }
     const targetPo = pos.find((p) => p.id === poId || p.poId === poId) || allPOs.find((p) => p.id === poId || p.poId === poId) || selectedPoDetails.po;
     const lock = POLockService.isLocked(targetPo, lockedPOMap);
     if (lock?.isFullyLocked) {
@@ -449,6 +461,10 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
   };
 
   const handleDeletePO = async (poId: string) => {
+    if (isDeleteLocked) {
+      alert('Delete access is locked by Admin.');
+      return;
+    }
     if (!canDeletePO) {
       alert('You do not have permission to delete purchase orders.');
       return;

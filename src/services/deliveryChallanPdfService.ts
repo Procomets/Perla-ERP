@@ -44,19 +44,22 @@ export type ChallanSlipLayout = 'three' | 'two' | 'one';
 
 export class DeliveryChallanPdfService {
   /**
-   * Automatically computes the summary total quantity string (pieces and kg) from line items
+   * Automatically computes the summary total quantity string (pieces, kg, and meter) from line items
    */
   static calculateTotalQuantity(items: Array<{ quantity?: string }>): string {
     if (!items || items.length === 0) return '';
     let totalPieces = 0;
     let totalKg = 0;
+    let totalMeters = 0;
     let hasPieces = false;
     let hasKg = false;
+    let hasMeters = false;
 
     for (const item of items) {
       if (!item.quantity) continue;
       const raw = item.quantity.trim().toLowerCase();
       const isKg = raw.includes('kg');
+      const isMeter = raw.includes('mtr') || raw.includes('meter');
       const match = raw.replace(/,/g, '').match(/([0-9]+(?:\.[0-9]+)?)/);
       if (match) {
         const val = parseFloat(match[1]);
@@ -64,6 +67,9 @@ export class DeliveryChallanPdfService {
           if (isKg) {
             totalKg += val;
             hasKg = true;
+          } else if (isMeter) {
+            totalMeters += val;
+            hasMeters = true;
           } else {
             totalPieces += val;
             hasPieces = true;
@@ -84,6 +90,12 @@ export class DeliveryChallanPdfService {
         ? totalKg.toLocaleString()
         : totalKg.toLocaleString(undefined, { maximumFractionDigits: 2 });
       parts.push(`${formattedKg} kg`);
+    }
+    if (hasMeters) {
+      const formattedMeters = Number.isInteger(totalMeters)
+        ? totalMeters.toLocaleString()
+        : totalMeters.toLocaleString(undefined, { maximumFractionDigits: 2 });
+      parts.push(`${formattedMeters} mtr`);
     }
 
     return parts.join(' / ');
@@ -648,13 +660,16 @@ export class DeliveryChallanPdfService {
     const lines = outward.lines || [];
     let totalPieces = 0;
     let totalKg = 0;
+    let totalMeters = 0;
 
     const items: DeliveryChallanItem[] = lines.map((l: OutwardLine, idx: number) => {
       const qtyNum = Number(l.dispatchQty) || 0;
-      const unitStr = l.unit === 'kg' ? 'kg' : 'ps';
+      const unitStr = l.unit === 'kg' ? 'kg' : l.unit === 'meter' ? 'mtr' : 'ps';
 
       if (l.unit === 'kg') {
         totalKg += qtyNum;
+      } else if (l.unit === 'meter') {
+        totalMeters += qtyNum;
       } else {
         totalPieces += qtyNum;
       }
@@ -745,11 +760,13 @@ export class DeliveryChallanPdfService {
     const lines = inward.lines || [];
     let totalPieces = 0;
     let totalKg = 0;
+    let totalMeters = 0;
 
     const items = lines.map((l: InwardLine, idx: number) => {
       const qtyNum = Number(l.receivedQty) || 0;
-      const unitStr = l.unit === 'kg' ? 'kg' : 'ps';
+      const unitStr = l.unit === 'kg' ? 'kg' : l.unit === 'meter' ? 'mtr' : 'ps';
       if (l.unit === 'kg') totalKg += qtyNum;
+      else if (l.unit === 'meter') totalMeters += qtyNum;
       else totalPieces += qtyNum;
 
       const itemDesc = (l.itemNameSnapshot || inward.itemNameSnapshot || 'Fabric / Garments').trim();

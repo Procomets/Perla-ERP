@@ -242,11 +242,14 @@ interface WarehousePageProps {
 }
 
 export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'overview' }) => {
-  const { user } = useAuth();
+  const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const navigate = useNavigate();
 
   // Active Tab: 'overview' (Stock Overview) or 'purchases' (Raw Material Purchase)
   const [activeTab, setActiveTab] = useState<'overview' | 'purchases'>(initialTab);
+  const currentLockModuleId = activeTab === 'purchases' ? 'purchases' : 'warehouse';
+  const isEditLocked = isModuleEditLocked(currentLockModuleId);
+  const isDeleteLocked = isModuleDeleteLocked(currentLockModuleId);
   const [purchaseSubTab, setPurchaseSubTab] = useState<'general' | 'firewood'>('general');
 
   // Purchases Ledger Filters & Sorting Controls
@@ -1254,6 +1257,10 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
 
   // Open Edit Purchase Modal
   const handleOpenEditPurchase = (p: RawMaterialPurchase) => {
+    if (isEditLocked) {
+      showToast('error', 'Edit access is locked by Admin.');
+      return;
+    }
     setIsEditMode(true);
     setEditingPurchaseId(p.id);
     const resolvedType: PurchaseType = (p.purchaseType === 'Firewood' || isFirewoodPurchase(p)) ? 'Firewood' : (p.purchaseType || 'Raw Material');
@@ -1300,6 +1307,10 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
 
   // Delete Purchase Entry
   const handleDeletePurchase = async (p: RawMaterialPurchase) => {
+    if (isDeleteLocked) {
+      showToast('error', 'Delete access is locked by Admin.');
+      return;
+    }
     const confirmMsg = p.stockInwardCompleted
       ? `Are you sure you want to delete purchase "${p.purchaseNumber}"?\n\nThe raw material quantities will be deducted back from warehouse stock automatically.`
       : `Are you sure you want to delete purchase "${p.purchaseNumber}"?`;
@@ -2402,18 +2413,22 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
                                           >
                                             View
                                           </button>
-                                          <button
-                                            onClick={() => handleOpenEditPurchase(p)}
-                                            className="px-2.5 py-1 text-xs font-semibold rounded-md bg-blue-50 text-blue-600 hover:bg-blue-100 transition cursor-pointer"
-                                          >
-                                            Edit
-                                          </button>
-                                          <button
-                                            onClick={() => handleDeletePurchase(p)}
-                                            className="px-2.5 py-1 text-xs font-semibold rounded-md bg-rose-50 text-rose-600 hover:bg-rose-100 transition cursor-pointer"
-                                          >
-                                            Delete
-                                          </button>
+                                          {!isEditLocked && (
+                                            <button
+                                              onClick={() => handleOpenEditPurchase(p)}
+                                              className="px-2.5 py-1 text-xs font-semibold rounded-md bg-blue-50 text-blue-600 hover:bg-blue-100 transition cursor-pointer"
+                                            >
+                                              Edit
+                                            </button>
+                                          )}
+                                          {!isDeleteLocked && (
+                                            <button
+                                              onClick={() => handleDeletePurchase(p)}
+                                              className="px-2.5 py-1 text-xs font-semibold rounded-md bg-rose-50 text-rose-600 hover:bg-rose-100 transition cursor-pointer"
+                                            >
+                                              Delete
+                                            </button>
+                                          )}
                                         </div>
                                       </td>
                                     </>
@@ -2851,18 +2866,22 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
                                   >
                                     View
                                   </button>
-                                  <button
-                                    onClick={() => handleOpenEditPurchase(p)}
-                                    className="px-2.5 py-1 text-xs font-semibold rounded-md bg-blue-50 text-blue-600 hover:bg-blue-100 transition cursor-pointer"
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    onClick={() => handleDeletePurchase(p)}
-                                    className="px-2.5 py-1 text-xs font-semibold rounded-md bg-rose-50 text-rose-600 hover:bg-rose-100 transition cursor-pointer"
-                                  >
-                                    Delete
-                                  </button>
+                                  {!isEditLocked && (
+                                    <button
+                                      onClick={() => handleOpenEditPurchase(p)}
+                                      className="px-2.5 py-1 text-xs font-semibold rounded-md bg-blue-50 text-blue-600 hover:bg-blue-100 transition cursor-pointer"
+                                    >
+                                      Edit
+                                    </button>
+                                  )}
+                                  {!isDeleteLocked && (
+                                    <button
+                                      onClick={() => handleDeletePurchase(p)}
+                                      className="px-2.5 py-1 text-xs font-semibold rounded-md bg-rose-50 text-rose-600 hover:bg-rose-100 transition cursor-pointer"
+                                    >
+                                      Delete
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                             </tr>

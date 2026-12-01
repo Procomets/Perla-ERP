@@ -34,7 +34,9 @@ import {
 } from 'lucide-react';
 
 export const ItemMasterPage: React.FC = () => {
-  const { user, isDemoMode } = useAuth();
+  const { user, isDemoMode, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('items');
+  const isDeleteLocked = isModuleDeleteLocked('items');
   const userRole = (user as any)?.role || 'Admin';
   const isAdminOrManager = userRole === 'Admin' || userRole === 'admin' || userRole === 'Manager' || userRole === 'manager';
 
@@ -322,6 +324,7 @@ export const ItemMasterPage: React.FC = () => {
   };
 
   const handleEditItem = (item: MasterItem) => {
+    if (isEditLocked) return;
     setSelectedItemForEdit(item);
     setItemModalDefaultCategoryId(item.categoryId);
     setIsItemModalOpen(true);
@@ -346,6 +349,7 @@ export const ItemMasterPage: React.FC = () => {
   };
 
   const handleDeactivate = async (item: MasterItem) => {
+    if (isEditLocked) return;
     if (!window.confirm(`Are you sure you want to deactivate '${item.itemName}' (${item.itemCode})?`)) return;
     try {
       const updated = await ItemService.deactivateItem(item.id, 'Deactivated from Item Master table', currentUser, isDemoMode);
@@ -357,6 +361,7 @@ export const ItemMasterPage: React.FC = () => {
   };
 
   const handleReactivate = async (item: MasterItem) => {
+    if (isEditLocked) return;
     if (!window.confirm(`Reactivate '${item.itemName}' (${item.itemCode}) back to the active catalogue?`)) return;
     try {
       const updated = await ItemService.reactivateItem(item.id, currentUser, isDemoMode);
@@ -368,6 +373,7 @@ export const ItemMasterPage: React.FC = () => {
   };
 
   const handleDeleteItem = async (item: MasterItem) => {
+    if (isDeleteLocked) return;
     if (!window.confirm(`Are you sure you want to permanently delete '${item.itemName}' (${item.itemCode})? This action cannot be undone.`)) return;
     try {
       await ItemService.deleteItem(item.id, isDemoMode);
@@ -828,15 +834,17 @@ export const ItemMasterPage: React.FC = () => {
                                 View
                               </button>
 
-                              <button
-                                onClick={() => handleEditItem(item)}
-                                className="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-[#1F4E79] hover:text-white transition-colors border border-slate-200 shadow-2xs cursor-pointer"
-                                title="Edit Item"
-                              >
-                                Edit
-                              </button>
+                              {!isEditLocked && (
+                                <button
+                                  onClick={() => handleEditItem(item)}
+                                  className="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-[#1F4E79] hover:text-white transition-colors border border-slate-200 shadow-2xs cursor-pointer"
+                                  title="Edit Item"
+                                >
+                                  Edit
+                                </button>
+                              )}
 
-                              {item.status === 'active' ? (
+                              {!isEditLocked && (item.status === 'active' ? (
                                 <button
                                   onClick={() => handleDeactivate(item)}
                                   className="px-2.5 py-1 rounded-lg text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 transition-colors border border-amber-200 shadow-2xs cursor-pointer"
@@ -852,15 +860,17 @@ export const ItemMasterPage: React.FC = () => {
                                 >
                                   Reactivate
                                 </button>
-                              )}
+                              ))}
 
-                              <button
-                                onClick={() => handleDeleteItem(item)}
-                                className="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 transition-colors border border-rose-200 shadow-2xs cursor-pointer"
-                                title="Delete Item"
-                              >
-                                Delete
-                              </button>
+                              {!isDeleteLocked && (
+                                <button
+                                  onClick={() => handleDeleteItem(item)}
+                                  className="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 transition-colors border border-rose-200 shadow-2xs cursor-pointer"
+                                  title="Delete Item"
+                                >
+                                  Delete
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -912,7 +922,7 @@ export const ItemMasterPage: React.FC = () => {
           onEdit={handleEditItem}
           onDeactivate={handleDeactivate}
           onReactivate={handleReactivate}
-          isAdminOrManager={isAdminOrManager}
+          isAdminOrManager={isAdminOrManager && !isEditLocked}
         />
       </div>
       );

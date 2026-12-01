@@ -23,7 +23,9 @@ import {
 import { useAuth } from '../../context/AuthContext';
 
 export const EmployeeMasterPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('employees');
+  const isDeleteLocked = isModuleDeleteLocked('employees');
   const currentUserEmail = user?.email || 'admin@perlatextiles.com';
 
   const [employees, setEmployees] = useState<EmployeeMaster[]>([]);
@@ -114,6 +116,10 @@ export const EmployeeMasterPage: React.FC = () => {
   };
 
   const handleEdit = (emp: EmployeeMaster) => {
+    if (isEditLocked) {
+      showFeedback('error', 'Edit access is locked by Admin.');
+      return;
+    }
     setSelectedEmployee(emp);
     setIsFormOpen(true);
   };
@@ -124,6 +130,10 @@ export const EmployeeMasterPage: React.FC = () => {
   };
 
   const handleDeleteClick = (emp: EmployeeMaster) => {
+    if (isDeleteLocked) {
+      showFeedback('error', 'Delete access is locked by Admin.');
+      return;
+    }
     setSelectedEmployee(emp);
     setIsDeleteOpen(true);
   };
@@ -454,33 +464,39 @@ export const EmployeeMasterPage: React.FC = () => {
                               </button>
 
                               {/* Edit */}
-                              <button
-                                title="Edit"
-                                onClick={() => handleEdit(emp)}
-                                className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
-                              >
-                                Edit
-                              </button>
+                              {!isEditLocked && (
+                                <button
+                                  title="Edit"
+                                  onClick={() => handleEdit(emp)}
+                                  className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
+                                >
+                                  Edit
+                                </button>
+                              )}
 
                               {/* Deactivate / Activate link */}
-                              <button
-                                onClick={() => handleToggleStatus(emp)}
-                                className={`text-[11px] font-medium cursor-pointer transition px-1 ${isActive
-                                  ? 'text-slate-500 hover:text-amber-600'
-                                  : 'text-emerald-600 hover:text-emerald-700'
-                                  }`}
-                              >
-                                {isActive ? 'Deactivate' : 'Activate'}
-                              </button>
+                              {!isEditLocked && (
+                                <button
+                                  onClick={() => handleToggleStatus(emp)}
+                                  className={`text-[11px] font-medium cursor-pointer transition px-1 ${isActive
+                                    ? 'text-slate-500 hover:text-amber-600'
+                                    : 'text-emerald-600 hover:text-emerald-700'
+                                    }`}
+                                >
+                                  {isActive ? 'Deactivate' : 'Activate'}
+                                </button>
+                              )}
 
                               {/* Delete */}
-                              <button
-                                title="Delete"
-                                onClick={() => handleDeleteClick(emp)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {!isDeleteLocked && (
+                                <button
+                                  title="Delete"
+                                  onClick={() => handleDeleteClick(emp)}
+                                  className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

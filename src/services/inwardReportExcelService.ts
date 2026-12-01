@@ -161,7 +161,11 @@ export class InwardReportExcelService {
           0,
           inwQty,
           0,
-          inward.totalQtyByUnit?.kg ? 'KG' : 'PCS',
+          [
+            inward.totalQtyByUnit?.piece ? 'PCS' : '',
+            inward.totalQtyByUnit?.kg ? 'KG' : '',
+            inward.totalQtyByUnit?.meter ? 'MTR' : ''
+          ].filter(Boolean).join(' / ') || 'PCS',
           statusText
         ];
 
@@ -458,7 +462,11 @@ export class InwardReportExcelService {
         inward.itemNameSnapshot || inward.itemName || '-',
         (inward.processCategorySnapshot || inward.processCategory || 'washing').toUpperCase(),
         inwQty,
-        inward.totalQtyByUnit?.kg ? 'KG' : 'PCS',
+        [
+          inward.totalQtyByUnit?.piece ? 'PCS' : '',
+          inward.totalQtyByUnit?.kg ? 'KG' : '',
+          inward.totalQtyByUnit?.meter ? 'MTR' : ''
+        ].filter(Boolean).join(' / ') || 'PCS',
         (inward.status || 'draft').toUpperCase()
       ];
 

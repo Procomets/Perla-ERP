@@ -19,6 +19,7 @@ import { Input } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
 import { Card } from '../../../components/ui/Card';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../../components/ui/TableMaximizeWrapper';
+import { useAuth } from '../../../context/AuthContext';
 
 interface HsnMasterSettingsProps {
   currentUserId: string;
@@ -30,6 +31,9 @@ export const HsnMasterSettings: React.FC<HsnMasterSettingsProps> = ({
   currentUserId,
   onNotify
 }) => {
+  const { isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('settings');
+  const isDeleteLocked = isModuleDeleteLocked('settings');
   const [hsnList, setHsnList] = useState<HsnItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [search, setSearch] = useState<string>('');
@@ -345,22 +349,26 @@ export const HsnMasterSettings: React.FC<HsnMasterSettingsProps> = ({
                         </td>
                         <td className="py-3 px-4 text-left">
                           <div className="flex items-center justify-start gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(item)}
-                              className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
-                              title="Edit HSN"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenDelete(item)}
-                              className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-xs transition cursor-pointer"
-                              title="Delete HSN"
-                            >
-                              Delete
-                            </button>
+                            {!isEditLocked && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(item)}
+                                className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
+                                title="Edit HSN"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {!isDeleteLocked && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenDelete(item)}
+                                className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-xs transition cursor-pointer"
+                                title="Delete HSN"
+                              >
+                                Delete
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

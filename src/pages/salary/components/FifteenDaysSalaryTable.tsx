@@ -3,6 +3,7 @@ import { Save } from 'lucide-react';
 import type { EmployeeMaster } from '../../../types/employee';
 import type { AttendanceRecord } from '../../../types/attendance';
 import type { SalaryRecord, Period } from '../types/salarySheet';
+import { useAuth } from '../../../context/AuthContext';
 import { TableMaximizeWrapper } from '../../../components/ui/TableMaximizeWrapper';
 import { exportFifteenDaysSalaryToExcel } from '../utils/salarySheetExport';
 import { exportFifteenDaysSalaryToPdf } from '../utils/salarySheetPdfExport';
@@ -40,6 +41,8 @@ export const FifteenDaysSalaryTable = React.forwardRef<SalaryTableRef, FifteenDa
   onSaveRecord,
   onSaveAllRecords
 }, ref) => {
+  const { isModuleEditLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('salary');
   const [period, setPeriod] = useState<Period>('first15');
   const [editableRows, setEditableRows] = useState<Record<string, { previousHolding: number; holdingAmount: number }>>({});
   const [commissionRate, setCommissionRate] = useState<number>(0);
@@ -104,6 +107,7 @@ export const FifteenDaysSalaryTable = React.forwardRef<SalaryTableRef, FifteenDa
   };
 
   const handleSave = async (employeeId: string) => {
+    if (isEditLocked) return;
     const data = editableRows[employeeId] || { previousHolding: 0, holdingAmount: 0 };
     let presentCount = 0;
 
@@ -142,6 +146,7 @@ export const FifteenDaysSalaryTable = React.forwardRef<SalaryTableRef, FifteenDa
   };
 
   const handleSaveAll = async () => {
+    if (isEditLocked) return;
     setSavingAll(true);
     try {
       const recordsToSave = employees.map((emp) => {
@@ -224,22 +229,25 @@ export const FifteenDaysSalaryTable = React.forwardRef<SalaryTableRef, FifteenDa
             <span className="text-xs font-bold text-slate-700">Commission Rate (₹/day):</span>
             <input
               type="number"
+              disabled={isEditLocked}
               value={commissionRate === 0 ? '' : commissionRate}
               placeholder="0"
               onChange={(e) => setCommissionRate(parseFloat(e.target.value) || 0)}
-              className="w-20 px-2 py-1 text-xs border border-slate-300 rounded-lg text-right font-mono focus:outline-none focus:border-blue-600 bg-white"
+              className="w-20 px-2 py-1 text-xs border border-slate-300 rounded-lg text-right font-mono focus:outline-none focus:border-blue-600 bg-white disabled:bg-slate-100 disabled:cursor-not-allowed"
             />
           </div>
 
-          <button
-            type="button"
-            disabled={savingAll || employees.length === 0}
-            onClick={handleSaveAll}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50 shadow-xs"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{savingAll ? 'Saving All...' : 'Save All'}</span>
-          </button>
+          {!isEditLocked && (
+            <button
+              type="button"
+              disabled={savingAll || employees.length === 0}
+              onClick={handleSaveAll}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50 shadow-xs"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingAll ? 'Saving All...' : 'Save All'}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -374,10 +382,11 @@ export const FifteenDaysSalaryTable = React.forwardRef<SalaryTableRef, FifteenDa
                     <td className="py-1.5 px-1 text-right border-r border-slate-200">
                       <input
                         type="number"
+                        disabled={isEditLocked}
                         value={rowState.holdingAmount === 0 || rowState.holdingAmount === undefined ? '' : rowState.holdingAmount}
                         placeholder="0"
                         onChange={(e) => handleInputChange(emp.employeeId, 'holdingAmount', e.target.value)}
-                        className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600 bg-white"
+                        className="w-16 px-1.5 py-0.5 text-right border border-slate-200 rounded text-xs focus:outline-none focus:border-blue-600 bg-white disabled:bg-slate-100 disabled:cursor-not-allowed"
                       />
                     </td>
                     {/* PAYABLE AMOUNT */}
@@ -386,15 +395,19 @@ export const FifteenDaysSalaryTable = React.forwardRef<SalaryTableRef, FifteenDa
                     </td>
                     {/* ACTION */}
                     <td className="py-1.5 px-2 text-left">
-                      <button
-                        type="button"
-                        disabled={savingId === emp.employeeId}
-                        onClick={() => handleSave(emp.employeeId)}
-                        title="Save Labour Wage Record"
-                        className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold transition cursor-pointer disabled:opacity-50"
-                      >
-                        {savingId === emp.employeeId ? 'Saving...' : 'Save'}
-                      </button>
+                      {!isEditLocked ? (
+                        <button
+                          type="button"
+                          disabled={savingId === emp.employeeId}
+                          onClick={() => handleSave(emp.employeeId)}
+                          title="Save Labour Wage Record"
+                          className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                        >
+                          {savingId === emp.employeeId ? 'Saving...' : 'Save'}
+                        </button>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-slate-400">Locked</span>
+                      )}
                     </td>
                   </tr>
                 );

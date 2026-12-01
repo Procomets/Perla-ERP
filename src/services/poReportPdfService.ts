@@ -182,7 +182,11 @@ export class POReportPdfService {
           '-',
           '-',
           (po.totalQuantity || 0).toLocaleString('en-IN'),
-          'PCS',
+          [
+            po.totalQtyByUnit?.piece ? 'PCS' : '',
+            po.totalQtyByUnit?.kg ? 'KG' : '',
+            po.totalQtyByUnit?.meter ? 'MTR' : ''
+          ].filter(Boolean).join(' / ') || 'PCS',
           '-',
           (po.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }),
           statusText
@@ -217,7 +221,19 @@ export class POReportPdfService {
     tableBody.push([
       { content: 'GRAND TOTAL', colSpan: 9, styles: { halign: 'right', fontStyle: 'bold', fillColor: [241, 245, 249] } },
       { content: totalQty.toLocaleString('en-IN'), styles: { halign: 'right', fontStyle: 'bold', fillColor: [241, 245, 249] } },
-      { content: 'PCS', styles: { halign: 'center', fontStyle: 'bold', fillColor: [241, 245, 249] } },
+      {
+        content: Array.from(
+          new Set(
+            params.pos.flatMap((p) => {
+              const lns = p.colourLines || p.lines || [];
+              return lns.length > 0
+                ? lns.map((l) => (l.unit === 'kg' ? 'KG' : l.unit === 'meter' ? 'MTR' : 'PCS'))
+                : [p.totalQtyByUnit?.kg ? 'KG' : p.totalQtyByUnit?.meter ? 'MTR' : 'PCS'];
+            })
+          )
+        ).join(' / ') || 'PCS',
+        styles: { halign: 'center', fontStyle: 'bold', fillColor: [241, 245, 249] }
+      },
       { content: '', styles: { fillColor: [241, 245, 249] } },
       { content: totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 }), styles: { halign: 'right', fontStyle: 'bold', fillColor: [241, 245, 249] } },
       { content: '', styles: { fillColor: [241, 245, 249] } }

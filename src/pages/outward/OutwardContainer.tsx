@@ -42,7 +42,9 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
   onAddOutward,
   onUpdateOutward
 }) => {
-  const { user, activeRole, isDemoMode, canEdit, canDelete } = useAuth();
+  const { user, activeRole, isDemoMode, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('outward');
+  const isDeleteLocked = isModuleDeleteLocked('outward');
   const canManage = activeRole === 'Admin' || activeRole === 'Manager' || canEdit('outward');
   const isAdmin =
     activeRole === 'Admin' ||
@@ -81,8 +83,10 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
     reversedOutwardsCount: 0,
     totalPiecesDispatched: 0,
     totalKgDispatched: 0,
+    totalMetersDispatched: 0,
     totalPiecesAvailableToDispatch: 0,
-    totalKgAvailableToDispatch: 0
+    totalKgAvailableToDispatch: 0,
+    totalMetersAvailableToDispatch: 0
   });
 
   const [loading, setLoading] = useState(!initialOutwards || initialOutwards.length === 0);
@@ -141,6 +145,7 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
       let reversedCount = 0;
       let totalPiecesDispatched = 0;
       let totalKgDispatched = 0;
+      let totalMetersDispatched = 0;
 
       for (const item of entries) {
         if (item.status === 'draft') draftCount++;
@@ -148,6 +153,7 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
           postedCount++;
           totalPiecesDispatched += item.totalQtyByUnit?.piece || 0;
           totalKgDispatched += item.totalQtyByUnit?.kg || 0;
+          totalMetersDispatched += item.totalQtyByUnit?.meter || 0;
         } else if (item.status === 'reversed') reversedCount++;
       }
 
@@ -161,8 +167,10 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
         reversedCount,
         totalPiecesDispatched,
         totalKgDispatched,
+        totalMetersDispatched: Math.round(totalMetersDispatched * 100) / 100,
         totalPiecesAvailableToDispatch: 0,
-        totalKgAvailableToDispatch: 0
+        totalKgAvailableToDispatch: 0,
+        totalMetersAvailableToDispatch: 0
       });
     } catch (err) {
       console.error('Failed to load outward data:', err);
@@ -248,6 +256,10 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
   };
 
   const handleEdit = (outwardId: string) => {
+    if (isEditLocked) {
+      alert('Edit access is locked by Admin.');
+      return;
+    }
     const target = outwards.find((o) => o.outwardId === outwardId || o.id === outwardId);
     const lock = POLockService.isLocked(target, lockedPOMap);
     if (lock) {
@@ -456,6 +468,10 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
 
   // Action: Delete Draft
   const handleDeleteDraft = async (outwardId: string) => {
+    if (isDeleteLocked) {
+      alert('Delete access is locked by Admin.');
+      return;
+    }
     const target = outwards.find((o) => o.outwardId === outwardId || o.id === outwardId) || selectedOutwardDetails.outward;
     const lock = POLockService.isLocked(target, lockedPOMap);
     if (lock) {

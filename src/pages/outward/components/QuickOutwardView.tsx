@@ -105,15 +105,18 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
         const poLines = po.colourLines || po.lines || [];
         let orderedPieces = 0;
         let orderedKg = 0;
+        let orderedMeters = 0;
 
         if (po.totalQtyByUnit) {
           orderedPieces = Number(po.totalQtyByUnit.piece || 0);
           orderedKg = Number(po.totalQtyByUnit.kg || 0);
+          orderedMeters = Number(po.totalQtyByUnit.meter || 0);
         } else if (poLines.length > 0) {
           poLines.forEach((l) => {
             const u = (l.unit || '').toLowerCase();
             const q = Number(l.quantity || 0);
             if (u === 'kg') orderedKg += q;
+            else if (u === 'meter') orderedMeters += q;
             else orderedPieces += q;
           });
         } else {
@@ -123,6 +126,7 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
         // Received quantities in Inward
         let receivedPieces = 0;
         let receivedKg = 0;
+        let receivedMeters = 0;
 
         matchingInwards.forEach((inw) => {
           if (inw.lines && inw.lines.length > 0) {
@@ -130,11 +134,13 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
               const u = (l.unit || '').toLowerCase();
               const q = Number(l.receivedQty || 0);
               if (u === 'kg') receivedKg += q;
+              else if (u === 'meter') receivedMeters += q;
               else receivedPieces += q;
             });
           } else if (inw.totalQtyByUnit) {
             receivedPieces += Number(inw.totalQtyByUnit.piece || 0);
             receivedKg += Number(inw.totalQtyByUnit.kg || 0);
+            receivedMeters += Number(inw.totalQtyByUnit.meter || 0);
           } else {
             receivedPieces += Number(inw.totalQuantity || 0);
           }
@@ -143,6 +149,7 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
         // Dispatched quantities in Outward
         let dispatchedPieces = 0;
         let dispatchedKg = 0;
+        let dispatchedMeters = 0;
 
         matchingOutwards.forEach((outw) => {
           if (outw.lines && outw.lines.length > 0) {
@@ -150,11 +157,13 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
               const u = (l.unit || '').toLowerCase();
               const q = Number(l.dispatchQty || 0);
               if (u === 'kg') dispatchedKg += q;
+              else if (u === 'meter') dispatchedMeters += q;
               else dispatchedPieces += q;
             });
           } else if (outw.totalQtyByUnit) {
             dispatchedPieces += Number(outw.totalQtyByUnit.piece || 0);
             dispatchedKg += Number(outw.totalQtyByUnit.kg || 0);
+            dispatchedMeters += Number(outw.totalQtyByUnit.meter || 0);
           } else {
             dispatchedPieces += Number(outw.totalQuantity || 0);
           }
@@ -163,7 +172,8 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
         // Available balance ready for Outward dispatch
         const availablePieces = Math.max(0, receivedPieces - dispatchedPieces);
         const availableKg = Math.max(0, receivedKg - dispatchedKg);
-        const totalAvailable = availablePieces + availableKg;
+        const availableMeters = Math.max(0, receivedMeters - dispatchedMeters);
+        const totalAvailable = availablePieces + availableKg + availableMeters;
 
         const vendor =
           vendorMap.get(po.customerId || '') ||
@@ -184,12 +194,16 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
           processType,
           orderedPieces,
           orderedKg,
+          orderedMeters,
           receivedPieces,
           receivedKg,
+          receivedMeters,
           dispatchedPieces,
           dispatchedKg,
+          dispatchedMeters,
           availablePieces,
           availableKg,
+          availableMeters,
           totalAvailable,
           hasPostedInward: matchingInwards.length > 0
         };
@@ -215,10 +229,12 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
   }, [poStatsList, searchTerm]);
 
   // Formatting quantity text
-  const formatQtyStr = (pcs: number, kg: number) => {
-    if (pcs > 0 && kg > 0) return `${pcs} pcs + ${kg} kg`;
-    if (kg > 0) return `${kg} kg`;
-    return `${pcs} pcs`;
+  const formatQtyStr = (pcs: number, kg: number, mtr: number = 0) => {
+    const parts: string[] = [];
+    if (pcs > 0) parts.push(`${pcs} pcs`);
+    if (kg > 0) parts.push(`${kg} kg`);
+    if (mtr > 0) parts.push(`${mtr} mtr`);
+    return parts.join(' + ') || '0 pcs';
   };
 
   return (
@@ -287,10 +303,13 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
               processType,
               receivedPieces,
               receivedKg,
+              receivedMeters,
               dispatchedPieces,
               dispatchedKg,
+              dispatchedMeters,
               availablePieces,
-              availableKg
+              availableKg,
+              availableMeters
             } = stat;
 
             return (
@@ -333,7 +352,7 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
                         Received
                       </div>
                       <div className="font-bold text-blue-600 text-xs">
-                        {formatQtyStr(receivedPieces, receivedKg)}
+                        {formatQtyStr(receivedPieces, receivedKg, receivedMeters)}
                       </div>
                     </div>
 
@@ -342,7 +361,7 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
                         Dispatched
                       </div>
                       <div className="font-bold text-slate-700 text-xs">
-                        {formatQtyStr(dispatchedPieces, dispatchedKg)}
+                        {formatQtyStr(dispatchedPieces, dispatchedKg, dispatchedMeters)}
                       </div>
                     </div>
 
@@ -351,7 +370,7 @@ export const QuickOutwardView: React.FC<QuickOutwardViewProps> = ({
                         Available
                       </div>
                       <div className="font-bold text-emerald-600 text-xs">
-                        {formatQtyStr(availablePieces, availableKg)}
+                        {formatQtyStr(availablePieces, availableKg, availableMeters)}
                       </div>
                     </div>
                   </div>

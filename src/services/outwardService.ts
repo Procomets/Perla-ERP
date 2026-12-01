@@ -342,6 +342,9 @@ export class OutwardService {
     let totalInwardKg = 0;
     let totalOutwardKg = 0;
     let totalAvailableKg = 0;
+    let totalInwardMeters = 0;
+    let totalOutwardMeters = 0;
+    let totalAvailableMeters = 0;
 
     for (const poLine of po.lines || []) {
       const lineId = poLine.lineId;
@@ -367,6 +370,10 @@ export class OutwardService {
         totalInwardKg += cumInward;
         totalOutwardKg += cumOutward;
         totalAvailableKg += available;
+      } else if (poLine.unit === 'meter') {
+        totalInwardMeters += cumInward;
+        totalOutwardMeters += cumOutward;
+        totalAvailableMeters += available;
       } else {
         totalInwardPieces += cumInward;
         totalOutwardPieces += cumOutward;
@@ -383,7 +390,10 @@ export class OutwardService {
       totalAvailablePieces,
       totalInwardKg: Math.round(totalInwardKg * 100) / 100,
       totalOutwardKg: Math.round(totalOutwardKg * 100) / 100,
-      totalAvailableKg: Math.round(totalAvailableKg * 100) / 100
+      totalAvailableKg: Math.round(totalAvailableKg * 100) / 100,
+      totalInwardMeters: Math.round(totalInwardMeters * 100) / 100,
+      totalOutwardMeters: Math.round(totalOutwardMeters * 100) / 100,
+      totalAvailableMeters: Math.round(totalAvailableMeters * 100) / 100
     };
   }
 
@@ -409,7 +419,7 @@ export class OutwardService {
         itemNameSnapshot: string;
         washTypeSnapshot: string;
         orderedQtySnapshot: number;
-        unit: 'piece' | 'kg';
+        unit: 'piece' | 'kg' | 'meter';
         cumulativeInwardQtySnapshot: number;
         previouslyDispatchedQtySnapshot: number;
         dispatchQty: number;
@@ -596,7 +606,7 @@ export class OutwardService {
       performedBy: user.uid,
       performedByName: user.name || 'System User',
       performedAt: nowIso,
-      summary: `Outward Dispatch ${outwardNo} posted with Our DC No ${ourDcNo}. Total dispatched: ${totals.totalQtyByUnit.piece} pieces, ${totals.totalQtyByUnit.kg} kg.`
+      summary: `Outward Dispatch ${outwardNo} posted with Our DC No ${ourDcNo}. Total dispatched: ${totals.totalQtyByUnit.piece} pieces, ${totals.totalQtyByUnit.kg} kg, ${totals.totalQtyByUnit.meter} meter.`
     };
 
     // 7. Persist to Firestore or local store
@@ -1217,12 +1227,14 @@ export class OutwardService {
     let reversedOutwardsCount = 0;
     let totalPiecesDispatched = 0;
     let totalKgDispatched = 0;
+    let totalMetersDispatched = 0;
 
     for (const outw of outwards) {
       if (outw.status === 'posted') {
         postedOutwardsCount++;
         totalPiecesDispatched += outw.totalQtyByUnit?.piece || 0;
         totalKgDispatched += outw.totalQtyByUnit?.kg || 0;
+        totalMetersDispatched += outw.totalQtyByUnit?.meter || 0;
       } else if (outw.status === 'draft') {
         draftOutwardsCount++;
       } else if (outw.status === 'reversed') {
@@ -1230,9 +1242,10 @@ export class OutwardService {
       }
     }
 
-    // Calculate total available pieces and kg remaining across active POs with inwards
+    // Calculate total available pieces, kg, and meters remaining across active POs with inwards
     let totalPiecesAvailableToDispatch = 0;
     let totalKgAvailableToDispatch = 0;
+    let totalMetersAvailableToDispatch = 0;
 
     try {
       const posRes = await POService.getPurchaseOrders({}, { page: 1, pageSize: 200 }, isDemo);
@@ -1241,6 +1254,7 @@ export class OutwardService {
         const bal = await this.getOutwardBalances(po.id, undefined, isDemo);
         totalPiecesAvailableToDispatch += bal.totalAvailablePieces;
         totalKgAvailableToDispatch += bal.totalAvailableKg;
+        totalMetersAvailableToDispatch += bal.totalAvailableMeters || 0;
       }
     } catch (e) {
       // ignore
@@ -1253,8 +1267,10 @@ export class OutwardService {
       reversedOutwardsCount,
       totalPiecesDispatched,
       totalKgDispatched: Math.round(totalKgDispatched * 100) / 100,
+      totalMetersDispatched: Math.round(totalMetersDispatched * 100) / 100,
       totalPiecesAvailableToDispatch,
-      totalKgAvailableToDispatch: Math.round(totalKgAvailableToDispatch * 100) / 100
+      totalKgAvailableToDispatch: Math.round(totalKgAvailableToDispatch * 100) / 100,
+      totalMetersAvailableToDispatch: Math.round(totalMetersAvailableToDispatch * 100) / 100
     };
   }
 

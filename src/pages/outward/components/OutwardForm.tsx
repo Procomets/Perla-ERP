@@ -805,8 +805,10 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
   const liveTotals = useMemo(() => {
     let pieceDispatched = 0;
     let kgDispatched = 0;
+    let meterDispatched = 0;
     let totalAvailablePieces = 0;
     let totalAvailableKg = 0;
+    let totalAvailableMeters = 0;
 
     if (activePo && balances) {
       for (const poLine of activePo.lines || []) {
@@ -818,6 +820,9 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
         if (poLine.unit === 'kg') {
           kgDispatched += disp;
           totalAvailableKg += avail;
+        } else if (poLine.unit === 'meter') {
+          meterDispatched += disp;
+          totalAvailableMeters += avail;
         } else {
           pieceDispatched += disp;
           totalAvailablePieces += avail;
@@ -828,8 +833,10 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
     return {
       pieceDispatched,
       kgDispatched: Math.round(kgDispatched * 100) / 100,
+      meterDispatched: Math.round(meterDispatched * 100) / 100,
       totalAvailablePieces,
-      totalAvailableKg: Math.round(totalAvailableKg * 100) / 100
+      totalAvailableKg: Math.round(totalAvailableKg * 100) / 100,
+      totalAvailableMeters: Math.round(totalAvailableMeters * 100) / 100
     };
   }, [activePo, balances, dispatchQtyMap]);
 
@@ -1286,6 +1293,11 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
                   / {liveTotals.kgDispatched.toLocaleString()} kg
                 </strong>
               )}
+              {liveTotals.meterDispatched > 0 && (
+                <strong className="text-teal-800 ml-1.5">
+                  / {liveTotals.meterDispatched.toLocaleString()} mtr
+                </strong>
+              )}
             </span>
           </div>
         </div>
@@ -1388,7 +1400,7 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
                           type="number"
                           min="0"
                           max={available}
-                          step={poLine.unit === 'kg' ? '0.01' : '1'}
+                          step={poLine.unit === 'kg' || poLine.unit === 'meter' ? '0.01' : '1'}
                           placeholder=""
                           value={
                             dispatchQtyMap[lineId] === 0

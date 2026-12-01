@@ -482,11 +482,12 @@ export const InwardForm: React.FC<InwardFormProps> = ({
   const unitTotals = useMemo(() => {
     const totals: Record<string, { ordered: number; prev: number; current: number; balanceAfter: number }> = {
       piece: { ordered: 0, prev: 0, current: 0, balanceAfter: 0 },
-      kg: { ordered: 0, prev: 0, current: 0, balanceAfter: 0 }
+      kg: { ordered: 0, prev: 0, current: 0, balanceAfter: 0 },
+      meter: { ordered: 0, prev: 0, current: 0, balanceAfter: 0 }
     };
 
     lineDetails.forEach((ld) => {
-      const u = ld.unit === 'kg' ? 'kg' : 'piece';
+      const u = ld.unit === 'kg' ? 'kg' : ld.unit === 'meter' ? 'meter' : 'piece';
       if (totals[u]) {
         totals[u].ordered += ld.orderedQty;
         totals[u].prev += ld.previouslyReceivedQty;
@@ -900,7 +901,7 @@ export const InwardForm: React.FC<InwardFormProps> = ({
                           type="number"
                           min={line.minAllowedQty}
                           max={line.remainingOrderQty}
-                          step={line.unit === 'kg' ? '0.01' : '1'}
+                          step={line.unit === 'kg' || line.unit === 'meter' ? '0.01' : '1'}
                           placeholder=""
                           value={
                             receivedQtyMap[line.lineId] === undefined ||
@@ -1001,6 +1002,30 @@ export const InwardForm: React.FC<InwardFormProps> = ({
               <div className="flex justify-between items-center text-slate-700 font-bold">
                 <span>Balance After Receipt:</span>
                 <span>{unitTotals.kg.balanceAfter.toLocaleString()} kg</span>
+              </div>
+            </div>
+          )}
+
+          {unitTotals.meter.ordered > 0 && (
+            <div className="p-4 bg-teal-50/60 border border-teal-100 rounded-xl space-y-2 text-xs">
+              <span className="font-bold text-teal-800 uppercase tracking-wider text-[11px] block">
+                Total Meters (Length) Summary
+              </span>
+              <div className="flex justify-between items-center text-slate-600">
+                <span>Ordered Meters:</span>
+                <span className="font-semibold text-slate-800">{unitTotals.meter.ordered.toLocaleString()} mtr</span>
+              </div>
+              <div className="flex justify-between items-center text-slate-600">
+                <span>Previously Received:</span>
+                <span className="font-medium">{unitTotals.meter.prev.toLocaleString()} mtr</span>
+              </div>
+              <div className="flex justify-between items-center text-teal-700 font-bold border-t border-teal-200/60 pt-2">
+                <span>Current Received:</span>
+                <span>{unitTotals.meter.current.toLocaleString()} mtr</span>
+              </div>
+              <div className="flex justify-between items-center text-slate-700 font-bold">
+                <span>Balance After Receipt:</span>
+                <span>{unitTotals.meter.balanceAfter.toLocaleString()} mtr</span>
               </div>
             </div>
           )}

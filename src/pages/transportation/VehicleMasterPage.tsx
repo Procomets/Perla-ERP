@@ -75,7 +75,9 @@ type SortField =
 type SortDirection = 'asc' | 'desc';
 
 export const VehicleMasterPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('transport');
+  const isDeleteLocked = isModuleDeleteLocked('transport');
 
   // Active Section Tab: 'daily_monitor' (Daily Expense & Vehicle Monitor) or 'vehicles' (Vehicle Master)
   const [activeSection, setActiveSection] = useState<'daily_monitor' | 'vehicles'>('daily_monitor');
@@ -1311,23 +1313,27 @@ export const VehicleMasterPage: React.FC = () => {
                       {/* ACTIONS */}
                       <td className="py-3.5 px-3.5 align-middle text-left whitespace-nowrap">
                         <div className="flex items-center justify-start gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditModal(vehicle)}
-                            className="px-2.5 py-1 rounded text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
-                            title="Edit vehicle details"
-                          >
-                            Edit
-                          </button>
+                          {!isEditLocked && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditModal(vehicle)}
+                              className="px-2.5 py-1 rounded text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
+                              title="Edit vehicle details"
+                            >
+                              Edit
+                            </button>
+                          )}
 
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteVehicle(vehicle)}
-                            className="px-2.5 py-1 rounded text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 transition cursor-pointer"
-                            title="Remove vehicle from master"
-                          >
-                            Delete
-                          </button>
+                          {!isDeleteLocked && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteVehicle(vehicle)}
+                              className="px-2.5 py-1 rounded text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 transition cursor-pointer"
+                              title="Remove vehicle from master"
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

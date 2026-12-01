@@ -378,9 +378,9 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
       const filteredOutward = filteredOutwards
         .filter((r) => r.unit === tot.unit)
         .reduce((sum, r) => sum + r.qtyDispatched, 0);
-      const roundedInward = tot.unit === 'kg' ? Math.round(filteredInward * 100) / 100 : filteredInward;
-      const roundedOutward = tot.unit === 'kg' ? Math.round(filteredOutward * 100) / 100 : filteredOutward;
-      const balance = tot.unit === 'kg' ? Math.round((roundedInward - roundedOutward) * 100) / 100 : roundedInward - roundedOutward;
+      const roundedInward = tot.unit === 'kg' || tot.unit === 'meter' ? Math.round(filteredInward * 100) / 100 : filteredInward;
+      const roundedOutward = tot.unit === 'kg' || tot.unit === 'meter' ? Math.round(filteredOutward * 100) / 100 : filteredOutward;
+      const balance = tot.unit === 'kg' || tot.unit === 'meter' ? Math.round((roundedInward - roundedOutward) * 100) / 100 : roundedInward - roundedOutward;
 
       return {
         ...tot,
@@ -962,7 +962,7 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
                   {grandTotalInward.toLocaleString('en-IN')}
                 </td>
                 <td className="py-2.5 px-3 border border-slate-300 border-r-4 border-r-slate-400 text-center text-slate-600 uppercase text-[10px]">
-                  piece
+                  {Array.from(new Set(filteredInwards.map((r) => r.unit).filter(Boolean))).join(' / ') || 'piece'}
                 </td>
 
                 {/* Outward Total */}
@@ -973,7 +973,7 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
                   {grandTotalOutward.toLocaleString('en-IN')}
                 </td>
                 <td className="py-2.5 px-3 border border-slate-300 text-center text-slate-600 uppercase text-[10px]">
-                  piece
+                  {Array.from(new Set(filteredOutwards.map((r) => r.unit).filter(Boolean))).join(' / ') || 'piece'}
                 </td>
               </tr>
             )}
@@ -993,11 +993,11 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
             )}
           </span>
           <span className="text-[11px] text-slate-500">
-            Strict unit separation (Pieces & Kilograms reconciled independently)
+            Strict unit separation (Pieces, Kilograms & Meters reconciled independently)
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className={displayedUnitTotals.length >= 3 ? 'grid grid-cols-1 md:grid-cols-3 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4'}>
           {displayedUnitTotals.map((tot) => {
             const isBalanced = tot.balance === 0 && tot.totalInward > 0;
             return (

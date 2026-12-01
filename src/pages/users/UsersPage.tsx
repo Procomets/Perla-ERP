@@ -74,7 +74,9 @@ interface UserData {
 }
 
 export const UsersPage: React.FC = () => {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('users');
+  const isDeleteLocked = isModuleDeleteLocked('users');
   const [users, setUsers] = useState<UserData[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -935,28 +937,32 @@ export const UsersPage: React.FC = () => {
                           </td>
                           <td className="px-5 py-3.5 text-left">
                             <div className="flex items-center justify-start gap-1.5">
-                              <button
-                                onClick={() => openEditModal(targetUser)}
-                                className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
-                                title="Edit User & Permissions"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => handleDeleteUser(targetUser)}
-                                className={`px-2.5 py-1 rounded font-bold text-xs transition ${currentUser?.uid === targetUser.id
-                                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                                  : 'bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer'
-                                  }`}
-                                title={
-                                  currentUser?.uid === targetUser.id
-                                    ? 'You cannot delete your own account'
-                                    : 'Delete User'
-                                }
-                                disabled={currentUser?.uid === targetUser.id}
-                              >
-                                Delete
-                              </button>
+                              {!isEditLocked && (
+                                <button
+                                  onClick={() => openEditModal(targetUser)}
+                                  className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition cursor-pointer"
+                                  title="Edit User & Permissions"
+                                >
+                                  Edit
+                                </button>
+                              )}
+                              {!isDeleteLocked && (
+                                <button
+                                  onClick={() => handleDeleteUser(targetUser)}
+                                  className={`px-2.5 py-1 rounded font-bold text-xs transition ${currentUser?.uid === targetUser.id
+                                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                                    : 'bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer'
+                                    }`}
+                                  title={
+                                    currentUser?.uid === targetUser.id
+                                      ? 'You cannot delete your own account'
+                                      : 'Delete User'
+                                  }
+                                  disabled={currentUser?.uid === targetUser.id}
+                                >
+                                  Delete
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

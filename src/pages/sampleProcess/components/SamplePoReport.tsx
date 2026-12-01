@@ -324,16 +324,24 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
     }));
   };
 
-  // Summary Totals for Split-Row Table
+  // Summary Totals for Split-Row Table grouped by unit
   const tableTotals = useMemo(() => {
-    return filteredAndSortedLines.reduce(
-      (acc, r) => ({
-        quantity: acc.quantity + r.quantity,
-        dispatched: acc.dispatched + r.dispatchedQuantity,
-        balance: acc.balance + r.balanceQuantity
-      }),
-      { quantity: 0, dispatched: 0, balance: 0 }
-    );
+    const qtyByUnit = new Map<string, number>();
+    const dispByUnit = new Map<string, number>();
+    const balByUnit = new Map<string, number>();
+    filteredAndSortedLines.forEach((r) => {
+      const u = (r.unit || 'PCS').trim().toUpperCase();
+      qtyByUnit.set(u, (qtyByUnit.get(u) || 0) + r.quantity);
+      dispByUnit.set(u, (dispByUnit.get(u) || 0) + r.dispatchedQuantity);
+      balByUnit.set(u, (balByUnit.get(u) || 0) + r.balanceQuantity);
+    });
+    const fmt = (m: Map<string, number>) =>
+      m.size === 0 ? '0 PCS' : Array.from(m.entries()).map(([u, q]) => `${q.toLocaleString()} ${u}`).join(' / ');
+    return {
+      qtyText: fmt(qtyByUnit),
+      dispText: fmt(dispByUnit),
+      balText: fmt(balByUnit)
+    };
   }, [filteredAndSortedLines]);
 
   // Compute dynamic rowSpan for consecutive rows belonging to the same PO
@@ -761,13 +769,32 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
                               PO Subtotal ({items.length} {items.length === 1 ? 'Line' : 'Lines'})
                             </td>
                             <td className="py-2 px-3 text-right font-mono text-slate-900">
-                              {poTotalQty} PCS
+                              {Array.from(
+                                items.reduce((m, it) => {
+                                  const u = (it.unit || 'PCS').toUpperCase();
+                                  m.set(u, (m.get(u) || 0) + (Number(it.quantity) || 0));
+                                  return m;
+                                }, new Map<string, number>())
+                              ).map(([u, q]) => `${q} ${u}`).join(' / ') || `${poTotalQty} PCS`}
                             </td>
                             <td className="py-2 px-3 text-right font-mono text-slate-700">
-                              {poTotalDisp} PCS
+                              {Array.from(
+                                items.reduce((m, it) => {
+                                  const u = (it.unit || 'PCS').toUpperCase();
+                                  m.set(u, (m.get(u) || 0) + (Number(it.dispatchedQuantity) || 0));
+                                  return m;
+                                }, new Map<string, number>())
+                              ).map(([u, q]) => `${q} ${u}`).join(' / ') || `${poTotalDisp} PCS`}
                             </td>
                             <td className="py-2 px-3 text-right font-mono text-[#1F4E79]">
-                              {poBalance} PCS
+                              {Array.from(
+                                items.reduce((m, it) => {
+                                  const u = (it.unit || 'PCS').toUpperCase();
+                                  const b = Math.max(0, (Number(it.quantity) || 0) - (Number(it.dispatchedQuantity) || 0));
+                                  m.set(u, (m.get(u) || 0) + b);
+                                  return m;
+                                }, new Map<string, number>())
+                              ).map(([u, q]) => `${q} ${u}`).join(' / ') || `${poBalance} PCS`}
                             </td>
                           </tr>
                         </tfoot>
@@ -1109,9 +1136,9 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
                   <TableTotalsFooter
                     cells={[
                       { colSpan: 8, label: `Total (${filteredAndSortedLines.length} Split Lines)`, isTotal: true },
-                      { quantity: tableTotals.quantity, unit: 'piece', isTotal: true },
-                      { quantity: tableTotals.dispatched, unit: 'piece', isTotal: true },
-                      { quantity: tableTotals.balance, unit: 'piece', isTotal: true },
+                      { content: <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">{tableTotals.qtyText}</span>, align: 'right', isTotal: true },
+                      { content: <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">{tableTotals.dispText}</span>, align: 'right', isTotal: true },
+                      { content: <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">{tableTotals.balText}</span>, align: 'right', isTotal: true },
                       { content: '—', align: 'center', className: 'pr-12' }
                     ]}
                   />

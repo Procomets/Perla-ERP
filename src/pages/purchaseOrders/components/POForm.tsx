@@ -816,7 +816,20 @@ export const POForm: React.FC<POFormProps> = ({
       return;
     }
     const updated = [...lines];
+    const prevUnit = updated[index].unit;
     const item = { ...updated[index], [field]: value };
+
+    // Auto-sync rateBasis when unit changes if rateBasis matched previous unit's default
+    if (field === 'unit') {
+      const rb = String(updated[index].rateBasis || 'per_piece').toLowerCase();
+      const matchedPrev =
+        (prevUnit === 'piece' && (rb === 'per_piece' || rb === 'perpiece' || rb === 'per piece')) ||
+        (prevUnit === 'kg' && (rb === 'per_kg' || rb === 'perkg' || rb === 'per kg')) ||
+        (prevUnit === 'meter' && (rb === 'per_meter' || rb === 'permeter' || rb === 'per meter'));
+      if (matchedPrev) {
+        item.rateBasis = value === 'kg' ? 'per_kg' : value === 'meter' ? 'per_meter' : 'per_piece';
+      }
+    }
 
     // Auto-link colourId from Colour Master when colourName changes
     if (field === 'colourName') {
@@ -961,7 +974,7 @@ export const POForm: React.FC<POFormProps> = ({
           line.rateBasis === 'per_kg' ||
           line.rateBasis === 'perKg' ||
           line.rateBasis === ('per kg' as any);
-        if (line.unit === 'piece' && isPerKg) {
+        if (line.unit !== 'kg' && isPerKg) {
           const rawWeight = line.billableWeightKg;
           const numWeight = Number(rawWeight);
           if (rawWeight === undefined || rawWeight === null || isNaN(numWeight) || numWeight <= 0) {
@@ -1038,7 +1051,7 @@ export const POForm: React.FC<POFormProps> = ({
         colourCode: null,
         colourId: l.colourId || null,
         notes: l.notes || null,
-        rateBasis: l.rateBasis === 'per_piece' ? 'perPiece' : l.rateBasis === 'per_kg' ? 'perKg' : l.rateBasis
+        rateBasis: l.rateBasis === 'per_piece' ? 'perPiece' : l.rateBasis === 'per_kg' ? 'perKg' : l.rateBasis === 'per_meter' ? 'perMeter' : l.rateBasis
       }))
     };
 
@@ -1314,7 +1327,7 @@ export const POForm: React.FC<POFormProps> = ({
               line.rateBasis === 'per_kg' ||
               line.rateBasis === 'perKg' ||
               line.rateBasis === 'per kg';
-            const showBillableWeight = line.unit === 'piece' && isPerKg;
+            const showBillableWeight = line.unit !== 'kg' && isPerKg;
 
             return (
               <div
@@ -1660,6 +1673,7 @@ export const POForm: React.FC<POFormProps> = ({
                       >
                         <option value="piece">Pcs</option>
                         <option value="kg">Kg</option>
+                        <option value="meter">Mtr</option>
                       </select>
                     </div>
                     {isBelowInward && (
@@ -1679,7 +1693,15 @@ export const POForm: React.FC<POFormProps> = ({
                     </div>
                     <div className="flex gap-1 h-9">
                       <select
-                        value={line.rateBasis}
+                        value={
+                          line.rateBasis === 'perKg' || line.rateBasis === ('per kg' as any)
+                            ? 'per_kg'
+                            : line.rateBasis === 'perMeter' || line.rateBasis === ('per meter' as any)
+                              ? 'per_meter'
+                              : line.rateBasis === 'perPiece' || line.rateBasis === ('per piece' as any)
+                                ? 'per_piece'
+                                : line.rateBasis
+                        }
                         disabled={isRowDisabled}
                         title={isLineInvoiced ? 'Rate basis cannot be changed: line has already been invoiced.' : undefined}
                         onChange={(e) =>
@@ -1694,6 +1716,7 @@ export const POForm: React.FC<POFormProps> = ({
                       >
                         <option value="per_piece">/ Pc</option>
                         <option value="per_kg">/ Kg</option>
+                        <option value="per_meter">/ Mtr</option>
                       </select>
                       <input
                         type="number"
@@ -1807,6 +1830,17 @@ export const POForm: React.FC<POFormProps> = ({
                 </span>
                 <strong className="text-slate-900 text-sm">
                   {formatQuantity(totals.totalQtyByUnit.kg || 0, 'kg')}
+                </strong>
+              </div>
+            )}
+
+            {(totals.totalQtyByUnit.meter || 0) > 0 && (
+              <div>
+                <span className="text-slate-500 block text-[11px]">
+                  Total Ordered Meters
+                </span>
+                <strong className="text-slate-900 text-sm">
+                  {formatQuantity(totals.totalQtyByUnit.meter || 0, 'meter')}
                 </strong>
               </div>
             )}

@@ -17,16 +17,19 @@ export type POStatus =
   | 'Completed'
   | 'Cancelled';
 
-export type QuantityUnit = 'piece' | 'kg';
-export type UnitType = 'piece' | 'kg';
+export type QuantityUnit = 'piece' | 'kg' | 'meter';
+export type UnitType = 'piece' | 'kg' | 'meter';
 
 export type RateBasis =
   | 'per_piece'
   | 'per_kg'
+  | 'per_meter'
   | 'perPiece'
   | 'perKg'
+  | 'perMeter'
   | 'per piece'
-  | 'per kg';
+  | 'per kg'
+  | 'per meter';
 
 export interface POColourLine {
   id?: string;
@@ -44,6 +47,7 @@ export interface POColourLine {
   hsnDescription?: string;
   billableWeightKg?: number;
   billablePieceQty?: number;
+  billableMeterQty?: number;
   lineAmount?: number;
   amount?: number;
   notes?: string | null;
@@ -192,5 +196,6 @@ export interface PODashboardMetrics {
   cancelledPOs: number;
   totalPieces: number;
   totalKg: number;
+  totalMeters: number;
   totalOrderValue: number;
 }

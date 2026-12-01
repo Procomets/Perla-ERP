@@ -4,6 +4,11 @@ import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import { UserProfile, UserRole, ModulePermissionsMap } from '../types/user';
 import { isUserAdmin, hasModulePermission, createDefaultPermissions } from '../utils/permissions';
+import {
+  AccessLockService,
+  AccessLockSettings,
+  DEFAULT_ACCESS_LOCK_SETTINGS
+} from '../services/accessLockService';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -16,6 +21,11 @@ interface AuthContextType {
   loginAsDemoRole: (role: UserRole) => void;
   logout: () => Promise<void>;
   isDemoMode: boolean;
+  accessLocks: AccessLockSettings;
+  isEditLocked: boolean;
+  isDeleteLocked: boolean;
+  isModuleEditLocked: (moduleId: string) => boolean;
+  isModuleDeleteLocked: (moduleId: string) => boolean;
   canAccess: (moduleId: string, action?: 'view' | 'edit' | 'delete') => boolean;
   canView: (moduleId: string) => boolean;
   canEdit: (moduleId: string) => boolean;
@@ -43,9 +53,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const [activeRole, setActiveRoleState] = useState<UserRole>('Admin');
+  const [accessLocks, setAccessLocks] = useState<AccessLockSettings>(() =>
+    AccessLockService.getCache() || DEFAULT_ACCESS_LOCK_SETTINGS
+  );
 
   const isDemoModeRef = React.useRef(isDemoMode);
   isDemoModeRef.current = isDemoMode;
+
+  // Subscribe to global Edit/Delete locks stored in generalSettings/access_lock_settings
+  useEffect(() => {
+    const unsubscribe = AccessLockService.subscribeSettings(
+      (settings) => setAccessLocks(settings),
+      isDemoMode
+    );
+    return () => unsubscribe();
+  }, [isDemoMode]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
@@ -166,14 +188,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const isAdmin = useMemo(() => isUserAdmin(user), [user]);
   const designation = useMemo(() => user?.designation || user?.role || 'Admin', [user]);
+  const isEditLocked = Boolean(accessLocks.lockEdit);
+  const isDeleteLocked = Boolean(accessLocks.lockDelete);
 
+  const isModuleEditLocked = (moduleId: string) =>
+    AccessLockService.isModuleEditLocked(accessLocks, moduleId);
+  const isModuleDeleteLocked = (moduleId: string) =>
+    AccessLockService.isModuleDeleteLocked(accessLocks, moduleId);
+
+  // Per-Module Access Locks take FIRST PREFERENCE over Admin & Role/Module permissions
   const canAccess = (moduleId: string, action: 'view' | 'edit' | 'delete' = 'view') => {
+    if (action === 'edit' && isModuleEditLocked(moduleId)) return false;
+    if (action === 'delete' && isModuleDeleteLocked(moduleId)) return false;
     return hasModulePermission(user, moduleId, action);
   };
 
   const canView = (moduleId: string) => hasModulePermission(user, moduleId, 'view');
-  const canEdit = (moduleId: string) => hasModulePermission(user, moduleId, 'edit');
-  const canDelete = (moduleId: string) => hasModulePermission(user, moduleId, 'delete');
+  const canEdit = (moduleId: string) => {
+    if (isModuleEditLocked(moduleId)) return false;
+    return hasModulePermission(user, moduleId, 'edit');
+  };
+  const canDelete = (moduleId: string) => {
+    if (isModuleDeleteLocked(moduleId)) return false;
+    return hasModulePermission(user, moduleId, 'delete');
+  };
 
   return (
     <AuthContext.Provider
@@ -188,6 +226,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginAsDemoRole,
         logout,
         isDemoMode,
+        accessLocks,
+        isEditLocked,
+        isDeleteLocked,
+        isModuleEditLocked,
+        isModuleDeleteLocked,
         canAccess,
         canView,
         canEdit,

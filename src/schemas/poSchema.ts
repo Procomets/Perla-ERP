@@ -1,15 +1,18 @@
 import { z } from 'zod';
 import { POColourLine, QuantityUnit, RateBasis } from '../types/po';
 
-export const quantityUnitSchema = z.enum(['piece', 'kg']);
+export const quantityUnitSchema = z.enum(['piece', 'kg', 'meter']);
 
 export const rateBasisSchema = z.enum([
   'per_piece',
   'per_kg',
+  'per_meter',
   'perPiece',
   'perKg',
+  'perMeter',
   'per piece',
-  'per kg'
+  'per kg',
+  'per meter'
 ]);
 
 export const processCategorySchema = z.enum([
@@ -36,6 +39,7 @@ export const poColourLineSchema = z
     hsnDescription: z.string().trim().optional(),
     billableWeightKg: z.number().optional().nullable(),
     billablePieceQty: z.number().optional().nullable(),
+    billableMeterQty: z.number().optional().nullable(),
     lineAmount: z.number().optional(),
     amount: z.number().optional(),
     notes: z.string().trim().nullable().optional(),
@@ -123,15 +127,27 @@ export function calculateLineAmount(line: Partial<POColourLine>): number {
     rateBasis === 'perKg' ||
     rateBasis === 'per kg';
 
+  const isPerMeter =
+    rateBasis === 'per_meter' ||
+    rateBasis === 'perMeter' ||
+    rateBasis === 'per meter';
+
   if (isPerKg) {
-    if (line.unit === 'piece' && line.billableWeightKg) {
+    if (line.unit !== 'kg' && line.billableWeightKg) {
       return Math.round(Number(line.billableWeightKg) * rate * 100) / 100;
     }
     return Math.round(qty * rate * 100) / 100;
   }
 
+  if (isPerMeter) {
+    if (line.unit !== 'meter' && line.billableMeterQty) {
+      return Math.round(Number(line.billableMeterQty) * rate * 100) / 100;
+    }
+    return Math.round(qty * rate * 100) / 100;
+  }
+
   // Per piece basis
-  if (line.unit === 'kg' && line.billablePieceQty) {
+  if (line.unit !== 'piece' && line.billablePieceQty) {
     return Math.round(Number(line.billablePieceQty) * rate * 100) / 100;
   }
   return Math.round(qty * rate * 100) / 100;
@@ -147,7 +163,8 @@ export function calculatePOTotals(lines: Partial<POColourLine>[]): {
 } {
   const totalQtyByUnit: Partial<Record<QuantityUnit, number>> = {
     piece: 0,
-    kg: 0
+    kg: 0,
+    meter: 0
   };
   let totalQuantity = 0;
   let totalAmount = 0;

@@ -18,6 +18,18 @@ function formatDisplayDate(dateStr?: string): string {
   return dateStr;
 }
 
+function formatSampleUnitTotals(entries: Array<{ qty: number; unit?: string }>): string {
+  const byUnit = new Map<string, number>();
+  for (const e of entries) {
+    const u = (e.unit || 'PCS').trim().toUpperCase();
+    byUnit.set(u, (byUnit.get(u) || 0) + (Number(e.qty) || 0));
+  }
+  if (byUnit.size === 0) return '0 PCS';
+  return Array.from(byUnit.entries())
+    .map(([u, q]) => `${q.toLocaleString()} ${u}`)
+    .join(' / ');
+}
+
 export class SamplePoPdfService {
   /**
    * Generates and downloads a clean, professional Single Sample PO PDF document
@@ -186,12 +198,18 @@ export class SamplePoPdfService {
       ];
     });
 
-    const totalQty = (po.items || []).reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-    const totalDispatched = (po.items || []).reduce(
-      (sum, it) => sum + (Number(it.dispatchedQuantity) || 0),
-      0
+    const totalQtyText = formatSampleUnitTotals(
+      (po.items || []).map((it) => ({ qty: Number(it.quantity) || 0, unit: it.unit || 'PCS' }))
     );
-    const totalBalance = Math.max(0, totalQty - totalDispatched);
+    const totalDispatchedText = formatSampleUnitTotals(
+      (po.items || []).map((it) => ({ qty: Number(it.dispatchedQuantity) || 0, unit: it.unit || 'PCS' }))
+    );
+    const totalBalanceText = formatSampleUnitTotals(
+      (po.items || []).map((it) => ({
+        qty: Math.max(0, (Number(it.quantity) || 0) - (Number(it.dispatchedQuantity) || 0)),
+        unit: it.unit || 'PCS'
+      }))
+    );
 
     runAutoTable(doc, {
       startY: currentY,
@@ -213,9 +231,9 @@ export class SamplePoPdfService {
       foot: [
         [
           { content: 'TOTAL QUANTITY', colSpan: 6, styles: { halign: 'right', fontStyle: 'bold' } },
-          { content: `${totalQty} PCS`, styles: { halign: 'right', fontStyle: 'bold' } },
-          { content: `${totalDispatched} PCS`, styles: { halign: 'right', fontStyle: 'bold' } },
-          { content: `${totalBalance} PCS`, styles: { halign: 'right', fontStyle: 'bold' } }
+          { content: totalQtyText, styles: { halign: 'right', fontStyle: 'bold' } },
+          { content: totalDispatchedText, styles: { halign: 'right', fontStyle: 'bold' } },
+          { content: totalBalanceText, styles: { halign: 'right', fontStyle: 'bold' } }
         ]
       ],
       theme: 'grid',
@@ -351,8 +369,14 @@ export class SamplePoPdfService {
     const toStr = dateTo ? formatDisplayDate(dateTo) : 'Current';
     const dateRangeText = `Date Range: ${fromStr} to ${toStr}`;
     const totalRecordsText = `Total Records: ${pos.length}`;
-    const totalQty = pos.reduce((sum, p) => sum + (p.totalQuantity || 0), 0);
-    const totalQtyText = `Total Quantity: ${totalQty.toLocaleString()} PCS`;
+    const totalQtyFormatted = formatSampleUnitTotals(
+      pos.flatMap((p) =>
+        p.items && p.items.length > 0
+          ? p.items.map((it) => ({ qty: Number(it.quantity) || 0, unit: it.unit || 'PCS' }))
+          : [{ qty: Number(p.totalQuantity) || 0, unit: 'PCS' }]
+      )
+    );
+    const totalQtyText = `Total Quantity: ${totalQtyFormatted}`;
 
     doc.text(dateRangeText, margin + 4, currentY + 4.5);
     doc.text(totalRecordsText, pageWidth / 2 - 20, currentY + 4.5);
@@ -406,7 +430,13 @@ export class SamplePoPdfService {
       });
     });
 
-    const totalDispatched = pos.reduce((sum, p) => sum + (p.totalDispatchedQuantity || 0), 0);
+    const totalDispatchedFormatted = formatSampleUnitTotals(
+      pos.flatMap((p) =>
+        p.items && p.items.length > 0
+          ? p.items.map((it) => ({ qty: Number(it.dispatchedQuantity) || 0, unit: it.unit || 'PCS' }))
+          : [{ qty: Number(p.totalDispatchedQuantity) || 0, unit: 'PCS' }]
+      )
+    );
 
     runAutoTable(doc, {
       startY: currentY,
@@ -434,8 +464,8 @@ export class SamplePoPdfService {
             colSpan: 8,
             styles: { halign: 'right', fontStyle: 'bold' }
           },
-          { content: `${totalQty.toLocaleString()} PCS`, styles: { halign: 'right', fontStyle: 'bold' } },
-          { content: `${totalDispatched.toLocaleString()} PCS`, styles: { halign: 'right', fontStyle: 'bold' } },
+          { content: totalQtyFormatted, styles: { halign: 'right', fontStyle: 'bold' } },
+          { content: totalDispatchedFormatted, styles: { halign: 'right', fontStyle: 'bold' } },
           { content: '—', styles: { halign: 'center' } }
         ]
       ],
@@ -550,13 +580,19 @@ export class SamplePoPdfService {
     const fromStr = dateFrom ? formatDisplayDate(dateFrom) : 'All Dates';
     const toStr = dateTo ? formatDisplayDate(dateTo) : 'Current';
     const uniquePoCount = new Set(lines.map((l) => l.poId)).size;
-    const totalInward = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
-    const totalDispatched = lines.reduce((sum, l) => sum + (Number(l.dispatchedQuantity) || 0), 0);
-    const totalBalance = lines.reduce((sum, l) => sum + (Number(l.balanceQuantity) || 0), 0);
+    const totalInwardText = formatSampleUnitTotals(
+      lines.map((l) => ({ qty: Number(l.quantity) || 0, unit: l.unit || 'PCS' }))
+    );
+    const totalDispatchedText = formatSampleUnitTotals(
+      lines.map((l) => ({ qty: Number(l.dispatchedQuantity) || 0, unit: l.unit || 'PCS' }))
+    );
+    const totalBalanceText = formatSampleUnitTotals(
+      lines.map((l) => ({ qty: Number(l.balanceQuantity) || 0, unit: l.unit || 'PCS' }))
+    );
 
     doc.text(`Date Range: ${fromStr} to ${toStr}`, margin + 4, currentY + 4.5);
     doc.text(`Orders: ${uniquePoCount} POs (${lines.length} Lines)`, pageWidth / 2 - 25, currentY + 4.5);
-    doc.text(`Total Inward: ${totalInward.toLocaleString()} PCS`, pageWidth - margin - 45, currentY + 4.5);
+    doc.text(`Total Inward: ${totalInwardText}`, pageWidth - margin - 52, currentY + 4.5);
 
     currentY += 10;
 
@@ -631,9 +667,9 @@ export class SamplePoPdfService {
             colSpan: 8,
             styles: { halign: 'right', fontStyle: 'bold' }
           },
-          { content: `${totalInward.toLocaleString()} PCS`, styles: { halign: 'right', fontStyle: 'bold' } },
-          { content: `${totalDispatched.toLocaleString()} PCS`, styles: { halign: 'right', fontStyle: 'bold' } },
-          { content: `${totalBalance.toLocaleString()} PCS`, styles: { halign: 'right', fontStyle: 'bold' } },
+          { content: totalInwardText, styles: { halign: 'right', fontStyle: 'bold' } },
+          { content: totalDispatchedText, styles: { halign: 'right', fontStyle: 'bold' } },
+          { content: totalBalanceText, styles: { halign: 'right', fontStyle: 'bold' } },
           { content: '—', styles: { halign: 'center' } }
         ]
       ],
@@ -825,7 +861,9 @@ export class SamplePoPdfService {
       `${it.quantity} ${it.unit || 'PCS'}`
     ]);
 
-    const totalQty = (outward.items || []).reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+    const totalQtyText = formatSampleUnitTotals(
+      (outward.items || []).map((it) => ({ qty: Number(it.quantity) || 0, unit: it.unit || 'PCS' }))
+    );
 
     runAutoTable(doc, {
       startY: currentY,
@@ -835,7 +873,7 @@ export class SamplePoPdfService {
       foot: [
         [
           { content: 'TOTAL DISPATCHED QUANTITY', colSpan: 6, styles: { halign: 'right', fontStyle: 'bold' } },
-          { content: `${totalQty} PCS`, styles: { halign: 'right', fontStyle: 'bold' } }
+          { content: totalQtyText, styles: { halign: 'right', fontStyle: 'bold' } }
         ]
       ],
       theme: 'grid',
@@ -975,11 +1013,13 @@ export class SamplePoPdfService {
     const fromStr = dateFrom ? formatDisplayDate(dateFrom) : 'All Dates';
     const toStr = dateTo ? formatDisplayDate(dateTo) : 'Current';
     const uniqueOutwardCount = new Set(lines.map((l) => l.outwardId)).size;
-    const totalDispatched = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
+    const totalDispatchedText = formatSampleUnitTotals(
+      lines.map((l) => ({ qty: Number(l.quantity) || 0, unit: l.unit || 'PCS' }))
+    );
 
     doc.text(`Date Range: ${fromStr} to ${toStr}`, margin + 4, currentY + 4.5);
     doc.text(`Dispatches: ${uniqueOutwardCount} (${lines.length} Lines)`, pageWidth / 2 - 25, currentY + 4.5);
-    doc.text(`Total Dispatched: ${totalDispatched.toLocaleString()} PCS`, pageWidth - margin - 48, currentY + 4.5);
+    doc.text(`Total Dispatched: ${totalDispatchedText}`, pageWidth - margin - 55, currentY + 4.5);
 
     currentY += 10;
 
@@ -1056,7 +1096,7 @@ export class SamplePoPdfService {
             colSpan: 11,
             styles: { halign: 'right', fontStyle: 'bold' }
           },
-          { content: `${totalDispatched.toLocaleString()} PCS`, styles: { halign: 'right', fontStyle: 'bold' } },
+          { content: totalDispatchedText, styles: { halign: 'right', fontStyle: 'bold' } },
           { content: '—', styles: { halign: 'center' } }
         ]
       ],

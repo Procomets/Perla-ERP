@@ -90,7 +90,13 @@ export const SampleOutwardDetailsModal: React.FC<SampleOutwardDetailsModalProps>
             <div>
               <span className="text-[10px] text-slate-400 font-bold uppercase block">Total Dispatched</span>
               <span className="font-mono font-extrabold text-blue-700 text-sm">
-                {outward.totalQuantity} PCS
+                {Array.from(
+                  (outward.items || []).reduce((m, it) => {
+                    const u = (it.unit || 'PCS').toUpperCase();
+                    m.set(u, (m.get(u) || 0) + (Number(it.quantity) || 0));
+                    return m;
+                  }, new Map<string, number>())
+                ).map(([u, q]) => `${q} ${u}`).join(' / ') || `${outward.totalQuantity} PCS`}
               </span>
             </div>
             <div>
@@ -155,7 +161,13 @@ export const SampleOutwardDetailsModal: React.FC<SampleOutwardDetailsModalProps>
                     Total Quantity
                   </td>
                   <td className="py-2 px-3 text-right font-mono font-extrabold text-[#1F4E79]">
-                    {outward.totalQuantity} PCS
+                    {Array.from(
+                      (outward.items || []).reduce((m, it) => {
+                        const u = (it.unit || 'PCS').toUpperCase();
+                        m.set(u, (m.get(u) || 0) + (Number(it.quantity) || 0));
+                        return m;
+                      }, new Map<string, number>())
+                    ).map(([u, q]) => `${q} ${u}`).join(' / ') || `${outward.totalQuantity} PCS`}
                   </td>
                 </tr>
               </tfoot>

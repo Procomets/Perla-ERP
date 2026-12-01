@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { OutwardLine, OutwardLineBalance } from '../types/outward';
 
-export const quantityUnitSchema = z.enum(['piece', 'kg']);
+export const quantityUnitSchema = z.enum(['piece', 'kg', 'meter']);
 
 export const outwardLineInputSchema = z.object({
   outwardLineId: z.string().optional(),
@@ -104,7 +104,7 @@ export function calculateOutwardLineBalances(
     itemName: string;
     processType: string;
     orderedQty: number;
-    unit: 'piece' | 'kg';
+    unit: 'piece' | 'kg' | 'meter';
   },
   cumulativeInwardQty: number,
   previouslyDispatchedQty: number,
@@ -119,35 +119,41 @@ export function calculateOutwardLineBalances(
 }
 
 /**
- * Aggregates outward totals strictly grouped by Unit (piece and kg never summed together)
+ * Aggregates outward totals strictly grouped by Unit (piece, kg, and meter never summed together)
  */
-export function calculateOutwardTotalsByUnit(lines: OutwardLine[] | { unit: 'piece' | 'kg'; dispatchQty: number }[]): {
+export function calculateOutwardTotalsByUnit(lines: OutwardLine[] | { unit: 'piece' | 'kg' | 'meter'; dispatchQty: number }[]): {
   totalQtyByUnit: {
     piece: number;
     kg: number;
+    meter: number;
   };
   totalQuantity: number;
 } {
   let pieceTotal = 0;
   let kgTotal = 0;
+  let meterTotal = 0;
 
   for (const l of lines) {
     const qty = Number(l.dispatchQty) || 0;
     if (l.unit === 'kg') {
       kgTotal += qty;
+    } else if (l.unit === 'meter') {
+      meterTotal += qty;
     } else {
       pieceTotal += qty;
     }
   }
 
-  // Round kg to 2 decimals
+  // Round kg and meter to 2 decimals
   kgTotal = Math.round(kgTotal * 100) / 100;
+  meterTotal = Math.round(meterTotal * 100) / 100;
 
   return {
     totalQtyByUnit: {
       piece: pieceTotal,
-      kg: kgTotal
+      kg: kgTotal,
+      meter: meterTotal
     },
-    totalQuantity: pieceTotal + kgTotal
+    totalQuantity: pieceTotal + kgTotal + meterTotal
   };
 }

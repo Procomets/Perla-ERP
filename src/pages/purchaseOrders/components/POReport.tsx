@@ -376,10 +376,16 @@ export const POReport: React.FC<POReportProps> = ({
       }, 0);
 
       const pieceQty = filteredLines
-        .filter((l) => (l.unit || '').toLowerCase() !== 'kg')
+        .filter((l) => {
+          const u = (l.unit || 'piece').toLowerCase();
+          return u !== 'kg' && u !== 'meter';
+        })
         .reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
       const kgQty = filteredLines
         .filter((l) => (l.unit || '').toLowerCase() === 'kg')
+        .reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
+      const meterQty = filteredLines
+        .filter((l) => (l.unit || '').toLowerCase() === 'meter')
         .reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
 
       result.push({
@@ -390,7 +396,8 @@ export const POReport: React.FC<POReportProps> = ({
         totalAmount: origLines.length > 0 ? totalAmount : origPo.totalAmount,
         totalQtyByUnit: {
           piece: pieceQty,
-          kg: kgQty
+          kg: kgQty,
+          meter: meterQty
         }
       });
     });
@@ -837,9 +844,9 @@ export const POReport: React.FC<POReportProps> = ({
           </p>
           <div className="mt-2 text-xl font-bold text-emerald-700">
             {metrics.totalQty.toLocaleString('en-IN')}{' '}
-            <span className="text-xs font-semibold text-emerald-600">Pcs</span>
+            <span className="text-xs font-semibold text-emerald-600">Units</span>
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Order piece volume</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Order volume (Pcs / Kg / Mtr)</div>
         </div>
 
         {/* Total Value */}

@@ -5,6 +5,7 @@ import { StatusChip } from '../../../components/ui/StatusChip';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import { formatCurrency, formatQuantity } from '../../../utils/formatters';
+import { useAuth } from '../../../context/AuthContext';
 import { CheckCircle2, ShieldCheck, AlertCircle, Layers, Check, Receipt } from 'lucide-react';
 
 interface ColourReconciliationStripProps {
@@ -23,6 +24,8 @@ export const ColourReconciliationStrip: React.FC<ColourReconciliationStripProps>
   isApproving
 }) => {
   const navigate = useNavigate();
+  const { isModuleEditLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('statement');
   const [selectedLineForApproval, setSelectedLineForApproval] = useState<StatementColourLineDetail | null>(null);
   const [approvalError, setApprovalError] = useState<string | null>(null);
 
@@ -185,7 +188,7 @@ export const ColourReconciliationStrip: React.FC<ColourReconciliationStripProps>
                           </div>
 
                           <div className="flex items-center gap-2">
-                            {onApproveEntirePO && group.eligibleLines.length > 0 && (
+                            {!isEditLocked && onApproveEntirePO && group.eligibleLines.length > 0 && (
                               <Button
                                 size="sm"
                                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-1 h-auto shadow-2xs"
@@ -271,7 +274,7 @@ export const ColourReconciliationStrip: React.FC<ColourReconciliationStripProps>
                           )}
                         </td>
                         <td className="py-2.5 px-3 border border-slate-200 text-center whitespace-nowrap">
-                          {line.isReadyForInvoice && (
+                          {!isEditLocked && line.isReadyForInvoice && (
                             <Button
                               size="sm"
                               variant="success"

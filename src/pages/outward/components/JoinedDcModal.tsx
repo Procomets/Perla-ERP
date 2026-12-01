@@ -189,7 +189,7 @@ export const JoinedDcModal: React.FC<JoinedDcModalProps> = ({
         if (proc) desc += ` - Process: ${proc}`;
 
         const qty = Number(l.dispatchQty) || 0;
-        const unit = l.unit || 'ps';
+        const unit = l.unit === 'kg' ? 'kg' : l.unit === 'meter' ? 'mtr' : l.unit === 'piece' ? 'ps' : (l.unit || 'ps');
 
         const lineDc = DeliveryChallanPdfService.resolvePartyDcForLine(outward, l, inwards);
         const rowPartyDc = lineDc.partyDcNumber !== '-' ? lineDc.partyDcNumber : (partyDcNumber !== '-' ? partyDcNumber : '—');

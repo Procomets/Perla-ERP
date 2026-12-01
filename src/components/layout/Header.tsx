@@ -1,6 +1,8 @@
-import React from 'react';
-import { Menu } from 'lucide-react';
+import React, { useState } from 'react';
+import { Menu, Lock, Unlock } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { AccessLockModal } from './AccessLockModal';
+import { AccessLockService } from '../../services/accessLockService';
 
 interface HeaderProps {
   title: string;
@@ -9,7 +11,15 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ title, subtitle, onToggleMobileMenu }) => {
-  const { user } = useAuth();
+  const { user, isAdmin, accessLocks } = useAuth();
+  const [isLockModalOpen, setIsLockModalOpen] = useState(false);
+
+  const { editLockedCount, deleteLockedCount, totalLockedModules } =
+    AccessLockService.getLockedCounts(accessLocks);
+  const anyLocked = totalLockedModules > 0;
+  const lockTooltip = anyLocked
+    ? `First-Preference Lock Active: ${editLockedCount} module(s) edit-locked, ${deleteLockedCount} module(s) delete-locked`
+    : 'Module Access Lock Settings (Admin Only)';
 
   return (
     <header className="h-16 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30 shrink-0">
@@ -30,7 +40,27 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, onToggleMobileM
         </div>
       </div>
 
-      <div className="flex items-center space-x-3 sm:space-x-5 shrink-0">
+      <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+        {/* Admin-Only Global Access Lock Button */}
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setIsLockModalOpen(true)}
+            title={lockTooltip}
+            aria-label={lockTooltip}
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer shadow-2xs ${
+              anyLocked
+                ? 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            {anyLocked ? <Lock className="w-3.5 h-3.5 shrink-0" /> : <Unlock className="w-3.5 h-3.5 shrink-0" />}
+            <span className="hidden md:inline">
+              {anyLocked ? `Locks Active (${totalLockedModules})` : 'Access Lock'}
+            </span>
+          </button>
+        )}
+
         {/* User Info */}
         <div className="flex items-center space-x-2.5 sm:space-x-3 cursor-pointer hover:bg-slate-50 p-1.5 rounded-xl transition-colors">
           <div className="hidden sm:block text-right">
@@ -42,6 +72,13 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, onToggleMobileM
           </div>
         </div>
       </div>
+
+      {isAdmin && (
+        <AccessLockModal
+          isOpen={isLockModalOpen}
+          onClose={() => setIsLockModalOpen(false)}
+        />
+      )}
     </header>
   );
 };

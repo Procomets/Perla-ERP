@@ -430,6 +430,7 @@ export function normalizePODocument(docId: string, data: any): PurchaseOrder {
       hsnNo: line.hsnNo || '',
       billableWeightKg: line.billableWeightKg ? Number(line.billableWeightKg) : null,
       billablePieceQty: line.billablePieceQty ? Number(line.billablePieceQty) : null,
+      billableMeterQty: line.billableMeterQty ? Number(line.billableMeterQty) : null,
       lineAmount: amount,
       amount
     };
@@ -1780,6 +1781,7 @@ export class POService {
     let cancelledPOs = 0;
     let totalPieces = 0;
     let totalKg = 0;
+    let totalMeters = 0;
     let totalOrderValue = 0;
 
     for (const po of pos) {
@@ -1790,8 +1792,10 @@ export class POService {
 
       const pcs = po.totalQtyByUnit?.piece || 0;
       const kgs = po.totalQtyByUnit?.kg || 0;
+      const mtrs = po.totalQtyByUnit?.meter || 0;
       totalPieces += pcs;
       totalKg += kgs;
+      totalMeters += mtrs;
       totalOrderValue += po.totalAmount || 0;
     }
 
@@ -1802,6 +1806,7 @@ export class POService {
       cancelledPOs,
       totalPieces,
       totalKg,
+      totalMeters: Math.round(totalMeters * 100) / 100,
       totalOrderValue: Math.round(totalOrderValue * 100) / 100
     };
   }

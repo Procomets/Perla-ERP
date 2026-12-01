@@ -26,6 +26,7 @@ import {
   RotateCcw,
   Package
 } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
 
 export type InvoiceSortField =
   | 'invoiceNo'
@@ -68,6 +69,8 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
   onOpenCancel,
   onEditInvoice
 }) => {
+  const { isModuleEditLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('invoices');
   // Column filter states
   const [showColumnFilters, setShowColumnFilters] = useState<boolean>(false);
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
@@ -729,7 +732,7 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
                             >
                               Print
                             </button>
-                            {isAdmin && (
+                            {isAdmin && !isEditLocked && (
                               <button
                                 type="button"
                                 onClick={() => onEditInvoice?.(inv)}

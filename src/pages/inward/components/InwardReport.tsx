@@ -250,7 +250,7 @@ export const InwardReport: React.FC<InwardReportProps> = ({
         process: l ? l.washTypeSnapshot || l.processType || '—' : '—',
         receivedQty: l ? Number(l.receivedQty) || 0 : Number(inward.totalQuantity) || 0,
         balanceAfterReceipt: l ? Number(l.balanceAfterReceiptSnapshot) || 0 : 0,
-        unit: l ? (l.unit || 'PCS').toUpperCase() : (inward.totalQtyByUnit?.kg ? 'KG' : 'PCS'),
+        unit: l ? (l.unit || 'PCS').toUpperCase() : ([inward.totalQtyByUnit?.piece ? 'PCS' : '', inward.totalQtyByUnit?.kg ? 'KG' : '', inward.totalQtyByUnit?.meter ? 'MTR' : ''].filter(Boolean).join(' / ') || 'PCS'),
         status: (inward.status || 'Draft').toUpperCase(),
       }));
     });
@@ -317,10 +317,16 @@ export const InwardReport: React.FC<InwardReportProps> = ({
 
       const totalReceived = filteredLines.reduce((sum, l) => sum + (Number(l.receivedQty) || 0), 0);
       const pieceQty = filteredLines
-        .filter((l) => (l.unit || '').toLowerCase() !== 'kg')
+        .filter((l) => {
+          const u = (l.unit || 'piece').toLowerCase();
+          return u !== 'kg' && u !== 'meter';
+        })
         .reduce((sum, l) => sum + (Number(l.receivedQty) || 0), 0);
       const kgQty = filteredLines
         .filter((l) => (l.unit || '').toLowerCase() === 'kg')
+        .reduce((sum, l) => sum + (Number(l.receivedQty) || 0), 0);
+      const meterQty = filteredLines
+        .filter((l) => (l.unit || '').toLowerCase() === 'meter')
         .reduce((sum, l) => sum + (Number(l.receivedQty) || 0), 0);
 
       result.push({
@@ -329,7 +335,8 @@ export const InwardReport: React.FC<InwardReportProps> = ({
         totalQuantity: origLines.length > 0 ? totalReceived : origInw.totalQuantity,
         totalQtyByUnit: {
           piece: pieceQty,
-          kg: kgQty
+          kg: kgQty,
+          meter: meterQty
         }
       });
     });
@@ -804,7 +811,7 @@ export const InwardReport: React.FC<InwardReportProps> = ({
           <div className="text-xl font-bold text-emerald-700 mt-1">
             {metrics.totalQty.toLocaleString('en-IN')}
           </div>
-          <span className="text-[10px] text-emerald-600 font-medium">Pieces / Kgs Inwarded</span>
+          <span className="text-[10px] text-emerald-600 font-medium">Pieces / Kgs / Meters Inwarded</span>
         </div>
 
         <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -1017,7 +1024,7 @@ export const InwardReport: React.FC<InwardReportProps> = ({
                       <span className="text-sm font-bold text-emerald-700">
                         {Number(inward.totalQuantity || 0).toLocaleString('en-IN')}{' '}
                         <span className="text-[10px] font-normal text-slate-500">
-                          {inward.totalQtyByUnit?.kg ? 'KG' : 'PCS'}
+                          {[inward.totalQtyByUnit?.piece ? 'PCS' : '', inward.totalQtyByUnit?.kg ? 'KG' : '', inward.totalQtyByUnit?.meter ? 'MTR' : ''].filter(Boolean).join(' / ') || 'PCS'}
                         </span>
                       </span>
                     </div>
@@ -1118,7 +1125,7 @@ export const InwardReport: React.FC<InwardReportProps> = ({
                               {lines.reduce((acc, l) => acc + (Number(l.balanceAfterReceiptSnapshot) || 0), 0).toLocaleString('en-IN')}
                             </td>
                             <td className="py-2 px-3 text-center text-[10px] text-slate-500">
-                              {inward.totalQtyByUnit?.kg ? 'KG' : 'PCS'}
+                              {[inward.totalQtyByUnit?.piece ? 'PCS' : '', inward.totalQtyByUnit?.kg ? 'KG' : '', inward.totalQtyByUnit?.meter ? 'MTR' : ''].filter(Boolean).join(' / ') || 'PCS'}
                             </td>
                           </tr>
                         </tfoot>

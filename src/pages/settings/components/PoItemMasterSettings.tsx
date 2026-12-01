@@ -13,6 +13,7 @@ import { Input } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
 import { Card } from '../../../components/ui/Card';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../../components/ui/TableMaximizeWrapper';
+import { useAuth } from '../../../context/AuthContext';
 
 interface PoItemMasterSettingsProps {
   currentUserId: string;
@@ -23,6 +24,9 @@ export const PoItemMasterSettings: React.FC<PoItemMasterSettingsProps> = ({
   currentUserId,
   onNotify
 }) => {
+  const { isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('settings');
+  const isDeleteLocked = isModuleDeleteLocked('settings');
   const [items, setItems] = useState<PoItemMasterEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [search, setSearch] = useState<string>('');
@@ -269,27 +273,33 @@ export const PoItemMasterSettings: React.FC<PoItemMasterSettingsProps> = ({
                         </td>
                         <td className="py-2.5 px-3 text-left whitespace-nowrap">
                           <div className="flex items-center justify-start gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(item)}
-                              className="px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleStatus(item)}
-                              className="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 rounded cursor-pointer"
-                            >
-                              {item.isActive ? 'Deactivate' : 'Activate'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenDelete(item)}
-                              className="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 rounded cursor-pointer"
-                            >
-                              Delete
-                            </button>
+                            {!isEditLocked && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(item)}
+                                className="px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {!isEditLocked && (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleStatus(item)}
+                                className="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 rounded cursor-pointer"
+                              >
+                                {item.isActive ? 'Deactivate' : 'Activate'}
+                              </button>
+                            )}
+                            {!isDeleteLocked && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenDelete(item)}
+                                className="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 rounded cursor-pointer"
+                              >
+                                Delete
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

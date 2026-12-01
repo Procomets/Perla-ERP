@@ -422,7 +422,9 @@ export type ProcessEntrySearchColumn =
   | 'status';
 
 const ChemicalEntryContent: React.FC = () => {
-  const { user } = useAuth();
+  const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('chemical');
+  const isDeleteLocked = isModuleDeleteLocked('chemical');
 
   // Active section: 'chemical' for Chemical Process Entry, 'wood' for Raw Wood Usage, 'report' for Process Report
   const [activeSection, setActiveSection] = useState<'chemical' | 'wood' | 'report'>('chemical');
@@ -1757,6 +1759,10 @@ const ChemicalEntryContent: React.FC = () => {
 
   // Delete / Revert Entry
   const handleDeleteEntry = async (entry: ChemicalEntryRecord) => {
+    if (isDeleteLocked) {
+      alert('Delete access is locked by Admin.');
+      return;
+    }
     const isWood = entry.materialType === 'wood' || (entry.entryNumber || '').startsWith('WD-');
     const confirm = window.confirm(
       `Are you sure you want to delete ${isWood ? 'raw wood usage' : 'chemical'} entry '${entry.entryNumber}'? The consumed quantity will be restored to warehouse stock, and the stock valuation and average rate will be automatically updated.`
@@ -2243,20 +2249,24 @@ const ChemicalEntryContent: React.FC = () => {
                   </div>
 
                   <div className="flex items-center justify-start gap-2 pt-2 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenDraft(draft)}
-                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition"
-                    >
-                      Edit / Complete
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteDraft(draft.id)}
-                      className="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer transition"
-                    >
-                      Delete
-                    </button>
+                    {!isEditLocked && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDraft(draft)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition"
+                      >
+                        Edit / Complete
+                      </button>
+                    )}
+                    {!isDeleteLocked && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDraft(draft.id)}
+                        className="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer transition"
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -2327,20 +2337,24 @@ const ChemicalEntryContent: React.FC = () => {
                   </div>
 
                   <div className="flex items-center justify-start gap-2 pt-2 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenWoodDraft(draft)}
-                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition"
-                    >
-                      Edit / Complete
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteWoodDraft(draft.id)}
-                      className="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer transition"
-                    >
-                      Delete
-                    </button>
+                    {!isEditLocked && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenWoodDraft(draft)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition"
+                      >
+                        Edit / Complete
+                      </button>
+                    )}
+                    {!isDeleteLocked && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteWoodDraft(draft.id)}
+                        className="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer transition"
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -3275,13 +3289,15 @@ const ChemicalEntryContent: React.FC = () => {
                             </button>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteEntry(entry)}
-                            className="px-2 py-0.5 rounded text-[11px] font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
-                          >
-                            Delete
-                          </button>
+                          {!isDeleteLocked && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteEntry(entry)}
+                              className="px-2 py-0.5 rounded text-[11px] font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

@@ -261,6 +261,12 @@ export const InwardPrintView: React.FC<InwardPrintViewProps> = ({ inward, custom
                 <span>{inward.totalQtyByUnit.kg.toLocaleString()} kg</span>
               </div>
             )}
+            {inward.totalQtyByUnit?.meter !== undefined && inward.totalQtyByUnit.meter > 0 && (
+              <div className="flex justify-between font-bold text-sm text-teal-700">
+                <span>Total Meters:</span>
+                <span>{inward.totalQtyByUnit.meter.toLocaleString()} mtr</span>
+              </div>
+            )}
           </div>
         </div>
 

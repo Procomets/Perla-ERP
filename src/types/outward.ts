@@ -84,6 +84,7 @@ export interface OutwardEntry {
   totalQtyByUnit: {
     piece?: number;
     kg?: number;
+    meter?: number;
   };
   totalQuantity: number;
 
@@ -153,8 +154,10 @@ export interface OutwardDashboardMetrics {
   reversedCount?: number; // alias
   totalPiecesDispatched: number;
   totalKgDispatched: number;
+  totalMetersDispatched: number;
   totalPiecesAvailableToDispatch: number;
   totalKgAvailableToDispatch: number;
+  totalMetersAvailableToDispatch: number;
 }
 
 export interface OutwardLineBalance {
@@ -180,4 +183,7 @@ export interface OutwardBalancesResponse {
   totalInwardKg: number;
   totalOutwardKg: number;
   totalAvailableKg: number;
+  totalInwardMeters?: number;
+  totalOutwardMeters?: number;
+  totalAvailableMeters?: number;
 }
