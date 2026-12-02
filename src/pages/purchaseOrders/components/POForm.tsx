@@ -1600,7 +1600,8 @@ export const POForm: React.FC<POFormProps> = ({
                     <div className="flex gap-1 h-9">
                       <input
                         type="number"
-                        min={hasInwardForThisRow ? minQty : 1}
+                        step="any"
+                        min={hasInwardForThisRow ? minQty : 0.001}
                         value={line.quantity === 0 || (line.quantity as any) === '' ? '' : line.quantity}
                         disabled={isRowDisabled}
                         readOnly={isRowDisabled}

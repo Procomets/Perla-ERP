@@ -901,7 +901,7 @@ export const InwardForm: React.FC<InwardFormProps> = ({
                           type="number"
                           min={line.minAllowedQty}
                           max={line.remainingOrderQty}
-                          step={line.unit === 'kg' || line.unit === 'meter' ? '0.01' : '1'}
+                          step="any"
                           placeholder=""
                           value={
                             receivedQtyMap[line.lineId] === undefined ||

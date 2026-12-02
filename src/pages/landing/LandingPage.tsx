@@ -143,7 +143,7 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
         <div className="relative">
           <div className="relative w-full h-[calc(100vh-88px)] min-h-[540px] rounded-xl lg:rounded-3xl overflow-hidden bg-slate-950 flex items-end justify-start p-6 sm:p-10 lg:p-12 shadow-xl">
           <video
-            src="https://res.cloudinary.com/qym3twvv/video/upload/v1796200805/Final_Perla_video.mp4"
+            src="https://res.cloudinary.com/qym3twvv/video/upload/f_auto,q_auto,w_1280/v1796200805/Final_Perla_video.mp4"
             poster="/poster.jpg"
             preload="metadata"
             autoPlay

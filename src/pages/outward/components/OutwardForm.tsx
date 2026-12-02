@@ -1396,7 +1396,7 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
                           type="number"
                           min="0"
                           max={available}
-                          step={poLine.unit === 'kg' || poLine.unit === 'meter' ? '0.01' : '1'}
+                          step="any"
                           placeholder=""
                           value={
                             dispatchQtyMap[lineId] === 0

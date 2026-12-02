@@ -1567,6 +1567,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                       <th className="p-1.5">
                         <input
                           type="number"
+                          step="any"
                           placeholder="Min Qty"
                           value={columnFilters.totalQuantity}
                           onChange={(e) =>

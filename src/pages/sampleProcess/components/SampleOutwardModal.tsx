@@ -559,6 +559,7 @@ export const SampleOutwardModal: React.FC<SampleOutwardModalProps> = ({
                         <td className="py-2.5 px-3 text-right">
                           <input
                             type="number"
+                            step="any"
                             min={0}
                             max={line.balanceQuantity}
                             disabled={isExhausted}
