@@ -1,43 +1,42 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
-import { PageContainer } from './components/layout/PageContainer';
-import { Modal } from './components/ui/Modal';
+import { LoadingOverlay } from './components/ui/LoadingOverlay';
 import { Lock } from 'lucide-react';
 import { getFirstAccessibleModule } from './utils/permissions';
 import { useEnterNavigation } from './hooks/useEnterNavigation';
 import { useGlobalEscBack } from './hooks/useEscBack';
 
-// Pages
+// Public Pages (eagerly loaded for instant first paint)
 import { LandingPage } from './pages/landing/LandingPage';
 import { AboutPage } from './pages/landing/AboutPage';
-import { LoginPage } from './pages/auth/LoginPage';
-import { DashboardPage } from './pages/dashboard/DashboardPage';
-import { PurchaseOrdersPage } from './pages/purchaseOrders/PurchaseOrdersPage';
-import { SamplePoPage } from './pages/sampleProcess/SamplePoPage';
-import { SampleOutwardPage } from './pages/sampleProcess/SampleOutwardPage';
-import { SampleStatementPage } from './pages/sampleProcess/SampleStatementPage';
-import { SampleInvoicePage } from './pages/sampleProcess/SampleInvoicePage';
-import { InwardPage } from './pages/inward/InwardPage';
-import { OutwardPage } from './pages/outward/OutwardPage';
-import { StatementPage } from './pages/statement/StatementPage';
-import { InvoicesPage } from './pages/invoices/InvoicesPage';
-import { ChemicalEntryPage } from './pages/chemicalEntry/ChemicalEntryPage';
-import { WarehousePage } from './pages/warehouse/WarehousePage';
-import { PurchasesPage } from './pages/purchases/PurchasesPage';
-import { AttendancePage } from './pages/attendance/AttendancePage';
-import { ExpensesPage } from './pages/expenses/ExpensesPage';
-import { VendorMasterPage } from './pages/masters/VendorMasterPage';
-import { ItemMasterPage } from './pages/masters/ItemMasterPage';
-import { UsersPage } from './pages/users/UsersPage';
-import { EmployeeMasterPage } from './pages/employees/EmployeeMasterPage';
-import { SalarySheetPage } from './pages/salary/SalarySheetPage';
-import { EBMonitoringPage } from './pages/ebMonitoring/EBMonitoringPage';
-import { VehicleMasterPage } from './pages/transportation/VehicleMasterPage';
-import { MiscellaneousPage } from './pages/miscellaneous/MiscellaneousPage';
-import { GeneralSettingsPage } from './pages/settings/GeneralSettingsPage';
+
+// Lazy-loaded Auth & ERP Modules (split out of initial landing bundle)
+const LoginPage = lazy(() => import('./pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
+const DashboardPage = lazy(() => import('./pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const PurchaseOrdersPage = lazy(() => import('./pages/purchaseOrders/PurchaseOrdersPage').then((m) => ({ default: m.PurchaseOrdersPage })));
+const SamplePoPage = lazy(() => import('./pages/sampleProcess/SamplePoPage').then((m) => ({ default: m.SamplePoPage })));
+const SampleOutwardPage = lazy(() => import('./pages/sampleProcess/SampleOutwardPage').then((m) => ({ default: m.SampleOutwardPage })));
+const SampleStatementPage = lazy(() => import('./pages/sampleProcess/SampleStatementPage').then((m) => ({ default: m.SampleStatementPage })));
+const SampleInvoicePage = lazy(() => import('./pages/sampleProcess/SampleInvoicePage').then((m) => ({ default: m.SampleInvoicePage })));
+const InwardPage = lazy(() => import('./pages/inward/InwardPage').then((m) => ({ default: m.InwardPage })));
+const OutwardPage = lazy(() => import('./pages/outward/OutwardPage').then((m) => ({ default: m.OutwardPage })));
+const StatementPage = lazy(() => import('./pages/statement/StatementPage').then((m) => ({ default: m.StatementPage })));
+const InvoicesPage = lazy(() => import('./pages/invoices/InvoicesPage').then((m) => ({ default: m.InvoicesPage })));
+const ChemicalEntryPage = lazy(() => import('./pages/chemicalEntry/ChemicalEntryPage').then((m) => ({ default: m.ChemicalEntryPage })));
+const WarehousePage = lazy(() => import('./pages/warehouse/WarehousePage').then((m) => ({ default: m.WarehousePage })));
+const AttendancePage = lazy(() => import('./pages/attendance/AttendancePage').then((m) => ({ default: m.AttendancePage })));
+const VendorMasterPage = lazy(() => import('./pages/masters/VendorMasterPage').then((m) => ({ default: m.VendorMasterPage })));
+const ItemMasterPage = lazy(() => import('./pages/masters/ItemMasterPage').then((m) => ({ default: m.ItemMasterPage })));
+const UsersPage = lazy(() => import('./pages/users/UsersPage').then((m) => ({ default: m.UsersPage })));
+const EmployeeMasterPage = lazy(() => import('./pages/employees/EmployeeMasterPage').then((m) => ({ default: m.EmployeeMasterPage })));
+const SalarySheetPage = lazy(() => import('./pages/salary/SalarySheetPage').then((m) => ({ default: m.SalarySheetPage })));
+const EBMonitoringPage = lazy(() => import('./pages/ebMonitoring/EBMonitoringPage').then((m) => ({ default: m.EBMonitoringPage })));
+const VehicleMasterPage = lazy(() => import('./pages/transportation/VehicleMasterPage').then((m) => ({ default: m.VehicleMasterPage })));
+const MiscellaneousPage = lazy(() => import('./pages/miscellaneous/MiscellaneousPage').then((m) => ({ default: m.MiscellaneousPage })));
+const GeneralSettingsPage = lazy(() => import('./pages/settings/GeneralSettingsPage').then((m) => ({ default: m.GeneralSettingsPage })));
 
 // Initial Mock Data
 import {
@@ -186,7 +185,8 @@ const ErpLayout: React.FC<ErpLayoutProps> = (props) => {
         />
         <main className="flex-1 overflow-y-auto bg-[#F8F9FA]">
           <div className="max-w-7xl mx-auto p-3 sm:p-4 md:p-6 lg:p-8">
-            {moduleId === 'dashboard' && (
+            <Suspense fallback={<LoadingOverlay isOpen={true} title="Loading module..." />}>
+              {moduleId === 'dashboard' && (
               <DashboardPage
                 pos={props.pos}
                 inventory={props.inventory}
@@ -237,6 +237,7 @@ const ErpLayout: React.FC<ErpLayoutProps> = (props) => {
             {moduleId === 'items' && <ItemMasterPage />}
             {moduleId === 'users' && <UsersPage />}
             {moduleId === 'settings' && <GeneralSettingsPage />}
+            </Suspense>
           </div>
         </main>
       </div>
@@ -433,7 +434,11 @@ const AppContent: React.FC = () => {
       
       <Route 
         path="/login" 
-        element={<LoginPage />} 
+        element={
+          <Suspense fallback={<LoadingOverlay isOpen={true} title="Loading login..." />}>
+            <LoginPage />
+          </Suspense>
+        } 
       />
       
       <Route path="/erp" element={<Navigate to="/erp/dashboard" replace />} />

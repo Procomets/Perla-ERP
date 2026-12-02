@@ -29,6 +29,8 @@ export const AboutPage: React.FC<PublicPageProps> = ({
               <img
                 src="/factory-bg.jpg"
                 alt="Perla Processing Floor"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover grayscale opacity-90"
               />
             </div>
@@ -64,6 +66,8 @@ export const AboutPage: React.FC<PublicPageProps> = ({
               <img
                 src={perlaFactoryExterior}
                 alt="Perla Textiles Processor Facility"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover grayscale opacity-90"
               />
             </div>

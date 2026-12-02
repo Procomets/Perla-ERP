@@ -143,9 +143,9 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
         <div className="relative">
           <div className="relative w-full h-[calc(100vh-88px)] min-h-[540px] rounded-xl lg:rounded-3xl overflow-hidden bg-slate-950 flex items-end justify-start p-6 sm:p-10 lg:p-12 shadow-xl">
           <video
-            src="/videos/Final_Perla_video.mp4"
+            src="https://res.cloudinary.com/qym3twvv/video/upload/v1796200805/Final_Perla_video.mp4"
             poster="/poster.jpg"
-            preload="auto"
+            preload="metadata"
             autoPlay
             loop
             muted
@@ -328,6 +328,8 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
             <img
               src={whyPerlaLightBlue}
               alt="Light blue woven fabric textile finishing"
+              loading="lazy"
+              decoding="async"
               className="absolute inset-0 w-full h-full object-cover"
             />
             <div
@@ -563,6 +565,8 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
                       key={pillar.num}
                       src={pillar.image}
                       alt={pillar.title}
+                      loading="lazy"
+                      decoding="async"
                       className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
                         idx === activeQualityIdx ? 'opacity-100' : 'opacity-0 pointer-events-none'
                       }`}

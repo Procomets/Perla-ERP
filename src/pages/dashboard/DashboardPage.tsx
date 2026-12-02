@@ -83,9 +83,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       hasModulePermission(user, 'invoices', 'edit') ||
       hasModulePermission(user, 'dashboard', 'edit'));
 
-  // Dataset & Status State
+  // Dataset & Status State (manual load on demand to prevent unwanted Firestore reads)
   const [dataset, setDataset] = useState<DashboardDataset | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -157,10 +157,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     },
     [isDemoMode, pos, propInvoices, propVendors]
   );
-
-  useEffect(() => {
-    loadAllData(false);
-  }, [loadAllData]);
 
   // Adjust default chart granularity automatically for wider presets
   const handleSelectPresetImmediate = (next: DashboardFilterState) => {
@@ -395,7 +391,31 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     );
   }
 
-  if (!analytics) return null;
+  if (!analytics) {
+    return (
+      <div className="min-h-[65vh] flex items-center justify-center p-4">
+        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-sm p-8 sm:p-10 max-w-md w-full text-center space-y-5">
+          <div className="w-12 h-12 rounded-2xl bg-[#EEF5FB] text-[#1F4E79] flex items-center justify-center mx-auto">
+            <TrendingUp className="w-6 h-6" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-lg font-bold text-slate-900">Business Financial &amp; Operations Dashboard</h2>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Load live income, purchase, vehicle, EB, and miscellaneous data from Firebase on demand to avoid unnecessary database reads.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => loadAllData(false)}
+            className="px-6 py-3 rounded-xl bg-[#1F4E79] hover:bg-[#163A5C] text-white text-xs font-bold tracking-wide transition shadow-sm cursor-pointer inline-flex items-center gap-2"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>Load Dashboard Data</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const { metrics, previousMetrics, effectiveRange, filterOptions } = analytics;
 
