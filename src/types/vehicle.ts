@@ -1,6 +1,7 @@
 export type VehicleStatus = 'Active' | 'Under Maintenance' | 'Inactive';
 export type VehicleOwnerType = 'Own' | 'Attached' | 'Market';
 export type VehicleFuelType = 'Diesel' | 'Petrol' | 'Electric' | 'CNG';
+export type VehicleExpenseCategory = 'Fuel' | 'Transportation' | 'Vehicle Maintenance' | 'Other';
 
 export interface VehicleRecord {
   id: string;
@@ -69,6 +70,7 @@ export interface VehicleDailyEntry {
   estimatedFuelConsumed: number; // e.g. 11 (distanceCovered / mileage)
   fuelRate: number; // e.g. 92
   amountSpent: number; // e.g. 1012 (estimatedFuelConsumed * fuelRate)
+  expenseCategory?: VehicleExpenseCategory;
   driverName: string; // e.g. "Pranav"
   remarks: string; // e.g. ""
   status: string; // e.g. "completed"
@@ -106,6 +108,7 @@ export interface CreateVehicleDailyEntryPayload {
   estimatedFuelConsumed: number;
   fuelRate: number;
   amountSpent: number;
+  expenseCategory?: VehicleExpenseCategory;
   driverName: string;
   remarks?: string;
   status?: string;

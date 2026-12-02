@@ -14,6 +14,7 @@ import {
   CreateVehicleDailyEntryPayload,
   UpdateVehicleDailyEntryPayload,
   VehicleDailyFilterOptions,
+  VehicleExpenseCategory,
   VehicleFuelType
 } from '../types/vehicle';
 
@@ -140,6 +141,40 @@ export class VehicleMonitoringService {
     const remarks = data?.remarks || '';
     const vehicleId = data?.vehicleId || '';
 
+    const inferCategory = (): VehicleExpenseCategory => {
+      const explicit = data?.expenseCategory;
+      if (
+        explicit === 'Fuel' ||
+        explicit === 'Transportation' ||
+        explicit === 'Vehicle Maintenance' ||
+        explicit === 'Other'
+      ) {
+        return explicit;
+      }
+      const lowerRemarks = String(remarks).toLowerCase();
+      if (
+        lowerRemarks.includes('maint') ||
+        lowerRemarks.includes('repair') ||
+        lowerRemarks.includes('service') ||
+        lowerRemarks.includes('tyre')
+      ) {
+        return 'Vehicle Maintenance';
+      }
+      if (
+        lowerRemarks.includes('freight') ||
+        lowerRemarks.includes('transport') ||
+        lowerRemarks.includes('toll') ||
+        lowerRemarks.includes('challan')
+      ) {
+        return 'Transportation';
+      }
+      if (distanceCovered > 0 || estimatedFuelConsumed > 0) {
+        return 'Fuel';
+      }
+      return 'Other';
+    };
+    const expenseCategory = inferCategory();
+
     const createdAt = parseFirestoreTimestamp(data?.createdAt);
     const updatedAt = parseFirestoreTimestamp(data?.updatedAt);
 
@@ -162,6 +197,7 @@ export class VehicleMonitoringService {
       estimatedFuelConsumed,
       fuelRate,
       amountSpent,
+      expenseCategory,
       driverName,
       remarks,
       status,
@@ -366,6 +402,8 @@ export class VehicleMonitoringService {
     const fuelRate = Number(payload.fuelRate ?? DEFAULT_FUEL_RATES[fuelType as VehicleFuelType] ?? 92.0) || 92.0;
     const estimatedFuelConsumed = Math.round((distanceCovered / mileage) * 100) / 100;
     const amountSpent = Math.round(((payload.amountSpent ?? estimatedFuelConsumed * fuelRate) || 0) * 100) / 100;
+    const expenseCategory: VehicleExpenseCategory =
+      payload.expenseCategory || (distanceCovered > 0 || estimatedFuelConsumed > 0 ? 'Fuel' : 'Other');
     const timeTaken = payload.timeTaken || payload.timeTakenFormatted || timeDiff.formatted;
     const vehicleNumber = (payload.vehicleNumber || payload.vehicleNo || '').trim().toUpperCase();
 
@@ -406,6 +444,7 @@ export class VehicleMonitoringService {
           estimatedFuelConsumed,
           fuelRate,
           amountSpent,
+          expenseCategory,
           driverName: (payload.driverName || '').trim(),
           driverUid: user.uid,
           remarks: payload.remarks?.trim() || '',
@@ -443,6 +482,7 @@ export class VehicleMonitoringService {
         estimatedFuelConsumed,
         fuelRate,
         amountSpent,
+        expenseCategory,
         driverName: (payload.driverName || '').trim(),
         driverUid: user.uid,
         remarks: payload.remarks?.trim() || '',
@@ -480,6 +520,7 @@ export class VehicleMonitoringService {
       estimatedFuelConsumed,
       fuelRate,
       amountSpent,
+      expenseCategory,
       driverName: payload.driverName.trim(),
       remarks: payload.remarks?.trim() || '',
       status: payload.status || 'completed',
@@ -522,6 +563,8 @@ export class VehicleMonitoringService {
     const fuelRate = payload.fuelRate ?? existing?.fuelRate ?? DEFAULT_FUEL_RATES[fuelType as VehicleFuelType] ?? 92.0;
     const estimatedFuelConsumed = Math.round((distanceCovered / mileage) * 100) / 100;
     const amountSpent = Math.round(((payload.amountSpent ?? estimatedFuelConsumed * fuelRate) || 0) * 100) / 100;
+    const expenseCategory: VehicleExpenseCategory =
+      payload.expenseCategory || (distanceCovered > 0 || estimatedFuelConsumed > 0 ? 'Fuel' : 'Other');
     const timeTaken = payload.timeTaken || payload.timeTakenFormatted || timeDiff.formatted;
     const tripDate = payload.tripDate || payload.date || existing?.tripDate || existing?.date || now.split('T')[0];
     const vehicleNumber = (payload.vehicleNumber || payload.vehicleNo || existing?.vehicleNumber || existing?.vehicleNo || '').trim().toUpperCase();

@@ -1,7 +1,20 @@
 import { UnitType } from './po';
 
 export type InvoiceStatus = 'draft' | 'finalized' | 'cancelled' | 'Draft' | 'Finalized' | 'Cancelled';
+export type InvoicePaymentStatus = 'Unpaid' | 'Partial' | 'Paid';
 export type RateBasis = 'per_piece' | 'per_kg' | 'per_meter';
+
+export interface InvoicePaymentRecord {
+  paymentId: string;
+  date: string; // YYYY-MM-DD
+  amount: number;
+  mode: 'Bank Transfer' | 'UPI' | 'Cheque' | 'Cash' | 'NEFT/RTGS' | 'Other';
+  reference?: string;
+  notes?: string;
+  recordedBy: string;
+  recordedByName: string;
+  recordedAt: string;
+}
 
 export interface CustomerBillingSnapshot {
   companyName: string;
@@ -119,6 +132,9 @@ export interface Invoice {
   gstType?: 'with_gst' | 'without_gst';
   isFirebaseOnly?: boolean;
   status: InvoiceStatus;
+  paidAmount?: number;
+  paymentStatus?: InvoicePaymentStatus;
+  payments?: InvoicePaymentRecord[];
   pdfPath?: string;
   pdfStoragePath?: string;
   createdAt: string;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   ArrowRight,
@@ -20,6 +20,47 @@ import whyPerlaLightBlue from '../../assets/why-perla-lightblue.jpg';
 import qualityConsistencyImg from '../../assets/quality-consistency.jpg';
 import qualityDetailImg from '../../assets/quality-detail.jpg';
 import qualitySatisfactionImg from '../../assets/quality-satisfaction.jpg';
+
+const RevealText: React.FC<{
+  children: React.ReactNode;
+  delay?: number;
+  className?: string;
+}> = ({ children, delay = 0, className = '' }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            setVisible(true);
+            observer.disconnect();
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -24px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      style={{ transitionDelay: `${delay}ms` }}
+      className={`perla-reveal ${visible ? 'perla-reveal-visible' : ''} ${className}`}
+    >
+      {children}
+    </div>
+  );
+};
 
 export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigateErp, isLoggedIn }) => {
   const { hash } = useLocation();
@@ -124,17 +165,31 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
           {/* Bottom-Left Hero Content */}
           <div className="relative z-10 max-w-2xl text-left text-white space-y-3.5">
             <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight text-white leading-[1.02] uppercase">
-              Perla Textiles
-              <span className="block text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-wide mt-1">
+              <span
+                className="block perla-hero-rise"
+                style={{ animationDelay: '80ms' }}
+              >
+                Perla Textiles
+              </span>
+              <span
+                className="block text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-wide mt-1 perla-hero-rise"
+                style={{ animationDelay: '200ms' }}
+              >
                 Processor
               </span>
             </h1>
 
-            <p className="text-xs sm:text-sm text-white/95 max-w-xl leading-relaxed font-semibold">
+            <p
+              className="text-xs sm:text-sm text-white/95 max-w-xl leading-relaxed font-semibold perla-hero-rise"
+              style={{ animationDelay: '320ms' }}
+            >
               Precision garment and fabric processing powered by modern soft-flow dyeing, eco-conscious chemical recipes, and reliable end-to-end production tracking.
             </p>
 
-            <div className="pt-1.5 flex flex-wrap items-center justify-start gap-3">
+            <div
+              className="pt-1.5 flex flex-wrap items-center justify-start gap-3 perla-hero-rise"
+              style={{ animationDelay: '440ms' }}
+            >
               <button
                 type="button"
                 onClick={isLoggedIn ? onNavigateErp : onOpenLogin}
@@ -155,7 +210,10 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
           </div>
 
           {/* Bottom-Right Floating Stats Card (Half inside video, half outside below) */}
-          <div className="hidden lg:block lg:absolute lg:right-12 lg:-bottom-10 z-20 bg-white rounded-2xl shadow-xl border border-slate-200/90 px-8 py-5">
+          <div
+            className="hidden lg:block lg:absolute lg:right-12 lg:-bottom-10 z-20 bg-white rounded-2xl shadow-xl border border-slate-200/90 px-8 py-5 perla-hero-rise"
+            style={{ animationDelay: '520ms' }}
+          >
             <div className="grid grid-cols-3 gap-6 sm:gap-8 text-center">
               <div>
                 <div className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">100%</div>
@@ -183,58 +241,60 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
       {/* 03. Our Services */}
       <section id="services" className="py-20 sm:py-24 px-8 sm:px-12 lg:px-6 max-w-[1400px] mx-auto border-b border-slate-200">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 mb-16">
-          <div>
+          <RevealText>
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight max-w-2xl leading-tight">
               Comprehensive Textile Processing Services
             </h2>
-          </div>
-          <p className="text-sm text-slate-500 max-w-md leading-relaxed">
-            Perla Textiles Processor provides reliable textile processing solutions designed to meet diverse fabric requirements. From fabric washing and dyeing to specialized processing, we focus on quality, consistency and efficient production.
-          </p>
+          </RevealText>
+          <RevealText delay={120}>
+            <p className="text-sm text-slate-500 max-w-md leading-relaxed">
+              Perla Textiles Processor provides reliable textile processing solutions designed to meet diverse fabric requirements. From fabric washing and dyeing to specialized processing, we focus on quality, consistency and efficient production.
+            </p>
+          </RevealText>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-          <div className="border-t border-slate-200 pt-6">
+          <RevealText delay={0} className="border-t border-slate-200 pt-6">
             <Droplets className="w-7 h-7 mb-5 text-[#1C2B4B]" />
             <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Fabric Washing</h4>
             <p className="text-sm text-slate-500 leading-relaxed">
               Professional fabric washing services designed to achieve the desired texture, appearance and finish while maintaining fabric quality.
             </p>
-          </div>
-          <div className="border-t border-slate-200 pt-6">
+          </RevealText>
+          <RevealText delay={90} className="border-t border-slate-200 pt-6">
             <Palette className="w-7 h-7 mb-5 text-[#1C2B4B]" />
             <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Fabric Dyeing</h4>
             <p className="text-sm text-slate-500 leading-relaxed">
               Reliable fabric dyeing solutions with attention to colour consistency, shade requirements and processing standards.
             </p>
-          </div>
-          <div className="border-t border-slate-200 pt-6">
+          </RevealText>
+          <RevealText delay={180} className="border-t border-slate-200 pt-6">
             <Settings className="w-7 h-7 mb-5 text-[#1C2B4B]" />
             <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Textile Processing</h4>
             <p className="text-sm text-slate-500 leading-relaxed">
               End-to-end textile processing solutions tailored to customer specifications, fabric types and production requirements.
             </p>
-          </div>
-          <div className="border-t border-slate-200 pt-6">
+          </RevealText>
+          <RevealText delay={270} className="border-t border-slate-200 pt-6">
             <Sparkles className="w-7 h-7 mb-5 text-[#1C2B4B]" />
             <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Fabric Finishing</h4>
             <p className="text-sm text-slate-500 leading-relaxed">
               Carefully managed finishing processes to enhance fabric appearance, feel and overall quality.
             </p>
-          </div>
+          </RevealText>
         </div>
       </section>
 
       {/* Why Choose Perla */}
       <section id="why-perla" className="py-20 sm:py-24 px-8 sm:px-12 lg:px-6 max-w-[1400px] mx-auto">
-        <div className="mb-12 max-w-xl">
+        <RevealText className="mb-12 max-w-xl">
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight text-slate-900 leading-[1.08]">
             Why Businesses Choose
             <span className="block text-slate-400 mt-1">
               Perla Textiles Processor
             </span>
           </h2>
-        </div>
+        </RevealText>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* Card 1: Light Card with Icon & Stat */}
@@ -320,7 +380,7 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
       <section id="workflow" className="bg-[#1C2B4B] text-white py-20 sm:py-24 px-8 sm:px-12 lg:px-6">
         <div className="max-w-[1400px] mx-auto">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16">
-            <div>
+            <RevealText>
               <h2 className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight mb-6 leading-tight">
                 A Seamless Textile Processing Workflow
               </h2>
@@ -334,10 +394,10 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
                 <span>Start an Enquiry</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </a>
-            </div>
+            </RevealText>
 
             <div className="space-y-0">
-              <div className="flex gap-8 border-b border-blue-800/50 py-6">
+              <RevealText delay={60} className="flex gap-8 border-b border-blue-800/50 py-6">
                 <div className="text-sm font-mono font-bold text-blue-300/70 shrink-0">01</div>
                 <div>
                   <h4 className="text-sm font-bold uppercase tracking-wider mb-1.5">Order Confirmation</h4>
@@ -345,8 +405,8 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
                     We understand customer requirements, confirm fabric specifications and finalize processing details before production begins.
                   </p>
                 </div>
-              </div>
-              <div className="flex gap-8 border-b border-blue-800/50 py-6">
+              </RevealText>
+              <RevealText delay={120} className="flex gap-8 border-b border-blue-800/50 py-6">
                 <div className="text-sm font-mono font-bold text-blue-300/70 shrink-0">02</div>
                 <div>
                   <h4 className="text-sm font-bold uppercase tracking-wider mb-1.5">Material Inward</h4>
@@ -354,8 +414,8 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
                     Incoming fabrics are received, recorded and checked against the confirmed purchase or processing order.
                   </p>
                 </div>
-              </div>
-              <div className="flex gap-8 border-b border-blue-800/50 py-6">
+              </RevealText>
+              <RevealText delay={180} className="flex gap-8 border-b border-blue-800/50 py-6">
                 <div className="text-sm font-mono font-bold text-blue-300/70 shrink-0">03</div>
                 <div>
                   <h4 className="text-sm font-bold uppercase tracking-wider mb-1.5">Textile Processing</h4>
@@ -363,8 +423,8 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
                     The required washing, dyeing and other processing operations are carried out according to the agreed specifications.
                   </p>
                 </div>
-              </div>
-              <div className="flex gap-8 border-b border-blue-800/50 py-6">
+              </RevealText>
+              <RevealText delay={240} className="flex gap-8 border-b border-blue-800/50 py-6">
                 <div className="text-sm font-mono font-bold text-blue-300/70 shrink-0">04</div>
                 <div>
                   <h4 className="text-sm font-bold uppercase tracking-wider mb-1.5">Quality Inspection</h4>
@@ -372,8 +432,8 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
                     Processed fabrics undergo quality checks to ensure they meet the required specifications and customer expectations.
                   </p>
                 </div>
-              </div>
-              <div className="flex gap-8 py-6">
+              </RevealText>
+              <RevealText delay={300} className="flex gap-8 py-6">
                 <div className="text-sm font-mono font-bold text-blue-300/70 shrink-0">05</div>
                 <div>
                   <h4 className="text-sm font-bold uppercase tracking-wider mb-1.5">Outward &amp; Delivery</h4>
@@ -381,7 +441,7 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
                     Completed materials are recorded, prepared for dispatch and handed over for delivery within the planned schedule.
                   </p>
                 </div>
-              </div>
+              </RevealText>
             </div>
           </div>
         </div>
@@ -390,45 +450,47 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
       {/* 06. Infrastructure */}
       <section id="infrastructure" className="py-20 sm:py-24 px-8 sm:px-12 lg:px-6 max-w-[1400px] mx-auto border-b border-slate-200">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 mb-16">
-          <div>
+          <RevealText>
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight max-w-2xl leading-tight">
               Infrastructure Built for Efficient Textile Processing
             </h2>
-          </div>
-          <p className="text-sm text-slate-500 max-w-md leading-relaxed">
-            Our textile processing infrastructure supports organized production, efficient material handling and reliable operational workflows. We focus on maintaining a structured working environment to manage processing requirements effectively.
-          </p>
+          </RevealText>
+          <RevealText delay={120}>
+            <p className="text-sm text-slate-500 max-w-md leading-relaxed">
+              Our textile processing infrastructure supports organized production, efficient material handling and reliable operational workflows. We focus on maintaining a structured working environment to manage processing requirements effectively.
+            </p>
+          </RevealText>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-          <div className="border-t border-slate-200 pt-6">
+          <RevealText delay={0} className="border-t border-slate-200 pt-6">
             <Factory className="w-7 h-7 mb-5 text-[#1C2B4B]" />
             <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Processing Facilities</h4>
             <p className="text-sm text-slate-500 leading-relaxed">
               Facilities dedicated to handling textile washing, dyeing and other processing requirements.
             </p>
-          </div>
-          <div className="border-t border-slate-200 pt-6">
+          </RevealText>
+          <RevealText delay={90} className="border-t border-slate-200 pt-6">
             <Cog className="w-7 h-7 mb-5 text-[#1C2B4B]" />
             <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Production Machinery</h4>
             <p className="text-sm text-slate-500 leading-relaxed">
               Industrial processing equipment designed to support efficient textile production operations.
             </p>
-          </div>
-          <div className="border-t border-slate-200 pt-6">
+          </RevealText>
+          <RevealText delay={180} className="border-t border-slate-200 pt-6">
             <Boxes className="w-7 h-7 mb-5 text-[#1C2B4B]" />
             <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Material Management</h4>
             <p className="text-sm text-slate-500 leading-relaxed">
               Organized material handling and inventory management to support smooth production activities.
             </p>
-          </div>
-          <div className="border-t border-slate-200 pt-6">
+          </RevealText>
+          <RevealText delay={270} className="border-t border-slate-200 pt-6">
             <Workflow className="w-7 h-7 mb-5 text-[#1C2B4B]" />
             <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Operational Management</h4>
             <p className="text-sm text-slate-500 leading-relaxed">
               Structured workflows that help coordinate orders, materials, processing activities and dispatch operations.
             </p>
-          </div>
+          </RevealText>
         </div>
       </section>
 
@@ -437,15 +499,17 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
         <div className="max-w-[1400px] mx-auto">
           {/* Top Header Row */}
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10 sm:mb-12">
-            <div>
+            <RevealText>
               <h2 className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight text-slate-900 leading-[1.08] max-w-xl">
                 Committed to Quality at Every Stage
               </h2>
-            </div>
+            </RevealText>
 
-            <p className="text-xs sm:text-sm text-slate-500 max-w-md text-left leading-relaxed">
-              At Perla Textiles Processor, quality is an essential part of our textile processing approach. We focus on understanding customer specifications, maintaining process consistency and paying attention to every stage of production.
-            </p>
+            <RevealText delay={120}>
+              <p className="text-xs sm:text-sm text-slate-500 max-w-md text-left leading-relaxed">
+                At Perla Textiles Processor, quality is an essential part of our textile processing approach. We focus on understanding customer specifications, maintaining process consistency and paying attention to every stage of production.
+              </p>
+            </RevealText>
           </div>
 
           {/* Two-Column Interactive Showcase */}
@@ -516,14 +580,20 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
 
                   {/* Bottom-Left Overlay Heading */}
                   <div className="relative z-10 h-full flex items-end p-5 sm:p-7">
-                    <h3 className="text-xl sm:text-2xl lg:text-3xl font-medium text-white tracking-tight leading-snug max-w-[70%] pb-2 sm:pb-0">
+                    <h3
+                      key={`title_${activeQuality.num}`}
+                      className="text-xl sm:text-2xl lg:text-3xl font-medium text-white tracking-tight leading-snug max-w-[70%] pb-2 sm:pb-0 perla-caption-swap"
+                    >
                       {activeQuality.overlayTitle}
                     </h3>
                   </div>
 
                   {/* Bottom-Right Inset White Floating Badge */}
                   <div className="absolute -right-[2px] -bottom-[2px] z-20 bg-white rounded-tl-2xl sm:rounded-tl-3xl px-5 sm:px-6 pt-4 pb-3.5 min-w-[155px] sm:min-w-[180px]">
-                    <div className="text-2xl sm:text-3xl font-semibold text-[#1C2B4B] tracking-tight leading-none">
+                    <div
+                      key={`metric_${activeQuality.num}`}
+                      className="text-2xl sm:text-3xl font-semibold text-[#1C2B4B] tracking-tight leading-none perla-caption-swap"
+                    >
                       {activeQuality.metric}
                     </div>
                     <div className="flex items-center justify-between gap-3 mt-2.5">
@@ -539,17 +609,22 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
 
                 {/* Lower Caption Strip */}
                 <div className="px-3.5 sm:px-4 pt-3.5 pb-1.5 text-xs">
-                  <span className="text-slate-600 font-medium">{activeQuality.desc}</span>
+                  <span
+                    key={`desc_${activeQuality.num}`}
+                    className="inline-block text-slate-600 font-medium perla-caption-swap"
+                  >
+                    {activeQuality.desc}
+                  </span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="mt-14 pt-10 border-t border-slate-200 text-center">
+          <RevealText className="mt-14 pt-10 border-t border-slate-200 text-center">
             <p className="text-xl sm:text-2xl lg:text-3xl font-medium tracking-tight text-[#1C2B4B] max-w-4xl mx-auto">
               "Every fabric deserves attention. Every process deserves precision. Every customer deserves our commitment."
             </p>
-          </div>
+          </RevealText>
         </div>
       </section>
 
@@ -557,14 +632,14 @@ export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigate
       <section id="contact" className="py-20 sm:py-24 px-8 sm:px-12 lg:px-6 max-w-[1400px] mx-auto">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
           <div className="lg:col-span-5 flex flex-col justify-between space-y-8">
-            <div>
+            <RevealText>
               <h2 className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight leading-tight mb-6">
                 Looking for a Reliable Textile Processing Partner?
               </h2>
               <p className="text-sm text-slate-500 leading-relaxed max-w-md">
                 Connect with Perla Textiles Processor for professional textile washing, dyeing and processing solutions. Share your requirements with our team, and let&apos;s discuss how we can support your business.
               </p>
-            </div>
+            </RevealText>
 
             <div className="border-t border-slate-200 pt-8 space-y-4">
               <div className="flex items-start gap-3 text-sm text-slate-600">

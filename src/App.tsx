@@ -186,7 +186,16 @@ const ErpLayout: React.FC<ErpLayoutProps> = (props) => {
         />
         <main className="flex-1 overflow-y-auto bg-[#F8F9FA]">
           <div className="max-w-7xl mx-auto p-3 sm:p-4 md:p-6 lg:p-8">
-            {moduleId === 'dashboard' && <DashboardPage pos={props.pos} inventory={props.inventory} onNavigate={(tabId) => navigate(`/erp/${tabId}`)} />}
+            {moduleId === 'dashboard' && (
+              <DashboardPage
+                pos={props.pos}
+                inventory={props.inventory}
+                invoices={props.invoices}
+                vendors={props.vendors}
+                onUpdateInvoice={props.onUpdateInvoice}
+                onNavigate={(tabId) => navigate(`/erp/${tabId}`)}
+              />
+            )}
             {moduleId === 'po' && <PurchaseOrdersPage pos={props.pos} vendors={props.vendors} inwards={props.inwards} outwards={props.outwards} onAddPo={props.onAddPo} onUpdatePo={props.onUpdatePo} />}
             {(moduleId === 'sample-po' || moduleId === 'sample') && <SamplePoPage vendors={props.vendors} />}
             {moduleId === 'sample-outward' && <SampleOutwardPage vendors={props.vendors} />}

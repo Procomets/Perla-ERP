@@ -2299,6 +2299,12 @@ export {
   deleteChemicalEntry
 } from './chemicalFunctions';
 
+// Business Dashboard Financial Aggregation & Payment Cloud Functions
+export {
+  getBusinessDashboardSummary,
+  recordInvoicePayment
+} from './dashboardFunctions';
+
 
 
 

@@ -39,6 +39,7 @@ export class MiscellaneousService {
       entryNumber: data?.entryNumber || `MSC-${id.slice(0, 6).toUpperCase()}`,
       date: data?.date || createdAt.split('T')[0],
       description: String(data?.description || '').trim(),
+      category: String(data?.category || 'General').trim() || 'General',
       entryType,
       amount,
       enteredByUid: data?.enteredByUid || data?.createdBy || 'unknown',
@@ -159,6 +160,7 @@ export class MiscellaneousService {
     }
 
     const entryType: MiscEntryType = payload.entryType === 'credit' ? 'credit' : 'expense';
+    const category = (payload.category || 'General').trim() || 'General';
     const date = payload.date || new Date().toISOString().split('T')[0];
     const year = new Date(date).getFullYear() || new Date().getFullYear();
     const now = new Date().toISOString();
@@ -190,6 +192,7 @@ export class MiscellaneousService {
             entryNumber: generatedNumber,
             date,
             description,
+            category,
             entryType,
             amount,
             enteredByUid,
@@ -208,6 +211,7 @@ export class MiscellaneousService {
           entryNumber,
           date,
           description,
+          category,
           entryType,
           amount,
           enteredByUid,
@@ -226,6 +230,7 @@ export class MiscellaneousService {
           entryNumber,
           date,
           description,
+          category,
           entryType,
           amount,
           enteredByUid,
@@ -244,6 +249,7 @@ export class MiscellaneousService {
         entryNumber,
         date,
         description,
+        category,
         entryType,
         amount,
         enteredByUid,
@@ -279,6 +285,10 @@ export class MiscellaneousService {
     }
 
     const entryType: MiscEntryType = payload.entryType ?? existing?.entryType ?? 'expense';
+    const category =
+      payload.category !== undefined
+        ? payload.category.trim() || 'General'
+        : existing?.category || 'General';
     const amount =
       payload.amount !== undefined
         ? Math.round((Number(payload.amount) || 0) * 100) / 100
@@ -294,6 +304,7 @@ export class MiscellaneousService {
     const updates = {
       date,
       description,
+      category,
       entryType,
       amount,
       updatedByUid,

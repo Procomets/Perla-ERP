@@ -105,3 +105,62 @@ input[type="number"] {
     width: 100%;
   }
 }
+
+/* Landing page editorial text animations */
+@keyframes perlaTextRise {
+  0% {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes perlaCaptionSwap {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.perla-hero-rise {
+  opacity: 0;
+  animation: perlaTextRise 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.perla-caption-swap {
+  animation: perlaCaptionSwap 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.perla-reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.68s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.68s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.perla-reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .perla-hero-rise,
+  .perla-caption-swap {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+  .perla-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

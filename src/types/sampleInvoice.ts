@@ -1,3 +1,5 @@
+import { InvoicePaymentRecord, InvoicePaymentStatus } from './invoice';
+
 /**
  * Sample Invoice Types & Interfaces
  * Matches Firestore collection: `sample_invoices`
@@ -54,6 +56,9 @@ export interface SampleInvoice {
   totalAmount: number;
   amountInWords: string;
   status: 'active' | 'cancelled' | string;
+  paidAmount?: number;
+  paymentStatus?: InvoicePaymentStatus;
+  payments?: InvoicePaymentRecord[];
   cancelReason?: string;
   createdAt?: any;
   createdBy?: string;

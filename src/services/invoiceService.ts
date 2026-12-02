@@ -11,7 +11,8 @@ import {
   runTransaction,
   Timestamp
 } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '../config/firebase';
 import {
   Invoice,
   InvoiceLine,
@@ -19,6 +20,8 @@ import {
   InvoiceFilterOptions,
   InvoiceMetrics,
   InvoiceAuditLog,
+  InvoicePaymentRecord,
+  InvoicePaymentStatus,
   RateBasis,
   InvoiceReadinessLine,
   InvoiceReadinessPOGroup
@@ -1195,6 +1198,128 @@ export class InvoiceService {
       draftCount,
       finalizedCount,
       cancelledCount
+    };
+  }
+
+  /**
+   * Records a received payment against a finalized Tax Invoice or active Sample Invoice.
+   * Uses the `recordInvoicePayment` Cloud Function first, falling back to an atomic Firestore transaction.
+   */
+  static async recordPayment(
+    payload: {
+      invoiceId: string;
+      isSample?: boolean;
+      date: string;
+      amount: number;
+      mode: InvoicePaymentRecord['mode'];
+      reference?: string;
+      notes?: string;
+    },
+    user: { uid: string; displayName?: string; email?: string },
+    isDemo: boolean = false
+  ): Promise<{
+    paidAmount: number;
+    paymentStatus: InvoicePaymentStatus;
+    payments: InvoicePaymentRecord[];
+  }> {
+    const cleanAmount = Math.round((Number(payload.amount) || 0) * 100) / 100;
+    if (cleanAmount <= 0) {
+      throw new Error('Payment amount must be greater than zero.');
+    }
+
+    const collectionName = payload.isSample ? 'sample_invoices' : 'invoices';
+    const paymentId = `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const now = new Date().toISOString();
+    const newRecord: InvoicePaymentRecord = {
+      paymentId,
+      date: payload.date || now.split('T')[0],
+      amount: cleanAmount,
+      mode: payload.mode || 'Bank Transfer',
+      reference: (payload.reference || '').trim(),
+      notes: (payload.notes || '').trim(),
+      recordedBy: user.uid || 'user',
+      recordedByName: user.displayName || user.email || 'Authorized User',
+      recordedAt: now
+    };
+
+    if (!isDemo) {
+      try {
+        if (functions) {
+          const fn = httpsCallable(functions, 'recordInvoicePayment');
+          const res: any = await fn({ ...payload, paymentId, amount: cleanAmount });
+          if (res.data?.success) {
+            return {
+              paidAmount: Number(res.data.paidAmount || 0),
+              paymentStatus: (res.data.paymentStatus || 'Partial') as InvoicePaymentStatus,
+              payments: (res.data.payments || [newRecord]) as InvoicePaymentRecord[]
+            };
+          }
+        }
+      } catch (cfErr: any) {
+        if (cfErr?.message?.includes('exceeds') || cfErr?.message?.includes('Cancelled')) {
+          throw new Error(cfErr.message);
+        }
+        console.warn('recordInvoicePayment CF unavailable, running Firestore transaction:', cfErr);
+      }
+
+      const invRef = doc(db, collectionName, payload.invoiceId);
+      return await runTransaction(db, async (txn) => {
+        const snap = await txn.get(invRef);
+        if (!snap.exists()) {
+          throw new Error('Invoice not found in Firestore.');
+        }
+        const data = snap.data() as any;
+        const statusLower = String(data.status || '').toLowerCase();
+        if (statusLower === 'cancelled' || statusLower === 'draft') {
+          throw new Error('Payments can only be recorded against finalized/active invoices.');
+        }
+
+        const total = Number(data.finalTotal ?? data.grandTotal ?? data.totalAmount ?? 0);
+        const existingPayments: InvoicePaymentRecord[] = Array.isArray(data.payments)
+          ? data.payments
+          : [];
+        if (existingPayments.some((p) => p.paymentId === paymentId)) {
+          throw new Error('Duplicate payment entry detected.');
+        }
+
+        const existingPaid = existingPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        const nextPaid = Math.round((existingPaid + cleanAmount) * 100) / 100;
+        if (nextPaid - total > 0.01) {
+          throw new Error(
+            `Payment exceeds remaining balance (${Math.max(0, Math.round((total - existingPaid) * 100) / 100)}).`
+          );
+        }
+
+        const paymentStatus: InvoicePaymentStatus =
+          nextPaid >= total - 0.01 ? 'Paid' : nextPaid > 0 ? 'Partial' : 'Unpaid';
+        const nextPayments = [...existingPayments, newRecord];
+
+        txn.update(invRef, {
+          payments: nextPayments,
+          paidAmount: nextPaid,
+          paymentStatus,
+          updatedAt: now
+        });
+
+        if (!payload.isSample) {
+          const local = getLocalInvoices();
+          saveLocalInvoices(
+            local.map((inv) =>
+              inv.id === payload.invoiceId
+                ? { ...inv, payments: nextPayments, paidAmount: nextPaid, paymentStatus, updatedAt: now }
+                : inv
+            )
+          );
+        }
+
+        return { paidAmount: nextPaid, paymentStatus, payments: nextPayments };
+      });
+    }
+
+    return {
+      paidAmount: cleanAmount,
+      paymentStatus: 'Partial',
+      payments: [newRecord]
     };
   }
 }

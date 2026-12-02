@@ -49,6 +49,34 @@ function safeSetStorage(key: string, value: string): void {
 
 export class RawMaterialPurchaseService {
   /**
+   * Retrieves complete list of purchases from Firestore (used by dashboard & exports)
+   */
+  static async getAllPurchases(): Promise<RawMaterialPurchase[]> {
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'raw_material_purchases'), orderBy('createdAt', 'desc'))
+      );
+      const purchases = snap.docs.map((d) => ({
+        id: d.id,
+        ...d.data()
+      })) as RawMaterialPurchase[];
+      safeSetStorage(PURCHASES_STORAGE_KEY, JSON.stringify(purchases));
+      return purchases;
+    } catch (err) {
+      console.warn('Firestore getAllPurchases error, fallback to cache:', err);
+      const cached = safeGetStorage(PURCHASES_STORAGE_KEY);
+      if (cached) {
+        try {
+          return JSON.parse(cached) as RawMaterialPurchase[];
+        } catch {
+          return [];
+        }
+      }
+      return [];
+    }
+  }
+
+  /**
    * Retrieves list of all purchases with optional filters
    */
   static async getPurchases(filters?: PurchaseFilterOptions): Promise<RawMaterialPurchase[]> {
