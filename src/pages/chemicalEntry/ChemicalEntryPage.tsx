@@ -9,8 +9,12 @@ import { MasterItem } from '../../types/item';
 import { Vendor } from '../../types/vendor';
 import { PurchaseOrder } from '../../types/po';
 import { InwardEntry } from '../../types/inward';
+import { OutwardEntry } from '../../types/outward';
+import { Invoice } from '../../types/invoice';
 import { ChemicalEntryService } from '../../services/chemicalEntryService';
 import { InwardService } from '../../services/inwardService';
+import { OutwardService } from '../../services/outwardService';
+import { InvoiceService } from '../../services/invoiceService';
 import { MachineMasterService } from '../../services/machineMasterService';
 import { MachineItem } from '../../types/machineMaster';
 import {
@@ -436,6 +440,8 @@ const ChemicalEntryContent: React.FC = () => {
   const [suppliers, setSuppliers] = useState<Vendor[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [inwardEntries, setInwardEntries] = useState<InwardEntry[]>([]);
+  const [outwardEntries, setOutwardEntries] = useState<OutwardEntry[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
@@ -687,13 +693,25 @@ const ChemicalEntryContent: React.FC = () => {
     else setLoading(true);
 
     try {
-      const [fetchedEntries, fetchedChemicals, fetchedWood, fetchedSuppliers, fetchedPos, fetchedInwardsRes, fetchedMachines] = await Promise.all([
+      const [
+        fetchedEntries,
+        fetchedChemicals,
+        fetchedWood,
+        fetchedSuppliers,
+        fetchedPos,
+        fetchedInwardsRes,
+        fetchedOutwards,
+        fetchedInvoicesRes,
+        fetchedMachines
+      ] = await Promise.all([
         ChemicalEntryService.getChemicalEntries(),
         ChemicalEntryService.getChemicalItems(),
         ChemicalEntryService.getWoodItems(),
         ChemicalEntryService.getSuppliers(),
         ChemicalEntryService.getPurchaseOrders(),
         InwardService.getInwardEntries({}, { page: 1, pageSize: 1000 }, false).catch(() => ({ inwards: [] as InwardEntry[] })),
+        OutwardService.getAllPostedOutwards(false).catch(() => [] as OutwardEntry[]),
+        InvoiceService.getInvoices({}, { page: 1, pageSize: 1000 }, false).catch(() => ({ invoices: [] as Invoice[] })),
         MachineMasterService.getMachines().catch(() => [])
       ]);
 
@@ -703,6 +721,8 @@ const ChemicalEntryContent: React.FC = () => {
       setSuppliers(fetchedSuppliers);
       setPurchaseOrders(fetchedPos);
       setInwardEntries(fetchedInwardsRes.inwards || []);
+      setOutwardEntries(fetchedOutwards || []);
+      setInvoices(fetchedInvoicesRes.invoices || []);
       setMachines(fetchedMachines);
     } catch (err) {
       console.error('Failed to load process entries data:', err);
@@ -1166,6 +1186,21 @@ const ChemicalEntryContent: React.FC = () => {
     chemicalLines: [createEmptyChemLine()]
   });
 
+  // Silently refresh PO / Inward / Outward / Invoice lists so dropdown reflects latest dispatches & billing
+  const refreshConsumptionContextData = () => {
+    Promise.all([
+      ChemicalEntryService.getPurchaseOrders().catch(() => null),
+      InwardService.getInwardEntries({}, { page: 1, pageSize: 1000 }, false).catch(() => null),
+      OutwardService.getAllPostedOutwards(false).catch(() => null),
+      InvoiceService.getInvoices({}, { page: 1, pageSize: 1000 }, false).catch(() => null)
+    ]).then(([posRes, inwRes, outRes, invRes]) => {
+      if (posRes) setPurchaseOrders(posRes);
+      if (inwRes?.inwards) setInwardEntries(inwRes.inwards);
+      if (outRes) setOutwardEntries(outRes);
+      if (invRes?.invoices) setInvoices(invRes.invoices);
+    });
+  };
+
   const openConsumptionModal = () => {
     setConsumptionDate(new Date().toISOString().split('T')[0]);
     const firstChem = chemicals[0];
@@ -1187,6 +1222,7 @@ const ChemicalEntryContent: React.FC = () => {
     setEditingDraftId(null);
     setConsumptionError(null);
     setIsConsumptionModalOpen(true);
+    refreshConsumptionContextData();
   };
 
   const handleOpenDraft = (draft: ChemicalProcessDraft) => {
@@ -1207,6 +1243,7 @@ const ChemicalEntryContent: React.FC = () => {
     setEditingDraftId(draft.id);
     setConsumptionError(null);
     setIsConsumptionModalOpen(true);
+    refreshConsumptionContextData();
   };
 
   const handleSaveAsDraft = () => {
@@ -1234,6 +1271,90 @@ const ChemicalEntryContent: React.FC = () => {
     saveProcessDrafts(processDrafts.filter((d) => d.id !== draftId));
   };
 
+  const doesEntryMatchPo = (
+    entry: { poId?: string; poNumberSnapshot?: string; poNumber?: string },
+    po: PurchaseOrder
+  ): boolean => {
+    const poIds = new Set([po.id, po.poId].filter(Boolean));
+    const poKeyNum = (po.poNumber || '').trim().toLowerCase();
+    if (entry.poId && poIds.has(entry.poId)) return true;
+    const snapNum = (entry.poNumberSnapshot || '').trim().toLowerCase();
+    const directNum = (entry.poNumber || '').trim().toLowerCase();
+    return Boolean(poKeyNum && (snapNum === poKeyNum || directNum === poKeyNum));
+  };
+
+  const getInwardEntryQty = (inw: InwardEntry): number =>
+    Number(inw.totalQuantity) ||
+    (inw.lines || []).reduce((ls, l) => ls + (Number(l.receivedQty) || 0), 0);
+
+  const getOutwardEntryQty = (outw: OutwardEntry): number =>
+    Number(outw.totalQuantity) ||
+    (outw.lines || []).reduce((ls, l) => ls + (Number(l.dispatchQty) || 0), 0);
+
+  // Build lookup sets of all PO IDs & PO numbers referenced by non-cancelled invoices
+  const invoicedPoKeys = useMemo(() => {
+    const ids = new Set<string>();
+    const nums = new Set<string>();
+    invoices.forEach((inv) => {
+      if ((inv.status || '').toLowerCase() === 'cancelled') return;
+      (inv.purchaseOrderIds || []).forEach((id) => {
+        if (id) ids.add(id);
+      });
+      if (inv.poNumber) nums.add(inv.poNumber.trim().toLowerCase());
+      (inv.poNumbers || []).forEach((pn) => {
+        if (pn) nums.add(pn.trim().toLowerCase());
+      });
+      (inv.lines || []).forEach((line) => {
+        if (line.purchaseOrderId) ids.add(line.purchaseOrderId);
+        if (line.poNumber) nums.add(line.poNumber.trim().toLowerCase());
+      });
+    });
+    return { ids, nums };
+  }, [invoices]);
+
+  // Pre-filter eligible POs for Record Process Entry:
+  // 1) Has inward (inwardQty > 0)
+  // 2) Not all inward has been outwarded (outwardQty < inwardQty)
+  // 3) PO has not been invoiced
+  const eligibleConsumptionPos = useMemo(() => {
+    return purchaseOrders
+      .filter((po) => {
+        if ((po.status || '').toLowerCase() === 'cancelled') return false;
+        const poKeyId = po.id || po.poId;
+        if (editingDraftId && consumptionPoId && (poKeyId === consumptionPoId || po.poId === consumptionPoId)) {
+          return true;
+        }
+
+        const poNumLower = (po.poNumber || '').trim().toLowerCase();
+        const isInvoiced =
+          Boolean(po.id && invoicedPoKeys.ids.has(po.id)) ||
+          Boolean(po.poId && invoicedPoKeys.ids.has(po.poId)) ||
+          Boolean(poNumLower && invoicedPoKeys.nums.has(poNumLower));
+        if (isInvoiced) return false;
+
+        const poInwards = inwardEntries.filter((inw) => {
+          const st = (inw.status || '').toLowerCase();
+          return st !== 'cancelled' && st !== 'reversed' && st !== 'draft' && doesEntryMatchPo(inw, po);
+        });
+        const totalInw = poInwards.reduce((sum, inw) => sum + getInwardEntryQty(inw), 0);
+        if (totalInw <= 0) return false;
+
+        const poOutwards = outwardEntries.filter(
+          (outw) => (outw.status || '').toLowerCase() === 'posted' && doesEntryMatchPo(outw, po)
+        );
+        const totalOut = poOutwards.reduce((sum, outw) => sum + getOutwardEntryQty(outw), 0);
+        return totalOut < totalInw;
+      })
+      .slice()
+      .sort((a, b) =>
+        `${a.styleNo || a.styleNumber || ''} ${a.poNumber || ''}`.localeCompare(
+          `${b.styleNo || b.styleNumber || ''} ${b.poNumber || ''}`,
+          undefined,
+          { numeric: true, sensitivity: 'base' }
+        )
+      );
+  }, [purchaseOrders, inwardEntries, outwardEntries, invoicedPoKeys, editingDraftId, consumptionPoId]);
+
   const selectedConsumptionPo = useMemo(() => {
     if (!consumptionPoId) return undefined;
     return purchaseOrders.find((p) => p.id === consumptionPoId || p.poId === consumptionPoId);
@@ -1241,24 +1362,28 @@ const ChemicalEntryContent: React.FC = () => {
 
   const matchingPoInwards = useMemo(() => {
     if (!selectedConsumptionPo) return [];
-    const poKeyId = selectedConsumptionPo.id || selectedConsumptionPo.poId;
-    const poKeyNum = (selectedConsumptionPo.poNumber || '').trim().toLowerCase();
-    return inwardEntries.filter(
-      (inw) =>
-        inw.status !== 'cancelled' &&
-        inw.status !== 'reversed' &&
-        (inw.poId === poKeyId ||
-          (inw.poNumberSnapshot && inw.poNumberSnapshot.trim().toLowerCase() === poKeyNum) ||
-          (inw.poNumber && inw.poNumber.trim().toLowerCase() === poKeyNum))
-    );
+    return inwardEntries.filter((inw) => {
+      const st = (inw.status || '').toLowerCase();
+      return st !== 'cancelled' && st !== 'reversed' && st !== 'draft' && doesEntryMatchPo(inw, selectedConsumptionPo);
+    });
   }, [selectedConsumptionPo, inwardEntries]);
 
-  const totalPoInwardQty = useMemo(() => {
-    return matchingPoInwards.reduce(
-      (sum, inw) => sum + (Number(inw.totalQuantity) || (inw.lines || []).reduce((ls, l) => ls + (Number(l.receivedQty) || 0), 0)),
-      0
+  const matchingPoOutwards = useMemo(() => {
+    if (!selectedConsumptionPo) return [];
+    return outwardEntries.filter(
+      (outw) => (outw.status || '').toLowerCase() === 'posted' && doesEntryMatchPo(outw, selectedConsumptionPo)
     );
+  }, [selectedConsumptionPo, outwardEntries]);
+
+  const totalPoInwardQty = useMemo(() => {
+    return matchingPoInwards.reduce((sum, inw) => sum + getInwardEntryQty(inw), 0);
   }, [matchingPoInwards]);
+
+  const totalPoOutwardQty = useMemo(() => {
+    return matchingPoOutwards.reduce((sum, outw) => sum + getOutwardEntryQty(outw), 0);
+  }, [matchingPoOutwards]);
+
+  const poInwardOutwardDiff = totalPoInwardQty - totalPoOutwardQty;
 
   const getColourLineInwardInfo = (poLineId: string) => {
     if (!selectedConsumptionPo || !poLineId) return null;
@@ -1268,6 +1393,7 @@ const ChemicalEntryContent: React.FC = () => {
     const colourLower = (line.colourName || '').trim().toLowerCase();
 
     let inwardQty = 0;
+    let outwardQty = 0;
     const dcDetails: { inwardNo: string; customerDcNo: string; inwardDate: string; qty: number }[] = [];
 
     matchingPoInwards.forEach((inw) => {
@@ -1290,6 +1416,16 @@ const ChemicalEntryContent: React.FC = () => {
       }
     });
 
+    matchingPoOutwards.forEach((outw) => {
+      (outw.lines || []).forEach((ol) => {
+        const matchById = ol.poLineId && ol.poLineId === (line.id || line.lineId);
+        const matchByColour = (ol.colourNameSnapshot || ol.colour || '').trim().toLowerCase() === colourLower;
+        if (matchById || matchByColour) {
+          outwardQty += Number(ol.dispatchQty) || 0;
+        }
+      });
+    });
+
     return {
       line,
       colourName: line.colourName || 'Standard',
@@ -1298,6 +1434,8 @@ const ChemicalEntryContent: React.FC = () => {
       unit: line.unit || 'piece',
       rate: Number(line.rate) || 0,
       inwardQty,
+      outwardQty,
+      balanceQty: inwardQty - outwardQty,
       dcDetails
     };
   };
@@ -3718,22 +3856,17 @@ const ChemicalEntryContent: React.FC = () => {
                   className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-semibold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
                 >
                   <option value="">-- Select Style No. / PO --</option>
-                  {purchaseOrders
-                    .filter((p) => (p.status || '').toLowerCase() !== 'cancelled')
-                    .slice()
-                    .sort((a, b) =>
-                      `${a.styleNo || a.styleNumber || ''} ${a.poNumber || ''}`.localeCompare(
-                        `${b.styleNo || b.styleNumber || ''} ${b.poNumber || ''}`,
-                        undefined,
-                        { numeric: true, sensitivity: 'base' }
-                      )
-                    )
-                    .map((po) => (
-                      <option key={po.id || po.poId} value={po.id || po.poId}>
-                        Style: {po.styleNo || po.styleNumber || 'N/A'} — {po.poNumber} ({po.customerName || po.customerCompanyNameSnapshot || 'Customer'})
-                      </option>
-                    ))}
+                  {eligibleConsumptionPos.map((po) => (
+                    <option key={po.id || po.poId} value={po.id || po.poId}>
+                      Style: {po.styleNo || po.styleNumber || 'N/A'} — {po.poNumber} ({po.customerName || po.customerCompanyNameSnapshot || 'Customer'})
+                    </option>
+                  ))}
                 </select>
+                {eligibleConsumptionPos.length === 0 && (
+                  <p className="text-[11px] text-amber-700 mt-1">
+                    No active POs with pending inward balance (not fully outwarded &amp; not invoiced).
+                  </p>
+                )}
               </div>
 
               <div>
@@ -3755,14 +3888,28 @@ const ChemicalEntryContent: React.FC = () => {
             </div>
 
             {selectedConsumptionPo && (
-              <div className="p-2.5 rounded-lg bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 font-bold text-emerald-700">
+                      Inward Qty: {totalPoInwardQty.toLocaleString('en-IN')}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 font-bold text-[#1F4E79]">
+                      Outward Qty: {totalPoOutwardQty.toLocaleString('en-IN')}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 font-bold text-amber-900">
+                      Balance (Inward − Outward): {poInwardOutwardDiff.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-slate-700">Inward DCs ({matchingPoInwards.length}):</span>
                   {matchingPoInwards.length === 0 ? (
                     <span className="text-amber-700 font-medium">No posted inward DCs recorded yet</span>
                   ) : (
                     matchingPoInwards.map((inw) => {
-                      const inwQty = Number(inw.totalQuantity) || (inw.lines || []).reduce((s, l) => s + (Number(l.receivedQty) || 0), 0);
+                      const inwQty = getInwardEntryQty(inw);
                       return (
                         <span
                           key={inw.id || inw.inwardId}
@@ -3774,8 +3921,24 @@ const ChemicalEntryContent: React.FC = () => {
                     })
                   )}
                 </div>
-                <div className="font-bold text-emerald-700 whitespace-nowrap">
-                  Total Inward Qty: {totalPoInwardQty.toLocaleString('en-IN')}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-slate-700">Outward DCs ({matchingPoOutwards.length}):</span>
+                  {matchingPoOutwards.length === 0 ? (
+                    <span className="text-slate-500 font-medium">No posted outward DCs recorded yet</span>
+                  ) : (
+                    matchingPoOutwards.map((outw) => {
+                      const outQty = getOutwardEntryQty(outw);
+                      return (
+                        <span
+                          key={outw.id || outw.outwardId}
+                          className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200 font-mono text-[11px] font-semibold"
+                        >
+                          {outw.outwardNo || outw.ourDcNo} (DC: {outw.ourDcNo || '—'} · Qty: {outQty})
+                        </span>
+                      );
+                    })
+                  )}
                 </div>
               </div>
             )}
@@ -3898,7 +4061,13 @@ const ChemicalEntryContent: React.FC = () => {
                         <span><strong>Process:</strong> {colourInfo.processType}</span>
                         <span><strong>Ordered:</strong> {colourInfo.orderedQty} {colourInfo.unit}</span>
                         <span className="text-emerald-700 font-bold">
-                          Inward Qty: {colourInfo.inwardQty} {colourInfo.unit}
+                          Inward: {colourInfo.inwardQty} {colourInfo.unit}
+                        </span>
+                        <span className="text-[#1F4E79] font-bold">
+                          Outward: {colourInfo.outwardQty} {colourInfo.unit}
+                        </span>
+                        <span className="text-amber-800 font-bold">
+                          Balance (Inw − Out): {colourInfo.balanceQty} {colourInfo.unit}
                         </span>
                         <span><strong>Rate:</strong> ₹{colourInfo.rate}</span>
                       </div>

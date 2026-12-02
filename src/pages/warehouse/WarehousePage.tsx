@@ -14,6 +14,7 @@ import { WarehouseService } from '../../services/warehouseService';
 import { RawMaterialPurchaseService } from '../../services/rawMaterialPurchaseService';
 import { VendorService } from '../../services/vendorService';
 import { Modal } from '../../components/ui/Modal';
+import { DriverSelectField } from '../../components/ui/DriverSelectField';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../components/ui/TableMaximizeWrapper';
 import { formatDate, formatCurrency } from '../../utils/formatters';
 import { SearchableSelect, SelectOption, SelectOptionGroup } from '../inward/components/SearchableSelect';
@@ -3061,13 +3062,18 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5 truncate">Driver Name & Phone</label>
-              <input
-                type="text"
-                placeholder="e.g. S. Kumar (9876543210)"
+              <DriverSelectField
+                label="Driver Name"
                 value={driverName}
-                onChange={(e) => setDriverName(e.target.value)}
-                className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                onChange={(name, driver) => {
+                  setDriverName(name);
+                  if (driver?.contactNo !== undefined) {
+                    setDriverPhone(driver.contactNo);
+                  }
+                }}
+                labelClassName="block text-xs font-semibold text-slate-700 truncate"
+                selectClassName="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                customInputClassName="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
               />
             </div>
           </div>

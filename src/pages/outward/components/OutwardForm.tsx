@@ -5,6 +5,7 @@ import { InwardEntry } from '../../../types/inward';
 import { OutwardEntry, OutwardBalancesResponse } from '../../../types/outward';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
+import { DriverSelectField } from '../../../components/ui/DriverSelectField';
 import { formatDate } from '../../../utils/formatters';
 import { OutwardService } from '../../../services/outwardService';
 import { VehicleService } from '../../../services/vehicleService';
@@ -1206,16 +1207,11 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
 
           {/* Driver Name */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Driver Name <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
+            <DriverSelectField
+              label="Driver Name"
               required
-              placeholder=""
               value={driverName}
-              onChange={(e) => setDriverName(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-lg text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
+              onChange={(name) => setDriverName(name)}
             />
           </div>
 

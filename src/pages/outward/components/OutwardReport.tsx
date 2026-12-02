@@ -8,7 +8,6 @@ import { OutwardReportExcelService } from '../../../services/outwardReportExcelS
 import {
   PdfExportButton,
   ExcelExportButton,
-  ExcelSummaryExportButton,
   PreviewButton
 } from '../../../components/ui/ExportButtons';
 import {
@@ -102,7 +101,6 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
   // Export Loading States
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [isExportingExcelColours, setIsExportingExcelColours] = useState<boolean>(false);
-  const [isExportingExcelSummary, setIsExportingExcelSummary] = useState<boolean>(false);
 
   // Expanded Outward Cards state (for grouped view)
   const [expandedOutwards, setExpandedOutwards] = useState<Record<string, boolean>>({});
@@ -576,31 +574,6 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
     }
   };
 
-  const handleDownloadExcelSummary = async () => {
-    if (effectiveOutwards.length === 0) {
-      alert('No outward dispatch records to export.');
-      return;
-    }
-    setIsExportingExcelSummary(true);
-    try {
-      await OutwardReportExcelService.exportSummaryOnly({
-        outwards: effectiveOutwards,
-        customerName: selectedCustomer ? selectedCustomer.companyName : (outwardTableControls.columnFilters['customerName'] || undefined),
-        subcontractorName: selectedSubcontractor ? selectedSubcontractor.companyName : (outwardTableControls.columnFilters['subcontractorName'] || undefined),
-        transporterName: selectedTransporter ? selectedTransporter.companyName : undefined,
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
-        processCategory: processCategory !== 'all' ? processCategory : (outwardTableControls.columnFilters['process'] || undefined),
-        status: status !== 'all' ? status : (outwardTableControls.columnFilters['status'] || undefined)
-      });
-    } catch (err) {
-      console.error('Failed to generate Excel summary:', err);
-      alert('Failed to export Excel summary report.');
-    } finally {
-      setIsExportingExcelSummary(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       {/* 1. Header with Back Button and Export Actions */}
@@ -653,14 +626,6 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
             disabled={effectiveOutwards.length === 0}
             label="Excel (With Colours)"
             title="Export Excel with all Colour Lines"
-          />
-
-          <ExcelSummaryExportButton
-            onClick={handleDownloadExcelSummary}
-            loading={isExportingExcelSummary}
-            disabled={effectiveOutwards.length === 0}
-            label="Excel (Outward Summary)"
-            title="Export Outward Header & Summary Info Only (No Colour Lines)"
           />
         </div>
       </div>

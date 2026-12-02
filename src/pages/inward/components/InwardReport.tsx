@@ -8,7 +8,6 @@ import { InwardReportExcelService } from '../../../services/inwardReportExcelSer
 import {
   PdfExportButton,
   ExcelExportButton,
-  ExcelSummaryExportButton,
   PreviewButton
 } from '../../../components/ui/ExportButtons';
 import {
@@ -96,7 +95,6 @@ export const InwardReport: React.FC<InwardReportProps> = ({
   // Export Loading States
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [isExportingExcelColours, setIsExportingExcelColours] = useState<boolean>(false);
-  const [isExportingExcelInward, setIsExportingExcelInward] = useState<boolean>(false);
 
   // Expanded Inward Cards state (for grouped view)
   const [expandedInwards, setExpandedInwards] = useState<Record<string, boolean>>({});
@@ -516,30 +514,6 @@ export const InwardReport: React.FC<InwardReportProps> = ({
     }
   };
 
-  const handleDownloadExcelInwardOnly = async () => {
-    if (effectiveInwards.length === 0) {
-      alert('No inward receipts to export.');
-      return;
-    }
-    setIsExportingExcelInward(true);
-    try {
-      await InwardReportExcelService.exportInwardSummary({
-        inwards: effectiveInwards,
-        customerName: selectedCustomer?.companyName || (inwardTableControls.columnFilters['customerName'] || (selectedCustomerId === 'all' ? 'All Customers' : 'Selected Customer')),
-        subcontractorName: selectedSubcontractor?.companyName || (inwardTableControls.columnFilters['subcontractorName'] || (selectedSubcontractorId === 'all' ? 'All Contractors' : 'Selected Contractor')),
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
-        processCategory: processCategory !== 'all' ? processCategory : (inwardTableControls.columnFilters['process'] || undefined),
-        status: status !== 'all' ? status : (inwardTableControls.columnFilters['status'] || undefined)
-      });
-    } catch (err) {
-      console.error('Error exporting Inward summary Excel report:', err);
-      alert('Failed to generate Excel report.');
-    } finally {
-      setIsExportingExcelInward(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       {/* --- 1. Top Navigation & Action Header --- */}
@@ -596,16 +570,6 @@ export const InwardReport: React.FC<InwardReportProps> = ({
             label="Excel (With Colours)"
             hideIcon={true}
             title="Export Excel with all Colour Lines"
-          />
-
-          {/* Download Excel Inward Info Only - Solid dark blue */}
-          <ExcelSummaryExportButton
-            onClick={handleDownloadExcelInwardOnly}
-            disabled={effectiveInwards.length === 0}
-            loading={isExportingExcelInward}
-            label="Excel (Inward Info Only)"
-            hideIcon={true}
-            title="Export Inward Header & Summary Info Only (No Colour Lines)"
           />
         </div>
       </div>

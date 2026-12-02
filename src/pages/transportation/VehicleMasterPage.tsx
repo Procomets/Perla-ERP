@@ -11,6 +11,7 @@ import { VehicleService } from '../../services/vehicleService';
 import { DailyExpenseMonitorSection } from './DailyExpenseMonitorSection';
 import { Modal } from '../../components/ui/Modal';
 import { LoadingOverlay } from '../../components/ui/LoadingOverlay';
+import { DriverSelectField } from '../../components/ui/DriverSelectField';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../components/ui/TableMaximizeWrapper';
 import { PdfExportButton, ExcelExportButton } from '../../components/ui/ExportButtons';
 import { formatDate } from '../../utils/formatters';
@@ -1606,15 +1607,19 @@ export const VehicleMasterPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Driver Name (Optional)
-              </label>
-              <input
-                type="text"
+              <DriverSelectField
+                label="Driver Name"
+                optionalTag
                 value={formDriverName}
-                onChange={(e) => setFormDriverName(e.target.value)}
-                placeholder="Driver name"
-                className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#1F4E79] focus:outline-none transition shadow-2xs"
+                onChange={(name, driver) => {
+                  setFormDriverName(name);
+                  if (driver?.contactNo !== undefined) {
+                    setFormDriverPhone(driver.contactNo);
+                  }
+                }}
+                labelClassName="block text-[11px] font-bold text-slate-700 uppercase tracking-wider"
+                selectClassName="w-full h-11 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#1F4E79] focus:outline-none transition shadow-2xs"
+                customInputClassName="w-full h-11 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#1F4E79] focus:outline-none transition shadow-2xs"
               />
             </div>
           </div>

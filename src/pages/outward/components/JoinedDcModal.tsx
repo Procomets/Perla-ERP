@@ -4,6 +4,7 @@ import { InwardEntry } from '../../../types/inward';
 import { Vendor } from '../../../types/vendor';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
+import { DriverSelectField } from '../../../components/ui/DriverSelectField';
 import {
   Download,
   Calendar,
@@ -383,15 +384,13 @@ export const JoinedDcModal: React.FC<JoinedDcModalProps> = ({
 
             {/* 5. Driver Name */}
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Driver Name
-              </label>
-              <input
-                type="text"
+              <DriverSelectField
+                label="Driver Name"
                 value={driverName}
-                onChange={(e) => setDriverName(e.target.value)}
-                placeholder="e.g. SIVA"
-                className="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-black"
+                onChange={(name) => setDriverName(name)}
+                labelClassName="block text-[11px] font-bold text-slate-700 uppercase tracking-wider"
+                selectClassName="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-black"
+                customInputClassName="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-black"
               />
             </div>
 

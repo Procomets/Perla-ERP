@@ -4,6 +4,7 @@ import { InwardEntry } from '../../../types/inward';
 import { Vendor } from '../../../types/vendor';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
+import { DriverSelectField } from '../../../components/ui/DriverSelectField';
 import {
   ArrowLeft,
   Download,
@@ -708,15 +709,13 @@ export const OutwardPrintView: React.FC<OutwardPrintViewProps> = ({ outward, inw
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Driver Name
-                  </label>
-                  <input
-                    type="text"
+                  <DriverSelectField
+                    label="Driver Name"
                     value={formState.driverName || ''}
-                    onChange={(e) => setFormState({ ...formState, driverName: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded p-2 text-xs font-semibold"
-                    placeholder="e.g. Ramesh"
+                    onChange={(name) => setFormState({ ...formState, driverName: name })}
+                    labelClassName="block text-[11px] font-semibold text-slate-700"
+                    selectClassName="w-full bg-white border border-slate-300 rounded p-2 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
+                    customInputClassName="w-full bg-white border border-slate-300 rounded p-2 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
                   />
                 </div>
                 <div>

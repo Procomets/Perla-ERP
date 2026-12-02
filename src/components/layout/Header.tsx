@@ -50,7 +50,7 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, onToggleMobileM
             aria-label={lockTooltip}
             className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer shadow-2xs ${
               anyLocked
-                ? 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+                ? 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
                 : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >

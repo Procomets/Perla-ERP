@@ -18,7 +18,8 @@ import {
   Hash,
   Zap,
   Factory,
-  Package
+  Package,
+  UserCheck
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { collection, getDocs } from 'firebase/firestore';
@@ -41,6 +42,7 @@ import { HsnMasterSettings } from './components/HsnMasterSettings';
 import { PoItemMasterSettings } from './components/PoItemMasterSettings';
 import { EBSettingsPanel } from './components/EBSettingsPanel';
 import { MachineMasterSettings } from './components/MachineMasterSettings';
+import { DriverMasterSettings } from './components/DriverMasterSettings';
 
 export const GeneralSettingsPage: React.FC = () => {
   const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
@@ -50,7 +52,7 @@ export const GeneralSettingsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Valid tabs in General Settings
-  const validTabs: Array<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines'> = [
+  const validTabs: Array<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines' | 'drivers'> = [
     'colours',
     'processes',
     'categories',
@@ -59,7 +61,8 @@ export const GeneralSettingsPage: React.FC = () => {
     'tax',
     'attendance',
     'eb',
-    'machines'
+    'machines',
+    'drivers'
   ];
 
   const resolveTab = (raw: string | null): typeof validTabs[number] => {
@@ -68,6 +71,7 @@ export const GeneralSettingsPage: React.FC = () => {
     if (validTabs.includes(lower as any)) return lower as any;
     if (lower === 'electricity' || lower === 'power' || lower === 'eb-monitoring' || lower === 'eb') return 'eb';
     if (lower === 'machine' || lower === 'mechine') return 'machines';
+    if (lower === 'driver' || lower === 'drivers') return 'drivers';
     if (lower === 'color' || lower === 'colors' || lower === 'colour') return 'colours';
     if (lower === 'process') return 'processes';
     if (lower === 'category') return 'categories';
@@ -75,11 +79,11 @@ export const GeneralSettingsPage: React.FC = () => {
     return 'colours';
   };
 
-  const [activeTab, setActiveTab] = useState<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines'>(
+  const [activeTab, setActiveTab] = useState<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines' | 'drivers'>(
     resolveTab(searchParams.get('tab'))
   );
 
-  const handleSelectTab = (tab: 'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines') => {
+  const handleSelectTab = (tab: 'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'attendance' | 'eb' | 'machines' | 'drivers') => {
     setActiveTab(tab);
     setSearchParams({ tab });
   };
@@ -712,6 +716,17 @@ export const GeneralSettingsPage: React.FC = () => {
               <Factory className="w-4 h-4 shrink-0" />
               <span>Machine Master</span>
             </button>
+            <button
+              onClick={() => handleSelectTab('drivers')}
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+                activeTab === 'drivers'
+                  ? 'bg-black text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <UserCheck className="w-4 h-4 shrink-0" />
+              <span>Driver Master</span>
+            </button>
           </nav>
         </aside>
 
@@ -1315,6 +1330,16 @@ export const GeneralSettingsPage: React.FC = () => {
       {/* ========================================================== */}
       {activeTab === 'machines' && (
         <MachineMasterSettings
+          currentUserId={currentUserId}
+          onNotify={showNotification}
+        />
+      )}
+
+      {/* ========================================================== */}
+      {/* TAB 8: DRIVER MASTER */}
+      {/* ========================================================== */}
+      {activeTab === 'drivers' && (
+        <DriverMasterSettings
           currentUserId={currentUserId}
           onNotify={showNotification}
         />

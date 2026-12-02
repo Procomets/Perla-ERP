@@ -14,6 +14,7 @@ import {
 import { VehicleService } from '../../services/vehicleService';
 import { Modal } from '../../components/ui/Modal';
 import { LoadingOverlay } from '../../components/ui/LoadingOverlay';
+import { DriverSelectField } from '../../components/ui/DriverSelectField';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../components/ui/TableMaximizeWrapper';
 import { PdfExportButton, ExcelExportButton } from '../../components/ui/ExportButtons';
 import { formatDate, formatCurrency } from '../../utils/formatters';
@@ -1761,26 +1762,29 @@ export const DailyExpenseMonitorSection: React.FC<DailyExpenseMonitorSectionProp
           {/* Section 4: Driver Name (Auto-fetched, Admin can edit) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Driver Name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={formDriverName}
-                onChange={(e) => setFormDriverName(e.target.value)}
-                disabled={!userIsAdmin}
+              <DriverSelectField
+                label="Driver Name"
                 required
-                className={`w-full h-11 border rounded-xl px-3.5 text-xs font-semibold ${
+                disabled={!userIsAdmin}
+                value={formDriverName}
+                onChange={(name) => setFormDriverName(name)}
+                labelClassName="block text-[11px] font-bold text-slate-700 uppercase tracking-wider"
+                selectClassName={`w-full h-11 border rounded-xl px-3.5 text-xs font-semibold focus:outline-none ${
                   userIsAdmin
                     ? 'bg-white border-slate-300 text-slate-900 focus:ring-2 focus:ring-[#1F4E79]'
                     : 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed'
                 }`}
+                customInputClassName={`w-full h-11 border rounded-xl px-3.5 text-xs font-semibold focus:outline-none ${
+                  userIsAdmin
+                    ? 'bg-white border-slate-300 text-slate-900 focus:ring-2 focus:ring-[#1F4E79]'
+                    : 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed'
+                }`}
+                helperText={
+                  userIsAdmin
+                    ? 'Auto-collected from user profile (Admin can edit)'
+                    : 'Auto-collected from user profile (Editable only by Admin)'
+                }
               />
-              <div className="text-[11px] text-slate-400 mt-1">
-                {userIsAdmin
-                  ? 'Auto-collected from user profile (Admin can edit)'
-                  : 'Auto-collected from user profile (Editable only by Admin)'}
-              </div>
             </div>
 
             <div>
