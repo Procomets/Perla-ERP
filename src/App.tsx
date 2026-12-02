@@ -12,6 +12,7 @@ import { useGlobalEscBack } from './hooks/useEscBack';
 
 // Pages
 import { LandingPage } from './pages/landing/LandingPage';
+import { AboutPage } from './pages/landing/AboutPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { PurchaseOrdersPage } from './pages/purchaseOrders/PurchaseOrdersPage';
@@ -403,6 +404,17 @@ const AppContent: React.FC = () => {
         path="/" 
         element={
           <LandingPage 
+            isLoggedIn={!!user} 
+            onNavigateErp={() => navigate('/erp/dashboard')} 
+            onOpenLogin={() => navigate('/login')} 
+          />
+        } 
+      />
+
+      <Route 
+        path="/about" 
+        element={
+          <AboutPage 
             isLoggedIn={!!user} 
             onNavigateErp={() => navigate('/erp/dashboard')} 
             onOpenLogin={() => navigate('/login')} 

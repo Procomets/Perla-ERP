@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   ArrowRight,
   Droplets,
@@ -6,26 +7,64 @@ import {
   Settings,
   Sparkles,
   CheckCircle2,
-  Clock,
-  Users,
-  ShieldCheck,
   Factory,
   Cog,
   Boxes,
   Workflow,
-  MapPin
+  MapPin,
+  Check
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import navLogo from '../../assets/perla-nav-logo.png';
-import footerLogo from '../../assets/perla-footer-logo.png';
+import { PublicLayout, PublicPageProps } from './PublicLayout';
+import whyPerlaLightBlue from '../../assets/why-perla-lightblue.jpg';
+import qualityConsistencyImg from '../../assets/quality-consistency.jpg';
+import qualityDetailImg from '../../assets/quality-detail.jpg';
+import qualitySatisfactionImg from '../../assets/quality-satisfaction.jpg';
 
-interface LandingPageProps {
-  onOpenLogin: () => void;
-  onNavigateErp: () => void;
-  isLoggedIn: boolean;
-}
+export const LandingPage: React.FC<PublicPageProps> = ({ onOpenLogin, onNavigateErp, isLoggedIn }) => {
+  const { hash } = useLocation();
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin, onNavigateErp, isLoggedIn }) => {
+  useEffect(() => {
+    if (hash) {
+      const target = document.getElementById(hash.slice(1));
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+  }, [hash]);
+
+  const [activeQualityIdx, setActiveQualityIdx] = useState(0);
+  const qualityPillars = [
+    {
+      num: '01',
+      title: 'Process Consistency',
+      desc: 'Following organized processing methods to maintain consistent results.',
+      overlayTitle: 'Standardized Dyeing & Washing Control',
+      metric: '100%',
+      metricLabel: 'Quality Fastness',
+      image: qualityConsistencyImg
+    },
+    {
+      num: '02',
+      title: 'Attention to Detail',
+      desc: 'Carefully handling fabric requirements throughout processing.',
+      overlayTitle: 'Precision Inspection at Every Stage',
+      metric: 'Zero',
+      metricLabel: 'Compromise Standard',
+      image: qualityDetailImg
+    },
+    {
+      num: '03',
+      title: 'Customer Satisfaction',
+      desc: 'Prioritizing customer specifications and expectations.',
+      overlayTitle: 'Tailored to Customer Specifications',
+      metric: '98%+',
+      metricLabel: 'On-Time Delivery',
+      image: qualitySatisfactionImg
+    }
+  ];
+  const activeQuality = qualityPillars[activeQualityIdx] || qualityPillars[0];
+
   const [enquiryForm, setEnquiryForm] = useState({
     fullName: '',
     companyName: '',
@@ -52,46 +91,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin, onNavigat
   };
 
   return (
-    <div className="min-h-screen bg-white text-[#111827] font-sans selection:bg-[#1C2B4B] selection:text-white">
-      {/* Top White Navbar */}
-      <nav className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm">
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 max-w-[1400px] mx-auto w-full gap-4">
-          <a href="#" className="flex items-center shrink-0">
-            <img
-              src={navLogo}
-              alt="Perla Textiles Processor"
-              className="h-9 sm:h-11 w-auto object-contain mix-blend-multiply select-none"
-            />
-          </a>
-
-          <div className="flex items-center gap-6 shrink-0">
-            <div className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-600">
-              <a href="#" className="text-slate-900 hover:text-[#1C2B4B] transition">
-                Home
-              </a>
-              <a href="#about" className="hover:text-[#1C2B4B] transition">
-                About Us
-              </a>
-              <a href="#services" className="hover:text-[#1C2B4B] transition">
-                Operations
-              </a>
-              <a href="#contact" className="hover:text-[#1C2B4B] transition">
-                Contact
-              </a>
-            </div>
-
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="px-5 py-2.5 rounded-full bg-[#111827] hover:bg-[#1C2B4B] text-white text-xs font-semibold tracking-wide transition shadow-xs cursor-pointer flex items-center gap-2"
-            >
-              <span>Login to ERP</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </nav>
-
+    <PublicLayout
+      activePage="home"
+      onOpenLogin={onOpenLogin}
+      onNavigateErp={onNavigateErp}
+      isLoggedIn={isLoggedIn}
+    >
       {/* Rounded Full-Width Video Hero Container */}
       <section className="px-4 sm:px-6 pb-16 max-w-[1400px] mx-auto">
         <div className="relative">
@@ -140,7 +145,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin, onNavigat
               </button>
 
               <a
-                href="#about"
+                href="#services"
                 className="px-6 py-2.5 rounded-full border border-white/80 text-white hover:bg-white/15 backdrop-blur-xs text-xs font-semibold tracking-wide transition"
               >
                 Explore Operations
@@ -170,51 +175,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin, onNavigat
                   On-Time Delivery
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* About Section */}
-      <section id="about" className="py-20 sm:py-24 px-8 sm:px-12 lg:px-6 max-w-[1400px] mx-auto border-b border-slate-200">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
-          <div className="lg:col-span-4">
-            <h2 className="text-4xl sm:text-5xl font-medium tracking-tight mb-6">About Perla</h2>
-            <div className="aspect-[4/3] bg-slate-100 mb-6 overflow-hidden">
-              <img
-                src="/factory-bg.jpg"
-                alt="Team"
-                className="w-full h-full object-cover grayscale opacity-90"
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-4 text-center border-t border-b border-slate-200 py-6">
-              <div>
-                <div className="text-xl font-bold">100%</div>
-                <div className="text-[10px] text-slate-500 uppercase tracking-wider mt-1">Quality Fastness</div>
-              </div>
-              <div className="border-l border-slate-200">
-                <div className="text-xl font-bold">5M+</div>
-                <div className="text-[10px] text-slate-500 uppercase tracking-wider mt-1">Pcs Processed</div>
-              </div>
-              <div className="border-l border-slate-200">
-                <div className="text-xl font-bold">98%+</div>
-                <div className="text-[10px] text-slate-500 uppercase tracking-wider mt-1">On-time delivery</div>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-8 flex flex-col justify-between">
-            <div>
-              <p className="text-xl sm:text-2xl text-slate-600 font-light leading-relaxed max-w-2xl">
-                Discover how to unlock unparalleled operational efficiency. Achieve significant cost savings, and make smarter, data-driven business decisions that propel your textile organization forward.
-              </p>
-            </div>
-            <div className="aspect-video bg-slate-100 mt-12 overflow-hidden">
-              <img
-                src="/factory-bg.jpg"
-                alt="Operations"
-                className="w-full h-full object-cover grayscale opacity-90"
-              />
             </div>
           </div>
         </div>
@@ -265,47 +225,93 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin, onNavigat
         </div>
       </section>
 
-      {/* 04. Why Choose Perla */}
+      {/* Why Choose Perla */}
       <section id="why-perla" className="py-20 sm:py-24 px-8 sm:px-12 lg:px-6 max-w-[1400px] mx-auto">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 mb-16">
-          <div>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight max-w-2xl leading-tight">
-              Why Businesses Choose Perla Textiles Processor
-            </h2>
-          </div>
-          <p className="text-sm text-slate-500 max-w-md leading-relaxed">
-            We combine industry experience, efficient processing methods and a customer-focused approach to deliver dependable textile processing solutions.
-          </p>
+        <div className="mb-12 max-w-xl">
+          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight text-slate-900 leading-[1.08]">
+            Why Businesses Choose
+            <span className="block text-slate-400 mt-1">
+              Perla Textiles Processor
+            </span>
+          </h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-          <div className="border-t border-slate-200 pt-6">
-            <CheckCircle2 className="w-7 h-7 mb-5 text-[#1C2B4B]" />
-            <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Cost-Effective Processing</h4>
-            <p className="text-sm text-slate-500 leading-relaxed">
-              Efficient resource management and streamlined operations help reduce unnecessary processing costs.
-            </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {/* Card 1: Light Card with Icon & Stat */}
+          <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-6 sm:p-7 flex flex-col justify-between min-h-[300px] sm:min-h-[330px]">
+            <div>
+              <div className="flex items-start justify-between gap-4 mb-4">
+                <h4 className="text-lg sm:text-xl font-medium tracking-tight text-slate-900 leading-snug">
+                  Cost-Effective
+                  <span className="block">Processing</span>
+                </h4>
+                <div className="w-10 h-10 rounded-full bg-white border border-slate-200/80 shadow-2xs flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-4 h-4 text-[#1C2B4B]" />
+                </div>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-500 leading-relaxed max-w-xs">
+                Efficient resource management and streamlined operations help reduce unnecessary processing costs.
+              </p>
+            </div>
+
+            <div className="flex items-baseline gap-3 pt-8">
+              <span className="text-4xl font-semibold tracking-tight text-slate-900">100%</span>
+              <div className="text-xs font-medium text-slate-500 leading-tight">
+                Consistent
+                <span className="block">Quality.</span>
+              </div>
+            </div>
           </div>
-          <div className="border-t border-slate-200 pt-6">
-            <Clock className="w-7 h-7 mb-5 text-[#1C2B4B]" />
-            <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Timely Delivery</h4>
-            <p className="text-sm text-slate-500 leading-relaxed">
-              Organized workflows and production planning help us maintain efficient processing schedules and meet delivery commitments.
-            </p>
+
+          {/* Card 2: Ultra-Realistic Light-Blue Textile Visual Card */}
+          <div className="relative rounded-2xl overflow-hidden bg-sky-200 text-white p-6 sm:p-7 flex flex-col justify-between min-h-[300px] sm:min-h-[330px] shadow-xs">
+            <img
+              src={whyPerlaLightBlue}
+              alt="Light blue woven fabric textile finishing"
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(28, 43, 75, 0.34) 0%, rgba(28, 43, 75, 0.10) 58%, rgba(28, 43, 75, 0) 100%)'
+              }}
+            />
+
+            <div className="relative z-10 max-w-[85%]">
+              <h4 className="text-lg sm:text-xl font-medium tracking-tight text-white leading-snug mb-3 drop-shadow-2xs">
+                Customer-Focused
+                <span className="block">Approach</span>
+              </h4>
+              <p className="text-xs sm:text-sm text-white/95 leading-relaxed drop-shadow-2xs">
+                We understand individual customer requirements and provide processing solutions tailored to their fabric and production needs.
+              </p>
+            </div>
+
+            <div className="relative z-10 pt-8">
+              <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-white text-slate-800 text-[11px] font-semibold shadow-sm">
+                <strong className="font-bold mr-1">5M+</strong> Pcs Processed
+              </span>
+            </div>
           </div>
-          <div className="border-t border-slate-200 pt-6">
-            <Users className="w-7 h-7 mb-5 text-[#1C2B4B]" />
-            <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Customer-Focused Approach</h4>
-            <p className="text-sm text-slate-500 leading-relaxed">
-              We understand individual customer requirements and provide processing solutions tailored to their fabric and production needs.
-            </p>
-          </div>
-          <div className="border-t border-slate-200 pt-6">
-            <ShieldCheck className="w-7 h-7 mb-5 text-[#1C2B4B]" />
-            <h4 className="text-sm font-bold uppercase tracking-wider mb-3">Consistent Quality</h4>
-            <p className="text-sm text-slate-500 leading-relaxed">
-              We emphasize process control and attention to detail to maintain consistent quality throughout every stage of textile processing.
-            </p>
+
+          {/* Card 3: Deep Brand Blue Metric & Bar Visual Card */}
+          <div className="bg-[#1C2B4B] text-white rounded-2xl p-6 sm:p-7 flex flex-col justify-between min-h-[300px] sm:min-h-[330px] shadow-xs">
+            <div>
+              <div className="text-4xl font-semibold tracking-tight leading-none">98%+</div>
+              <p className="text-xs sm:text-sm text-blue-100/85 leading-relaxed mt-3 max-w-xs">
+                Timely delivery backed by organized workflows, consistent quality &amp; process control at every stage.
+              </p>
+            </div>
+
+            <div className="flex items-end justify-between gap-2.5 h-28 pt-6" aria-hidden="true">
+              <div className="flex-1 h-[54%] rounded-lg bg-white" />
+              <div className="flex-1 h-[76%] rounded-lg bg-white/20" />
+              <div className="flex-1 h-[42%] rounded-lg bg-white" />
+              <div className="flex-1 h-[96%] rounded-lg bg-white/20" />
+              <div className="flex-1 h-[62%] rounded-lg bg-white" />
+              <div className="flex-1 h-[84%] rounded-lg bg-white/20" />
+            </div>
           </div>
         </div>
       </section>
@@ -426,50 +432,124 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin, onNavigat
         </div>
       </section>
 
-      {/* 07. Quality & Commitment */}
-      <section id="quality" className="py-20 sm:py-24 px-8 sm:px-12 lg:px-6 max-w-[1400px] mx-auto border-b border-slate-200">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-          <div className="lg:col-span-5">
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight leading-tight mb-6">
-              Committed to Quality at Every Stage
-            </h2>
-            <p className="text-sm text-slate-500 leading-relaxed">
+      {/* Quality & Commitment */}
+      <section id="quality" className="bg-slate-100/75 border-y border-slate-200 py-20 sm:py-24 px-8 sm:px-12 lg:px-6">
+        <div className="max-w-[1400px] mx-auto">
+          {/* Top Header Row */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10 sm:mb-12">
+            <div>
+              <h2 className="text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight text-slate-900 leading-[1.08] max-w-xl">
+                Committed to Quality at Every Stage
+              </h2>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-500 max-w-md text-left leading-relaxed">
               At Perla Textiles Processor, quality is an essential part of our textile processing approach. We focus on understanding customer specifications, maintaining process consistency and paying attention to every stage of production.
             </p>
           </div>
 
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-8">
-            <div className="border-t border-slate-200 pt-6">
-              <h4 className="text-sm font-bold uppercase tracking-wider text-[#1C2B4B] mb-2">Process Consistency</h4>
-              <p className="text-sm text-slate-500 leading-relaxed">
-                Following organized processing methods to maintain consistent results.
-              </p>
+          {/* Two-Column Interactive Showcase */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* Left: Numbered Pillars Stack */}
+            <div className="lg:col-span-6 flex flex-col gap-3.5 sm:gap-4">
+              {qualityPillars.map((pillar, idx) => {
+                const isActive = idx === activeQualityIdx;
+                return (
+                  <button
+                    key={pillar.num}
+                    type="button"
+                    onClick={() => setActiveQualityIdx(idx)}
+                    onMouseEnter={() => setActiveQualityIdx(idx)}
+                    className={`w-full flex-1 min-h-[104px] sm:min-h-[120px] rounded-2xl bg-white px-5 sm:px-7 py-6 sm:py-7 flex items-center gap-6 sm:gap-8 text-left transition-all cursor-pointer border ${
+                      isActive
+                        ? 'border-[#1C2B4B]/25 shadow-md'
+                        : 'border-slate-200/80 hover:border-slate-300 shadow-2xs'
+                    }`}
+                  >
+                    <span
+                      className={`text-4xl sm:text-5xl font-light tracking-tighter leading-none shrink-0 tabular-nums transition-colors ${
+                        isActive ? 'text-[#1C2B4B]' : 'text-slate-300'
+                      }`}
+                    >
+                      {pillar.num}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h4
+                        className={`text-sm sm:text-base font-semibold tracking-tight transition-colors ${
+                          isActive ? 'text-[#1C2B4B]' : 'text-slate-700'
+                        }`}
+                      >
+                        {pillar.title}
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                        {pillar.desc}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-            <div className="border-t border-slate-200 pt-6">
-              <h4 className="text-sm font-bold uppercase tracking-wider text-[#1C2B4B] mb-2">Attention to Detail</h4>
-              <p className="text-sm text-slate-500 leading-relaxed">
-                Carefully handling fabric requirements throughout processing.
-              </p>
-            </div>
-            <div className="border-t border-slate-200 pt-6">
-              <h4 className="text-sm font-bold uppercase tracking-wider text-[#1C2B4B] mb-2">Customer Satisfaction</h4>
-              <p className="text-sm text-slate-500 leading-relaxed">
-                Prioritizing customer specifications and expectations.
-              </p>
-            </div>
-            <div className="border-t border-slate-200 pt-6">
-              <h4 className="text-sm font-bold uppercase tracking-wider text-[#1C2B4B] mb-2">Continuous Improvement</h4>
-              <p className="text-sm text-slate-500 leading-relaxed">
-                Working towards better operational efficiency and processing quality.
-              </p>
+
+            {/* Right: Visual Feature Card with Inset Metric Badge */}
+            <div className="lg:col-span-6">
+              <div className="h-full bg-white rounded-3xl border border-slate-200/80 shadow-sm p-2.5 sm:p-3 flex flex-col justify-between">
+                <div className="relative flex-1 min-h-[280px] sm:min-h-[340px] rounded-2xl overflow-hidden bg-[#1C2B4B]/10">
+                  {qualityPillars.map((pillar, idx) => (
+                    <img
+                      key={pillar.num}
+                      src={pillar.image}
+                      alt={pillar.title}
+                      className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
+                        idx === activeQualityIdx ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                      }`}
+                    />
+                  ))}
+
+                  {/* Deep navy gradient for crisp white text contrast across all photos */}
+                  <div
+                    className="absolute inset-0 pointer-events-none"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(28, 43, 75, 0.12) 0%, rgba(17, 24, 39, 0.80) 100%)'
+                    }}
+                  />
+
+                  {/* Bottom-Left Overlay Heading */}
+                  <div className="relative z-10 h-full flex items-end p-5 sm:p-7">
+                    <h3 className="text-xl sm:text-2xl lg:text-3xl font-medium text-white tracking-tight leading-snug max-w-[70%] pb-2 sm:pb-0">
+                      {activeQuality.overlayTitle}
+                    </h3>
+                  </div>
+
+                  {/* Bottom-Right Inset White Floating Badge */}
+                  <div className="absolute -right-[2px] -bottom-[2px] z-20 bg-white rounded-tl-2xl sm:rounded-tl-3xl px-5 sm:px-6 pt-4 pb-3.5 min-w-[155px] sm:min-w-[180px]">
+                    <div className="text-2xl sm:text-3xl font-semibold text-[#1C2B4B] tracking-tight leading-none">
+                      {activeQuality.metric}
+                    </div>
+                    <div className="flex items-center justify-between gap-3 mt-2.5">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {activeQuality.metricLabel}
+                      </span>
+                      <span className="w-4 h-4 rounded-full bg-[#1C2B4B] text-white flex items-center justify-center shrink-0">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Lower Caption Strip */}
+                <div className="px-3.5 sm:px-4 pt-3.5 pb-1.5 text-xs">
+                  <span className="text-slate-600 font-medium">{activeQuality.desc}</span>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="mt-16 pt-12 border-t border-slate-200 text-center">
-          <p className="text-xl sm:text-2xl lg:text-3xl font-medium tracking-tight text-[#1C2B4B] max-w-4xl mx-auto">
-            "Every fabric deserves attention. Every process deserves precision. Every customer deserves our commitment."
-          </p>
+          <div className="mt-14 pt-10 border-t border-slate-200 text-center">
+            <p className="text-xl sm:text-2xl lg:text-3xl font-medium tracking-tight text-[#1C2B4B] max-w-4xl mx-auto">
+              "Every fabric deserves attention. Every process deserves precision. Every customer deserves our commitment."
+            </p>
+          </div>
         </div>
       </section>
 
@@ -615,7 +695,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin, onNavigat
 
               <button
                 type="submit"
-                className="px-6 py-3 rounded-full bg-[#1C2B4B] hover:bg-slate-900 text-white text-xs font-bold uppercase tracking-wider transition inline-flex items-center gap-2 cursor-pointer"
+                className="px-6 py-3 rounded-full bg-black hover:bg-neutral-800 text-white text-xs font-bold uppercase tracking-wider transition inline-flex items-center gap-2 cursor-pointer"
               >
                 <span>Send Enquiry</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -624,48 +704,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin, onNavigat
           </div>
         </div>
       </section>
-
-      {/* Footer */}
-      <footer className="bg-black text-white">
-        <div className="py-14 px-8 sm:px-12 lg:px-6 max-w-[1400px] mx-auto">
-          <div className="flex flex-col md:flex-row justify-between items-center gap-8 mb-14">
-            <div className="flex items-center justify-center md:justify-start w-full md:w-auto">
-              <img
-                src={footerLogo}
-                alt="Perla Textiles Processor"
-                className="h-28 sm:h-36 md:h-44 w-auto object-contain mix-blend-screen select-none"
-              />
-            </div>
-
-            <div className="flex justify-center md:justify-start gap-12 sm:gap-16 text-xs text-slate-300 w-full md:w-auto">
-              <div className="space-y-2 text-left">
-                <div className="font-bold uppercase tracking-wider text-white mb-4">India</div>
-                <p>Thirumudivakkam, Chennai</p>
-                <p>Tamil Nadu, 600132</p>
-              </div>
-              <div className="space-y-2 text-left">
-                <div className="font-bold uppercase tracking-wider text-white mb-4">Contact</div>
-                <p>info@perlatextiles.com</p>
-                <p>+91 98400 12345</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row justify-between items-center text-xs text-slate-400 border-t border-white/15 pt-8">
-            <div className="flex flex-wrap justify-center sm:justify-start gap-6 mb-4 sm:mb-0">
-              <a href="#about" className="hover:text-white transition">About</a>
-              <a href="#features" className="hover:text-white transition">Features</a>
-              <a href="#impact" className="hover:text-white transition">Impact</a>
-            </div>
-            <div className="flex flex-wrap justify-center sm:justify-end gap-6">
-              <a href="#" className="hover:text-white transition">SEE MAPS ↗</a>
-              <a href="#" className="hover:text-white transition">VIEW DIRECTIONS ↗</a>
-              <a href="#" className="hover:text-white transition">EXPLORE MORE ↗</a>
-            </div>
-          </div>
-        </div>
-      </footer>
-    </div>
+    </PublicLayout>
   );
 };
 
