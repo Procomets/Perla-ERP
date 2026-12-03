@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Sidebar } from './components/layout/Sidebar';
@@ -115,6 +115,7 @@ interface ErpLayoutProps {
   onAddChemicalEntry: (entry: ChemicalEntry) => void;
   onAddVendor: (v: Vendor) => void;
   onAddItem: (item: InventoryItem) => void;
+  onModuleActive?: (moduleId: string) => void;
 }
 
 const ErpLayout: React.FC<ErpLayoutProps> = (props) => {
@@ -125,7 +126,8 @@ const ErpLayout: React.FC<ErpLayoutProps> = (props) => {
 
   useEffect(() => {
     setIsMobileMenuOpen(false);
-  }, [moduleId]);
+    props.onModuleActive?.(moduleId);
+  }, [moduleId, props.onModuleActive]);
 
   // If not logged in and trying to access ERP, redirect to login
   if (!user) {
@@ -284,7 +286,10 @@ const AppContent: React.FC = () => {
   const [approvedPoLineIds, setApprovedPoLineIds] = useState<string[]>([]);
   const [invoicedPoLineIds, setInvoicedPoLineIds] = useState<string[]>([]);
 
+  const loadedSlicesRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
+    loadedSlicesRef.current.clear();
     if (!user) return;
 
     if (isDemoMode) {
@@ -298,21 +303,58 @@ const AppContent: React.FC = () => {
       setEbEntries(INITIAL_EB_ENTRIES);
       setTransportExpenses(INITIAL_TRANSPORT);
       setApprovedPoLineIds(['pol-1']);
-      return;
     }
-
-    // Live mode: fetch concurrently from Firestore via services in background
-    Promise.allSettled([
-      POService.getPurchaseOrders({}, { page: 1, pageSize: 500 }, false).then((res) => setPos(res.pos || [])),
-      VendorService.getVendors({}, { page: 1, pageSize: 500 }, false).then((res) => setVendors(res.vendors || [])),
-      InwardService.getInwardEntries({}, { page: 1, pageSize: 500 }, false).then((res) => setInwards(res.inwards || [])),
-      OutwardService.getOutwardEntries({}, { page: 1, pageSize: 500 }, false).then((res) => setOutwards(res.outwards || [])),
-      InvoiceService.getInvoices({}, { page: 1, pageSize: 500 }, false).then((res) => setInvoices(res.invoices || [])),
-      StatementService.getApprovedPoLineIds(false).then((ids) => setApprovedPoLineIds(ids || []))
-    ]).catch((err) => {
-      console.warn('Background sync error:', err);
-    });
   }, [user, isDemoMode]);
+
+  const ensureSlicesForModule = useCallback(
+    (moduleId: string) => {
+      if (!user || isDemoMode) return;
+
+      const moduleSliceMap: Record<string, string[]> = {
+        po: ['pos', 'vendors', 'inwards', 'outwards'],
+        inward: ['pos', 'inwards', 'vendors'],
+        outward: ['pos', 'inwards', 'outwards', 'vendors'],
+        statement: ['pos', 'inwards', 'outwards', 'vendors', 'approvals'],
+        invoices: ['invoices', 'pos', 'vendors', 'approvals'],
+        'sample-po': ['vendors'],
+        sample: ['vendors'],
+        'sample-outward': ['vendors'],
+        'sample-statement': ['vendors'],
+        'sample-invoice': ['vendors']
+      };
+
+      const needed = moduleSliceMap[moduleId] || [];
+      const toFetch = needed.filter((slice) => !loadedSlicesRef.current.has(slice));
+      if (toFetch.length === 0) return;
+
+      toFetch.forEach((slice) => loadedSlicesRef.current.add(slice));
+
+      const tasks: Promise<unknown>[] = [];
+      if (toFetch.includes('pos')) {
+        tasks.push(POService.getPurchaseOrders({}, { page: 1, pageSize: 500 }, false).then((res) => setPos(res.pos || [])));
+      }
+      if (toFetch.includes('vendors')) {
+        tasks.push(VendorService.getVendors({}, { page: 1, pageSize: 500 }, false).then((res) => setVendors(res.vendors || [])));
+      }
+      if (toFetch.includes('inwards')) {
+        tasks.push(InwardService.getInwardEntries({}, { page: 1, pageSize: 500 }, false).then((res) => setInwards(res.inwards || [])));
+      }
+      if (toFetch.includes('outwards')) {
+        tasks.push(OutwardService.getOutwardEntries({}, { page: 1, pageSize: 500 }, false).then((res) => setOutwards(res.outwards || [])));
+      }
+      if (toFetch.includes('invoices')) {
+        tasks.push(InvoiceService.getInvoices({}, { page: 1, pageSize: 500 }, false).then((res) => setInvoices(res.invoices || [])));
+      }
+      if (toFetch.includes('approvals')) {
+        tasks.push(StatementService.getApprovedPoLineIds(false).then((ids) => setApprovedPoLineIds(ids || [])));
+      }
+
+      Promise.allSettled(tasks).catch((err) => {
+        console.warn('On-demand module sync error:', err);
+      });
+    },
+    [user, isDemoMode]
+  );
 
   // Callbacks for operational data
   const handleAddPo = (newPo: PurchaseOrder) => setPos((prev) => [newPo, ...prev]);
@@ -471,6 +513,7 @@ const AppContent: React.FC = () => {
             onAddChemicalEntry={handleAddChemicalEntry}
             onAddVendor={handleAddVendor}
             onAddItem={handleAddItem}
+            onModuleActive={ensureSlicesForModule}
           />
         } 
       />
