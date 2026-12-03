@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "firebase deploy --only firestore:rules": "perla-erp-efafc"
+  },
+  "targets": {},
+  "etags": {}
+}
