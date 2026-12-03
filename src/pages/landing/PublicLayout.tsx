@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
-import navLogo from '../../assets/perla-nav-logo.png';
+import navLogo from '../../assets/perla-nav-logo.jpg';
 import footerLogo from '../../assets/perla-footer-logo.png';
 import footerFabricTexture from '../../assets/footer-fabric-texture.jpg';
 import footerFringeBorder from '../../assets/footer-fringe-border.png';
