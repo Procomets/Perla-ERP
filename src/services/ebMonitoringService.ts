@@ -10,7 +10,7 @@ import {
   orderBy,
   runTransaction
 } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { auth, db } from '../config/firebase';
 import {
   EBReadingRecord,
   CreateEBReadingPayload,
@@ -433,7 +433,10 @@ export class EBMonitoringService {
     try {
       const readingDocRef = doc(db, 'eb_readings', id);
       await deleteDoc(readingDocRef);
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.code === 'permission-denied' && auth.currentUser) {
+        throw new Error('Firebase permission denied while deleting EB reading. Ensure updated firestore.rules are deployed.');
+      }
       console.warn('Firestore deleteDoc failed for eb_readings, updating cache:', err);
     }
 

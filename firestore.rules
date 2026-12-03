@@ -2,346 +2,329 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions for auth & roles
+    // =========================================================================
+    // Helper Functions (safe against missing fields in token or user docs)
+    // =========================================================================
+
     function isAuthenticated() {
       return request.auth != null;
     }
 
+    function userDocExists() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Blocks deactivated ERP users at the database layer while allowing valid
+    // signed-in users (including Admin Auth accounts without a users/{uid} doc).
+    function isActiveUser() {
+      return isAuthenticated() && (
+        !userDocExists() ||
+        (
+          (!('isActive' in userData()) || userData().isActive != false) &&
+          (!('active' in userData()) || userData().active != false)
+        )
+      );
+    }
+
     function getUserRole() {
-      return request.auth.token.role != null 
-        ? request.auth.token.role 
-        : get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+      return ('role' in request.auth.token && request.auth.token.role is string)
+        ? request.auth.token.role
+        : (
+            userDocExists() && 'role' in userData() && userData().role is string
+              ? userData().role
+              : ''
+          );
     }
 
     function isAdmin() {
-      return isAuthenticated() && (getUserRole() == 'Admin' || getUserRole() == 'admin');
+      return isActiveUser() && (
+        getUserRole().lower() == 'admin' ||
+        (userDocExists() && (
+          ('designation' in userData() && userData().designation is string && (
+            userData().designation.lower() == 'admin' ||
+            userData().designation.lower() == 'managing director'
+          )) ||
+          ('permittedModules' in userData() &&
+            userData().permittedModules is list &&
+            '*' in userData().permittedModules)
+        ))
+      );
     }
 
-    function isManager() {
-      return isAuthenticated() && (getUserRole() == 'Manager' || getUserRole() == 'manager');
-    }
-
-    function isSupervisor() {
-      return isAuthenticated() && (getUserRole() == 'Supervisor' || getUserRole() == 'supervisor');
-    }
-
-    function isAuthorizedUser() {
-      return isAdmin() || isManager();
-    }
-
+    // =========================================================================
     // Users Collection (prevent self privilege escalation)
+    // =========================================================================
     match /users/{userId} {
       allow read: if isAuthenticated();
       allow create, delete: if isAdmin();
       allow update: if isAdmin() || (
-        isAuthenticated() &&
+        isActiveUser() &&
         request.auth.uid == userId &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'role', 'designation', 'permissions', 'permittedModules', 'active'
+          'role', 'designation', 'permissions', 'permittedModules', 'active', 'isActive'
         ])
       );
     }
 
-    // Vendors Collection
+    // =========================================================================
+    // Vendors & Contacts
+    // =========================================================================
     match /vendors/{vendorId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthorizedUser();
-      allow delete: if isAdmin();
+      allow read, write: if isActiveUser();
 
-      // Contacts Subcollection
       match /contacts/{contactId} {
-        allow read: if isAuthenticated();
-        allow create, update: if isAuthorizedUser();
-        allow delete: if isAdmin();
+        allow read, write: if isActiveUser();
       }
 
-      // Documents Subcollection
       match /documents/{documentId} {
-        allow read: if isAuthenticated();
-        allow create, update: if isAuthorizedUser();
-        allow delete: if isAdmin();
+        allow read, write: if isActiveUser();
       }
     }
 
-    // Vendor Audit Logs (Immutable)
-    match /vendor_audit_logs/{auditId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthorizedUser();
-      allow update, delete: if false;
-    }
-
-    // Vendor Counters
     match /vendor_counters/{counterId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
 
-    // Purchase Orders Collection
+    match /vendor_audit_logs/{auditId} {
+      allow read, create: if isActiveUser();
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // Purchase Orders
+    // =========================================================================
     match /purchase_orders/{poId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthorizedUser();
-      allow delete: if isAdmin();
+      allow read, write: if isActiveUser();
     }
 
-    // Purchase Order Counters
     match /purchase_order_counters/{counterId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
 
-    // PO Counters (po_counters)
     match /po_counters/{counterId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
 
-    // Purchase Order Audit Logs (Immutable)
-    match /purchase_order_audit_logs/{auditId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthorizedUser();
-      allow update, delete: if false;
-    }
-
-    // Purchase Order Amendments
     match /purchase_order_amendments/{amendmentId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
 
-    // Inward Entries Collection
-    match /inward_entries/{inwardId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthorizedUser();
-      allow delete: if isAdmin(); // Admin only delete permission
-
-      // Subcollection: lines
-      match /lines/{lineId} {
-        allow read: if isAuthenticated();
-        allow create, update: if isAuthorizedUser();
-        allow delete: if isAdmin();
-      }
-    }
-
-    // Inward Counters
-    match /inward_counters/{counterId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthorizedUser();
-    }
-
-    // Inward Audit Logs
-    match /inward_audit_logs/{auditId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthorizedUser();
-      allow update, delete: if false; // Immutable audit log
-    }
-
-    // Outward Entries Collection
-    match /outward_entries/{outwardId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthorizedUser();
-      allow delete: if isAdmin(); // Admin only delete permission for drafts
-
-      // Subcollection: lines
-      match /lines/{lineId} {
-        allow read: if isAuthenticated();
-        allow create, update: if isAuthorizedUser();
-        allow delete: if isAdmin();
-      }
-    }
-
-    // Outward Counters
-    match /outward_counters/{counterId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthorizedUser();
-    }
-
-    // Outward Audit Logs (Immutable)
-    match /outward_audit_logs/{auditId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthorizedUser();
-      allow update, delete: if false; // Immutable audit log
-    }
-
-    // Employee Master Collection
-    match /employeeMaster/{empId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthorizedUser();
-      allow delete: if isAdmin();
-    }
-
-    // Attendance Collection
-    match /attendance/{attendanceId} {
-      allow read, write: if isAuthenticated();
-    }
-
-    // General Settings Collection
-    match /generalSettings/{settingId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthorizedUser();
-    }
-
-    // Salary Sheets Collection
-    match /salarySheets/{salarySheetId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthorizedUser();
-    }
-
-    // Invoice Approvals (Statement Reconciliation & Invoice Module)
-    match /invoice_approvals/{approvalId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthorizedUser();
-      allow delete: if isAdmin();
-    }
-
-    // Invoices Collection
-    match /invoices/{invoiceId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthorizedUser();
-      allow update: if isAuthorizedUser();
-      allow delete: if isAdmin();
-
-      // Subcollection: lines
-      match /lines/{lineId} {
-        allow read: if isAuthenticated();
-        allow create, update: if isAuthorizedUser();
-        allow delete: if isAdmin();
-      }
-    }
-
-    // Invoice Number Counters
-    match /invoice_counters/{counterId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthorizedUser();
-    }
-
-    // Invoice Audit Logs (Immutable)
-    match /invoice_audit_logs/{auditId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthorizedUser();
-      allow update, delete: if false; // Immutable audit log
-    }
-
-    // Company Invoice Settings
-    match /invoice_settings/{settingId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin();
-    }
-
-    // Item Master Collection
-    match /items/{itemId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthorizedUser();
-      allow delete: if isAdmin();
-    }
-
-    // Chemical Details Collection
-    match /chemical_details/{itemId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthorizedUser();
-      allow delete: if isAdmin();
-    }
-
-    // Item Categories Collection
-    match /item_categories/{categoryId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthorizedUser();
-      allow delete: if isAdmin();
-    }
-
-    // Units of Measure Collection
-    match /units_of_measure/{unitId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthorizedUser();
-      allow delete: if isAdmin();
-    }
-
-    // Item Audit Logs (Immutable)
-    match /item_audit_logs/{auditId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthorizedUser();
+    match /purchase_order_audit_logs/{auditId} {
+      allow read, create: if isActiveUser();
       allow update, delete: if false;
     }
 
-    // EB Readings Collection
+    // =========================================================================
+    // Inward Entries
+    // =========================================================================
+    match /inward_entries/{inwardId} {
+      allow read, write: if isActiveUser();
+
+      match /lines/{lineId} {
+        allow read, write: if isActiveUser();
+      }
+    }
+
+    match /inward_counters/{counterId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /inward_audit_logs/{auditId} {
+      allow read, create: if isActiveUser();
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // Outward Entries
+    // =========================================================================
+    match /outward_entries/{outwardId} {
+      allow read, write: if isActiveUser();
+
+      match /lines/{lineId} {
+        allow read, write: if isActiveUser();
+      }
+    }
+
+    match /outward_counters/{counterId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /outward_audit_logs/{auditId} {
+      allow read, create: if isActiveUser();
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // Employee Master, Attendance, Salary & Settings
+    // =========================================================================
+    match /employeeMaster/{empId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /attendance/{attendanceId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /salarySheets/{salarySheetId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /generalSettings/{settingId} {
+      allow read, write: if isActiveUser();
+    }
+
+    // =========================================================================
+    // Invoice Approvals & Invoices
+    // =========================================================================
+    match /invoice_approvals/{approvalId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /invoices/{invoiceId} {
+      allow read, write: if isActiveUser();
+
+      match /lines/{lineId} {
+        allow read, write: if isActiveUser();
+      }
+    }
+
+    match /invoice_counters/{counterId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /invoice_settings/{settingId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /invoice_audit_logs/{auditId} {
+      allow read, create: if isActiveUser();
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // Item Master, Chemical Details, Categories & Units
+    // =========================================================================
+    match /items/{itemId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /chemical_details/{itemId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /item_categories/{categoryId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /units_of_measure/{unitId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /item_audit_logs/{auditId} {
+      allow read, create: if isActiveUser();
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
+    // EB Readings
+    // =========================================================================
     match /eb_readings/{readingId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
 
-    // EB Sequence Counters
     match /eb_counters/{counterId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
 
+    // =========================================================================
     // Vehicle Master & Daily Monitoring
+    // =========================================================================
     match /vehicles/{vehicleId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
+
     match /vehicle_daily_entries/{entryId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
+
     match /daily_expense_vehicle_monitor/{entryId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
+
     match /vehicle_counters/{counterId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
 
+    // =========================================================================
     // Sample Process Collections
-    match /sample_pos/{docId} {
-      allow read, create, update: if isAuthenticated();
-      allow delete: if isAdmin();
+    // =========================================================================
+    match /sample_po_inwards/{docId} {
+      allow read, write: if isActiveUser();
     }
-    match /sample_outwards/{docId} {
-      allow read, create, update: if isAuthenticated();
-      allow delete: if isAdmin();
+
+    match /sample_po_outwards/{docId} {
+      allow read, write: if isActiveUser();
     }
+
     match /sample_invoices/{docId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthorizedUser();
-      allow delete: if isAdmin();
-    }
-    match /sample_po_counters/{counterId} {
-      allow read, write: if isAuthenticated();
-    }
-    match /sample_outward_counters/{counterId} {
-      allow read, write: if isAuthenticated();
-    }
-    match /sample_invoice_counters/{counterId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
 
-    // Warehouse, Purchases, Chemical & Miscellaneous Collections
+    match /sample_counters/{counterId} {
+      allow read, write: if isActiveUser();
+    }
+
+    // =========================================================================
+    // Warehouse, Purchases, Chemical & Miscellaneous
+    // =========================================================================
     match /raw_material_purchases/{docId} {
-      allow read, create, update: if isAuthenticated();
-      allow delete: if isAdmin();
-    }
-    match /purchase_counters/{counterId} {
-      allow read, write: if isAuthenticated();
-    }
-    match /chemical_entries/{docId} {
-      allow read, create, update: if isAuthenticated();
-      allow delete: if isAdmin();
-    }
-    match /chemical_counters/{counterId} {
-      allow read, write: if isAuthenticated();
-    }
-    match /wood_counters/{counterId} {
-      allow read, write: if isAuthenticated();
-    }
-    match /warehouse_stock/{docId} {
-      allow read, write: if isAuthenticated();
-    }
-    match /stock_transactions/{docId} {
-      allow read, write: if isAuthenticated();
-    }
-    match /stock_counters/{counterId} {
-      allow read, write: if isAuthenticated();
-    }
-    match /miscellaneous_entries/{docId} {
-      allow read, create, update: if isAuthenticated();
-      allow delete: if isAdmin();
-    }
-    match /misc_counters/{counterId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isActiveUser();
     }
 
+    match /purchase_counters/{counterId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /chemical_entries/{docId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /chemical_counters/{counterId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /wood_counters/{counterId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /warehouse_stock/{docId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /stock_transactions/{docId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /stock_counters/{counterId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /miscellaneous_entries/{docId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /misc_counters/{counterId} {
+      allow read, write: if isActiveUser();
+    }
+
+    // =========================================================================
     // Deny all unlisted collections by default
+    // =========================================================================
     match /{document=**} {
       allow read, write: if false;
     }

@@ -87,7 +87,7 @@ const COMMON_WASH_TYPES = [
   'Raw Wash / Rinse Wash'
 ];
 
-const COMMON_UNITS = ['PCS', 'KG', 'MTR', 'NOS'];
+const COMMON_UNITS = ['PCS', 'KG', 'MTR', 'BIT', 'NOS'];
 
 function formatVendorAddress(addr?: any): string {
   if (!addr) return '';

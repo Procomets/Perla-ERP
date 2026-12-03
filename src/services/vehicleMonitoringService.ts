@@ -8,7 +8,7 @@ import {
   runTransaction,
   serverTimestamp
 } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { auth, db } from '../config/firebase';
 import {
   VehicleDailyEntry,
   CreateVehicleDailyEntryPayload,
@@ -621,7 +621,10 @@ export class VehicleMonitoringService {
     try {
       const entryDocRef = doc(db, 'vehicle_daily_entries', id);
       await deleteDoc(entryDocRef);
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.code === 'permission-denied' && auth.currentUser) {
+        throw new Error('Firebase permission denied while deleting vehicle daily entry. Ensure updated firestore.rules are deployed.');
+      }
       console.warn('Firestore deleteDoc failed for vehicle daily entry:', err);
     }
 

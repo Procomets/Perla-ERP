@@ -7,7 +7,7 @@ import {
   updateDoc,
   deleteDoc
 } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { auth, db } from '../config/firebase';
 import {
   VehicleRecord,
   CreateVehiclePayload,
@@ -397,7 +397,10 @@ export class VehicleService {
     try {
       const docRef = doc(db, 'vehicles', id);
       await deleteDoc(docRef);
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.code === 'permission-denied' && auth.currentUser) {
+        throw new Error('Firebase permission denied while deleting vehicle. Ensure updated firestore.rules are deployed.');
+      }
       console.warn('Firestore deleteDoc failed for vehicle:', err);
     }
 

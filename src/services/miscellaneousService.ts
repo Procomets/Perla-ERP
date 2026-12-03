@@ -340,8 +340,11 @@ export class MiscellaneousService {
     if (!isDemo) {
       try {
         await deleteDoc(doc(db, COLLECTION_NAME, id));
-      } catch (err) {
-        console.warn('Firestore delete failed for miscellaneous entry:', err);
+      } catch (err: any) {
+        if (err?.code === 'permission-denied') {
+          throw new Error('Firebase permission denied while deleting entry. Ensure updated firestore.rules are deployed.');
+        }
+        throw err;
       }
     }
     const nextCache = this.getCache().filter((e) => e.id !== id);

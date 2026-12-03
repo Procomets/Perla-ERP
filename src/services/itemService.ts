@@ -694,8 +694,11 @@ export class ItemService {
     if (!isDemo) {
       try {
         await deleteDoc(doc(db, 'item_categories', categoryId));
-      } catch (e) {
-        console.warn('Failed to delete category in Firestore:', e);
+      } catch (e: any) {
+        if (e?.code === 'permission-denied') {
+          throw new Error('Firebase permission denied while deleting category. Ensure updated firestore.rules are deployed.');
+        }
+        throw e;
       }
     }
     const current = await this.getCategories(true);
@@ -810,8 +813,11 @@ export class ItemService {
     if (!isDemo) {
       try {
         await deleteDoc(doc(db, 'units_of_measure', unitId));
-      } catch (e) {
-        console.warn('Failed to delete UOM from Firestore:', e);
+      } catch (e: any) {
+        if (e?.code === 'permission-denied') {
+          throw new Error('Firebase permission denied while deleting unit of measure. Ensure updated firestore.rules are deployed.');
+        }
+        throw e;
       }
     }
     const current = await this.getUnitsOfMeasure(true);
@@ -827,8 +833,11 @@ export class ItemService {
       try {
         await deleteDoc(doc(db, 'items', itemId));
         await deleteDoc(doc(db, 'chemical_details', itemId));
-      } catch (e) {
-        console.warn('Failed to delete item from Firestore:', e);
+      } catch (e: any) {
+        if (e?.code === 'permission-denied') {
+          throw new Error('Firebase permission denied while deleting item. Ensure updated firestore.rules are deployed.');
+        }
+        throw e;
       }
     }
     const cached = safeGetStorage(ITEMS_STORAGE_KEY);

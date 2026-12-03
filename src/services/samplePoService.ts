@@ -464,7 +464,10 @@ export class SamplePoService {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         });
-      } catch (err) {
+      } catch (err: any) {
+        if (err?.code === 'permission-denied') {
+          throw new Error('Firebase permission denied while saving Sample Inward. Ensure updated firestore.rules are deployed.');
+        }
         console.warn('Failed to save Sample PO to Firestore, saved locally:', err);
       }
     }
@@ -555,8 +558,11 @@ export class SamplePoService {
     if (!isDemo) {
       try {
         await deleteDoc(doc(db, SAMPLE_PO_COLLECTION, id));
-      } catch (err) {
-        console.warn('Failed to delete Sample PO in Firestore:', err);
+      } catch (err: any) {
+        if (err?.code === 'permission-denied') {
+          throw new Error('Firebase permission denied while deleting Sample PO. Ensure updated firestore.rules are deployed.');
+        }
+        throw err;
       }
     }
 
@@ -1034,7 +1040,10 @@ export class SamplePoService {
               dispatchStatus: newDispatchStatus,
               updatedAt: serverTimestamp()
             });
-          } catch (err) {
+          } catch (err: any) {
+            if (err?.code === 'permission-denied') {
+              throw new Error('Firebase permission denied while updating Sample Inward on outward delete. Ensure updated firestore.rules are deployed.');
+            }
             console.warn('Failed to rollback Inward in Firestore on outward delete:', err);
           }
         }
@@ -1049,8 +1058,11 @@ export class SamplePoService {
     if (!isDemo) {
       try {
         await deleteDoc(doc(db, SAMPLE_OUTWARD_COLLECTION, id));
-      } catch (err) {
-        console.warn('Failed to delete Sample Outward in Firestore:', err);
+      } catch (err: any) {
+        if (err?.code === 'permission-denied') {
+          throw new Error('Firebase permission denied while deleting Sample Outward. Ensure updated firestore.rules are deployed.');
+        }
+        throw err;
       }
     }
 

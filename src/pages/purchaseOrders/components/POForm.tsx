@@ -1675,6 +1675,7 @@ export const POForm: React.FC<POFormProps> = ({
                         <option value="piece">Pcs</option>
                         <option value="kg">Kg</option>
                         <option value="meter">Mtr</option>
+                        <option value="bit">Bit</option>
                       </select>
                     </div>
                     {isBelowInward && (

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { InwardLine, InwardLineBalance } from '../types/inward';
 
-export const quantityUnitSchema = z.enum(['piece', 'kg', 'meter']);
+export const quantityUnitSchema = z.enum(['piece', 'kg', 'meter', 'bit']);
 
 export const inwardLineInputSchema = z.object({
   inwardLineId: z.string().optional(),

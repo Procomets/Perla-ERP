@@ -903,7 +903,10 @@ export class POService {
       } catch (auditErr) {
         console.warn('Could not write PO audit log:', auditErr);
       }
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.code === 'permission-denied') {
+        throw new Error('Firebase permission denied while saving PO. Ensure updated firestore.rules are deployed.');
+      }
       console.warn('Firestore PO create fallback to local demo store:', err);
     }
 
@@ -1624,28 +1627,33 @@ export class POService {
       );
     }
 
-    try {
-      await deleteDoc(doc(db, 'purchase_orders', poId));
+    if (!isDemo) {
       try {
-        const auditEntry: POAuditLog = {
-          auditId: `audit_${Date.now()}`,
-          poId,
-          poNumber,
-          action: 'cancelled',
-          performedBy: user.uid,
-          performedByName: user.displayName || 'Admin',
-          performedAt: new Date().toISOString(),
-          summary: `Purchase Order ${poNumber} was permanently deleted by Admin.`
-        };
-        await setDoc(
-          doc(collection(db, 'purchase_order_audit_logs')),
-          cleanFirestoreData(auditEntry)
-        );
-      } catch (auditErr) {
-        console.warn('Could not write PO delete audit log:', auditErr);
+        await deleteDoc(doc(db, 'purchase_orders', poId));
+        try {
+          const auditEntry: POAuditLog = {
+            auditId: `audit_${Date.now()}`,
+            poId,
+            poNumber,
+            action: 'cancelled',
+            performedBy: user.uid,
+            performedByName: user.displayName || 'Admin',
+            performedAt: new Date().toISOString(),
+            summary: `Purchase Order ${poNumber} was permanently deleted.`
+          };
+          await setDoc(
+            doc(collection(db, 'purchase_order_audit_logs')),
+            cleanFirestoreData(auditEntry)
+          );
+        } catch (auditErr) {
+          console.warn('Could not write PO delete audit log:', auditErr);
+        }
+      } catch (e: any) {
+        if (e?.code === 'permission-denied') {
+          throw new Error('Firebase permission denied while deleting PO. Ensure updated firestore.rules are deployed.');
+        }
+        throw e;
       }
-    } catch (e) {
-      console.warn('Firestore delete PO fallback:', e);
     }
 
     const local = getLocalDemoPOs().filter((p) => p.id !== poId && p.poId !== poId);

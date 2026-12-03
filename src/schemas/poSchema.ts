@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { POColourLine, QuantityUnit, RateBasis } from '../types/po';
 
-export const quantityUnitSchema = z.enum(['piece', 'kg', 'meter']);
+export const quantityUnitSchema = z.enum(['piece', 'kg', 'meter', 'bit']);
 
 export const rateBasisSchema = z.enum([
   'per_piece',

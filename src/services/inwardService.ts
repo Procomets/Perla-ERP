@@ -953,7 +953,10 @@ export class InwardService {
           performedAt: now,
           summary: `Draft Inward Receipt created for PO ${po.poNumber} with DC No '${customerDcNo}'.`
         });
-      } catch (err) {
+      } catch (err: any) {
+        if (err?.code === 'permission-denied') {
+          throw new Error('Firebase permission denied while saving Inward Receipt. Ensure updated firestore.rules are deployed.');
+        }
         console.warn('Firestore createInwardDraft failed, saving locally:', err);
       }
     }
@@ -1418,20 +1421,27 @@ export class InwardService {
           console.warn('Failed to update PO status during inward deletion:', poErr);
         }
 
-        // Audit log
-        const auditRef = doc(db, 'inward_audit_logs', `audit_${Date.now()}`);
-        await setDoc(auditRef, {
-          auditId: auditRef.id,
-          inwardId,
-          inwardNo: inward.inwardNo || inwardId,
-          action: 'cancelled',
-          performedBy: user.uid,
-          performedByName: user.displayName || 'Admin',
-          performedAt: new Date().toISOString(),
-          summary: `Inward Receipt ${inward.inwardNo || inwardId} deleted by Admin ${user.displayName || 'Admin'}.`
-        });
-      } catch (err) {
-        console.warn('Firestore deleteInwardReceipt failed, deleting locally:', err);
+        // Audit log (best effort after deletion)
+        try {
+          const auditRef = doc(db, 'inward_audit_logs', `audit_${Date.now()}`);
+          await setDoc(auditRef, {
+            auditId: auditRef.id,
+            inwardId,
+            inwardNo: inward.inwardNo || inwardId,
+            action: 'cancelled',
+            performedBy: user.uid,
+            performedByName: user.displayName || 'Admin',
+            performedAt: new Date().toISOString(),
+            summary: `Inward Receipt ${inward.inwardNo || inwardId} deleted by ${user.displayName || 'User'}.`
+          });
+        } catch (auditErr) {
+          console.warn('Could not write Inward delete audit log:', auditErr);
+        }
+      } catch (err: any) {
+        if (err?.code === 'permission-denied') {
+          throw new Error('Firebase permission denied while deleting Inward Receipt. Ensure updated firestore.rules are deployed.');
+        }
+        throw err;
       }
     }
 

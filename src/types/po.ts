@@ -17,8 +17,8 @@ export type POStatus =
   | 'Completed'
   | 'Cancelled';
 
-export type QuantityUnit = 'piece' | 'kg' | 'meter';
-export type UnitType = 'piece' | 'kg' | 'meter';
+export type QuantityUnit = 'piece' | 'kg' | 'meter' | 'bit';
+export type UnitType = 'piece' | 'kg' | 'meter' | 'bit';
 
 export type RateBasis =
   | 'per_piece'

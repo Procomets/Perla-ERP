@@ -1293,9 +1293,22 @@ export class OutwardService {
 
     if (!isDemo) {
       try {
+        // Delete lines subcollection if any exist
+        try {
+          const linesSnap = await getDocs(collection(db, 'outward_entries', outwardId, 'lines'));
+          for (const lDoc of linesSnap.docs) {
+            await deleteDoc(lDoc.ref);
+          }
+        } catch (subErr: any) {
+          if (subErr?.code === 'permission-denied') throw subErr;
+        }
+
         await deleteDoc(doc(db, 'outward_entries', outwardId));
-      } catch (err) {
-        // ignore
+      } catch (err: any) {
+        if (err?.code === 'permission-denied') {
+          throw new Error('Firebase permission denied while deleting Outward Dispatch. Ensure updated firestore.rules are deployed.');
+        }
+        throw err;
       }
     }
 
