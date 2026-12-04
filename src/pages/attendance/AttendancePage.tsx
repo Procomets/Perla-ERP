@@ -1,10 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Users,
   Calendar,
-  Clock,
-  Lock,
-  Unlock,
   Download,
   Printer,
   Search,
@@ -17,8 +13,8 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { EmployeeMaster } from '../../types/employee';
 import { EmployeeService } from '../../services/employeeService';
-import { AttendanceRecord, AttendanceStatus, GeneralSettings } from '../../types/attendance';
-import { AttendanceService, DEFAULT_GENERAL_SETTINGS, calculateShiftStatus } from '../../services/attendanceService';
+import { AttendanceRecord, AttendanceStatus } from '../../types/attendance';
+import { AttendanceService, calculateShiftStatus } from '../../services/attendanceService';
 import { AttendanceTable } from './components/AttendanceTable';
 import { EmployeeMonitor } from './components/EmployeeMonitor';
 import { TodayAttendanceView } from './components/TodayAttendanceView';
@@ -49,9 +45,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = () => {
   // State: Data
   const [employees, setEmployees] = useState<EmployeeMaster[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
-  const [settings, setSettings] = useState<GeneralSettings>(DEFAULT_GENERAL_SETTINGS);
   const [loading, setLoading] = useState<boolean>(true);
-  const [isTimeBlocked, setIsTimeBlocked] = useState<boolean>(false);
 
   // State: Modals & Notices
   const todayDateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -65,18 +59,14 @@ export const AttendancePage: React.FC<AttendancePageProps> = () => {
     setTimeout(() => setNoticeMessage(null), 4000);
   };
 
-  // Fetch employees from employeeMaster and generalSettings
-  const fetchEmployeesAndSettings = async () => {
+  // Fetch employees from employeeMaster
+  const fetchEmployees = async () => {
     try {
-      const [emps, sets] = await Promise.all([
-        EmployeeService.getEmployees(),
-        AttendanceService.getGeneralSettings()
-      ]);
+      const emps = await EmployeeService.getEmployees();
       // Only active employees
       setEmployees(emps.filter((e) => e.employmentStatus === 'Active'));
-      setSettings(sets);
     } catch (err) {
-      console.error('Failed to load initial employees or settings:', err);
+      console.error('Failed to load initial employees:', err);
     }
   };
 
@@ -93,15 +83,9 @@ export const AttendancePage: React.FC<AttendancePageProps> = () => {
     }
   };
 
-  // Live real-time subscription to General Settings + Initial fetch
+  // Initial employee fetch
   useEffect(() => {
-    fetchEmployeesAndSettings();
-    const unsubscribeSettings = AttendanceService.subscribeGeneralSettings((liveSettings) => {
-      setSettings(liveSettings);
-    });
-    return () => {
-      unsubscribeSettings();
-    };
+    fetchEmployees();
   }, []);
 
   useEffect(() => {
@@ -112,47 +96,9 @@ export const AttendancePage: React.FC<AttendancePageProps> = () => {
   const handleRefresh = async () => {
     await Promise.all([
       fetchMonthlyAttendance(),
-      fetchEmployeesAndSettings()
+      fetchEmployees()
     ]);
   };
-
-  // Check timing restriction for non-admin users
-  useEffect(() => {
-    if (isAdmin) {
-      setIsTimeBlocked(false);
-      return;
-    }
-
-    const checkTiming = () => {
-      if (settings.isBlocked) {
-        setIsTimeBlocked(true);
-        return;
-      }
-
-      const start = settings.accessStartTime || '09:00';
-      const end = settings.accessEndTime || '18:00';
-
-      const dateObj = new Date();
-      const currentHours = String(dateObj.getHours()).padStart(2, '0');
-      const currentMinutes = String(dateObj.getMinutes()).padStart(2, '0');
-      const currentTimeStr = `${currentHours}:${currentMinutes}`;
-
-      let blocked = false;
-      if (start < end) {
-        // Standard daytime window, e.g. 09:00 to 18:00
-        blocked = !(currentTimeStr >= start && currentTimeStr <= end);
-      } else {
-        // Overnight window, e.g. 23:00 to 06:00
-        blocked = !(currentTimeStr >= start || currentTimeStr <= end);
-      }
-
-      setIsTimeBlocked(blocked);
-    };
-
-    checkTiming();
-    const interval = setInterval(checkTiming, 30000); // Check every 30 seconds
-    return () => clearInterval(interval);
-  }, [settings, isAdmin]);
 
   // Group employees
   const monthlyEmployees = useMemo(
@@ -352,20 +298,10 @@ export const AttendancePage: React.FC<AttendancePageProps> = () => {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">Attendance Register</h1>
-            {isAdmin ? (
+            {isAdmin && (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 <ShieldCheck className="w-3 h-3" />
                 <span>Admin (Unrestricted Access)</span>
-              </span>
-            ) : isTimeBlocked ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                <Lock className="w-3 h-3" />
-                <span>Locked</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                <Clock className="w-3 h-3" />
-                <span>Window Open ({settings.accessStartTime} - {settings.accessEndTime})</span>
               </span>
             )}
           </div>
@@ -396,20 +332,6 @@ export const AttendancePage: React.FC<AttendancePageProps> = () => {
           </button>
         </div>
       </div>
-
-      {/* Access Restriction Notice Banner for Non-Admin when locked */}
-      {!isAdmin && isTimeBlocked && (
-        <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>
-              <strong>Attendance marking is currently locked.</strong> Entry is only allowed between{' '}
-              <strong>{settings.accessStartTime || '09:00'}</strong> and{' '}
-              <strong>{settings.accessEndTime || '18:00'}</strong>. You may view records in read-only mode.
-            </span>
-          </div>
-        </div>
-      )}
 
       {/* Filter and Month/Year Selector Strip */}
       <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
@@ -447,7 +369,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = () => {
           <button
             type="button"
             onClick={handleRefresh}
-            title="Refresh Attendance Records & Settings"
+            title="Refresh Attendance Records"
             className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -570,8 +492,6 @@ export const AttendancePage: React.FC<AttendancePageProps> = () => {
               attendanceRecords={attendanceRecords}
               currentYear={currentYear}
               currentMonth={currentMonth}
-              isTimeBlocked={isTimeBlocked}
-              isSettingsBlocked={Boolean(settings.isBlocked)}
               isAdmin={Boolean(isAdmin)}
               searchQuery={searchQuery}
               onToggleAttendance={handleToggleAttendance}

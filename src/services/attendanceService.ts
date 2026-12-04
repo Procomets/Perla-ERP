@@ -2,26 +2,16 @@ import {
   collection,
   doc,
   getDocs,
-  getDoc,
   setDoc,
   deleteDoc,
   query,
   where,
-  serverTimestamp,
-  onSnapshot
+  serverTimestamp
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { AttendanceRecord, AttendanceStatus, GeneralSettings } from '../types/attendance';
+import { AttendanceRecord, AttendanceStatus } from '../types/attendance';
 
 export const ATTENDANCE_COLLECTION = 'attendance';
-export const GENERAL_SETTINGS_COLLECTION = 'generalSettings';
-export const GENERAL_SETTINGS_DOC_ID = 'attendance_timing';
-
-export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
-  isBlocked: false,
-  accessStartTime: '09:00',
-  accessEndTime: '18:00'
-};
 
 /**
  * Calculate decimal working hours between timeIn and timeOut (HH:mm)
@@ -328,74 +318,5 @@ export class AttendanceService {
       workingHours: payload.workingHours ?? 0,
       markedBy
     };
-  }
-
-  /**
-   * Fetch General Settings (attendance entry window timings & lock status)
-   */
-  static async getGeneralSettings(): Promise<GeneralSettings> {
-    try {
-      const docRef = doc(db, GENERAL_SETTINGS_COLLECTION, GENERAL_SETTINGS_DOC_ID);
-      const docSnap = await getDoc(docRef);
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        return {
-          isBlocked: data.isBlocked ?? false,
-          accessStartTime: data.accessStartTime || DEFAULT_GENERAL_SETTINGS.accessStartTime,
-          accessEndTime: data.accessEndTime || DEFAULT_GENERAL_SETTINGS.accessEndTime,
-          updatedAt: data.updatedAt,
-          updatedBy: data.updatedBy
-        };
-      }
-    } catch (error) {
-      console.warn('Failed to read generalSettings collection, using defaults:', error);
-    }
-    return DEFAULT_GENERAL_SETTINGS;
-  }
-
-  /**
-   * Realtime subscription to General Settings in Firebase Firestore
-   */
-  static subscribeGeneralSettings(callback: (settings: GeneralSettings) => void): () => void {
-    const docRef = doc(db, GENERAL_SETTINGS_COLLECTION, GENERAL_SETTINGS_DOC_ID);
-    return onSnapshot(
-      docRef,
-      (docSnap) => {
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          callback({
-            isBlocked: data.isBlocked ?? false,
-            accessStartTime: data.accessStartTime || DEFAULT_GENERAL_SETTINGS.accessStartTime,
-            accessEndTime: data.accessEndTime || DEFAULT_GENERAL_SETTINGS.accessEndTime,
-            updatedAt: data.updatedAt,
-            updatedBy: data.updatedBy
-          });
-        } else {
-          callback(DEFAULT_GENERAL_SETTINGS);
-        }
-      },
-      (error) => {
-        console.warn('Subscription to generalSettings failed, using defaults:', error);
-      }
-    );
-  }
-
-  /**
-   * Update General Settings in Firebase Firestore
-   */
-  static async updateGeneralSettings(
-    settings: Partial<GeneralSettings>,
-    updatedBy: string
-  ): Promise<void> {
-    const docRef = doc(db, GENERAL_SETTINGS_COLLECTION, GENERAL_SETTINGS_DOC_ID);
-    await setDoc(
-      docRef,
-      {
-        ...settings,
-        updatedBy,
-        updatedAt: serverTimestamp()
-      },
-      { merge: true }
-    );
   }
 }

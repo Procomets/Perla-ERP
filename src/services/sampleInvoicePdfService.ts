@@ -41,8 +41,88 @@ export class SampleInvoicePdfService {
     const runAutoTable = (autoTable as any).default || autoTable;
     const pageWidth = doc.internal.pageSize.getWidth(); // 210mm
     const pageHeight = doc.internal.pageSize.getHeight(); // 297mm
-    const margin = 8;
-    const contentWidth = pageWidth - margin * 2; // 194mm
+    const margin = 7;
+    const contentWidth = pageWidth - margin * 2; // 196mm
+
+    const itemCount = (invoice.items || []).length;
+    const density =
+      itemCount <= 8
+        ? {
+            titleSize: 13,
+            titleStep: 6.5,
+            headerHeight: 31,
+            companySize: 14.5,
+            metaHeight: 34,
+            metaGap: 2,
+            headFont: 7.5,
+            bodyFont: 8.2,
+            headPadV: 2.3,
+            bodyPadV: 2.4,
+            footHeight: 8.5,
+            footFont: 9.5,
+            bottomBoxHeight: 54,
+            bankTitleSize: 9.5,
+            bankTextSize: 9,
+            wordsSize: 9,
+            declTitleSize: 9,
+            declTextSize: 8.5,
+            summaryRowFont: 9,
+            totalAmtFont: 10.5,
+            signatureHeight: 20,
+            sigFont: 9.5,
+            sigBottomOffset: 17.5
+          }
+        : itemCount <= 12
+          ? {
+              titleSize: 12.5,
+              titleStep: 6,
+              headerHeight: 29.5,
+              companySize: 14,
+              metaHeight: 32.5,
+              metaGap: 1.8,
+              headFont: 7.3,
+              bodyFont: 7.7,
+              headPadV: 2.0,
+              bodyPadV: 1.9,
+              footHeight: 8,
+              footFont: 9.2,
+              bottomBoxHeight: 51,
+              bankTitleSize: 9.2,
+              bankTextSize: 8.7,
+              wordsSize: 8.7,
+              declTitleSize: 8.7,
+              declTextSize: 8.2,
+              summaryRowFont: 8.8,
+              totalAmtFont: 10.2,
+              signatureHeight: 18,
+              sigFont: 9.2,
+              sigBottomOffset: 16
+            }
+          : {
+              titleSize: 12,
+              titleStep: 5.5,
+              headerHeight: 28,
+              companySize: 14,
+              metaHeight: 31,
+              metaGap: 1.5,
+              headFont: 7.0,
+              bodyFont: 7.2,
+              headPadV: 1.8,
+              bodyPadV: 1.5,
+              footHeight: 7.5,
+              footFont: 9,
+              bottomBoxHeight: 48,
+              bankTitleSize: 9,
+              bankTextSize: 8.5,
+              wordsSize: 8.5,
+              declTitleSize: 8.5,
+              declTextSize: 8,
+              summaryRowFont: 8.5,
+              totalAmtFont: 10,
+              signatureHeight: 16,
+              sigFont: 9,
+              sigBottomOffset: 14.5
+            };
 
     // Core company details fetched from General Settings (Tax & Issuer Settings)
     const cfg = settings || DEFAULT_INVOICE_SETTINGS;
@@ -69,36 +149,36 @@ export class SampleInvoicePdfService {
 
     // --- 1. Centered INVOICE Title & Company Header Box ---
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
+    doc.setFontSize(density.titleSize);
     doc.setTextColor(0, 0, 0);
-    doc.text('INVOICE', pageWidth / 2, y + 4.5, { align: 'center' });
+    doc.text('INVOICE', pageWidth / 2, y + density.titleStep * 0.68, { align: 'center' });
 
-    y += 7;
-    const headerHeight = 32;
+    y += density.titleStep;
+    const headerHeight = density.headerHeight;
     doc.rect(margin, y, contentWidth, headerHeight);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(15);
-    doc.text(companyName, pageWidth / 2, y + 6.5, { align: 'center' });
+    doc.setFontSize(density.companySize);
+    doc.text(companyName, pageWidth / 2, y + headerHeight * 0.20, { align: 'center' });
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
-    doc.text(addressLine || 'No.107, SIDCO Industrial Estate, Thirumudivakkam', pageWidth / 2, y + 11.8, {
+    doc.setFontSize(9);
+    doc.text(addressLine || 'No.107, SIDCO Industrial Estate, Thirumudivakkam', pageWidth / 2, y + headerHeight * 0.36, {
       align: 'center'
     });
-    doc.text(cityStateLine || 'Chennai - 600044, State: Tamil Nadu, Code: 33', pageWidth / 2, y + 16.3, {
+    doc.text(cityStateLine || 'Chennai - 600044, State: Tamil Nadu, Code: 33', pageWidth / 2, y + headerHeight * 0.51, {
       align: 'center'
     });
-    doc.text(`Mobile: ${phoneText}`, pageWidth / 2, y + 20.8, { align: 'center' });
-    doc.text(`Email: ${emailText}`, pageWidth / 2, y + 25.3, { align: 'center' });
+    doc.text(`Mobile: ${phoneText}`, pageWidth / 2, y + headerHeight * 0.65, { align: 'center' });
+    doc.text(`Email: ${emailText}`, pageWidth / 2, y + headerHeight * 0.79, { align: 'center' });
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.text(`GSTIN No: ${gstin}`, pageWidth / 2, y + 29.8, { align: 'center' });
+    doc.setFontSize(9.5);
+    doc.text(`GSTIN No: ${gstin}`, pageWidth / 2, y + headerHeight * 0.94, { align: 'center' });
 
     y += headerHeight;
 
     // --- 2. Two-Column Customer & Invoice Metadata Box ---
-    const metaHeight = 35;
+    const metaHeight = density.metaHeight;
     const leftW = contentWidth * 0.54;
     const rightW = contentWidth - leftW;
 
@@ -107,42 +187,42 @@ export class SampleInvoicePdfService {
 
     // Left: MAIN CUSTOMER
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.text('MAIN CUSTOMER:', margin + 2.5, y + 5.5);
-    doc.setFontSize(10.5);
-    doc.text((invoice.vendorName || '—').toUpperCase(), margin + 2.5, y + 10.8);
+    doc.setFontSize(9);
+    doc.text('MAIN CUSTOMER:', margin + 2.5, y + 4.8);
+    doc.setFontSize(10);
+    doc.text((invoice.vendorName || '—').toUpperCase(), margin + 2.5, y + 9.6);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
+    doc.setFontSize(8.5);
     const addrLines = doc.splitTextToSize(invoice.vendorAddress || '', leftW - 6);
-    let addrY = y + 15.8;
+    let addrY = y + 14.2;
     addrLines.slice(0, 2).forEach((line: string) => {
       doc.text(line, margin + 2.5, addrY);
-      addrY += 4.5;
+      addrY += 4.2;
     });
-    doc.text(`Ph: ${invoice.vendorPhone || ''}`, margin + 2.5, y + 26.8);
+    doc.text(`Ph: ${invoice.vendorPhone || ''}`, margin + 2.5, y + metaHeight - 7.2);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.text(`GSTIN. ${invoice.vendorGst || 'N/A'}`, margin + 2.5, y + 32.2);
+    doc.setFontSize(9);
+    doc.text(`GSTIN. ${invoice.vendorGst || 'N/A'}`, margin + 2.5, y + metaHeight - 2.4);
 
     // Right: Invoice No, Invoice Date, HSN/SAC
-    doc.line(margin + leftW, y + 11.5, margin + contentWidth, y + 11.5);
+    doc.line(margin + leftW, y + 10.5, margin + contentWidth, y + 10.5);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.text(`Invoice No : ${invoice.invoiceNo}`, margin + leftW + 2.5, y + 7.2);
+    doc.setFontSize(9);
+    doc.text(`Invoice No : ${invoice.invoiceNo}`, margin + leftW + 2.5, y + 6.5);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Date : ${formatSlashDate(invoice.invoiceDate)}`, margin + contentWidth - 2.5, y + 7.2, {
+    doc.text(`Date : ${formatSlashDate(invoice.invoiceDate)}`, margin + contentWidth - 2.5, y + 6.5, {
       align: 'right'
     });
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.text(`HSN/SAC: ${invoice.hsnSacCode || cfg.defaultHsnSacCode || '998821'}`, margin + leftW + 2.5, y + 18.5);
+    doc.setFontSize(9);
+    doc.text(`HSN/SAC: ${invoice.hsnSacCode || cfg.defaultHsnSacCode || '998821'}`, margin + leftW + 2.5, y + 17);
 
-    y += metaHeight + 2.5;
+    y += metaHeight + density.metaGap;
 
     // --- 3. Line Items Table (15 columns, row-spanned by Inward Line: Total Qty, Rate & Amount once per inward) ---
-    const colWidths = [6, 16, 10, 14, 14, 16.5, 22, 10.5, 9, 16, 10, 10, 11.5, 12, 16.5]; // sum = 194mm
+    const colWidths = [6, 16, 10, 13.5, 14, 18, 22, 10.5, 8.5, 16, 10, 10, 11.5, 12, 18]; // sum = 196mm
 
     const inwardGroupMap = new Map<string, typeof invoice.items>();
     (invoice.items || []).forEach((it) => {
@@ -194,7 +274,7 @@ export class SampleInvoicePdfService {
 
     runAutoTable(doc, {
       startY: y,
-      margin: { left: margin, right: margin, bottom: 12 },
+      margin: { left: margin, right: margin, bottom: 9 },
       head: [
         [
           'SN',
@@ -225,14 +305,14 @@ export class SampleInvoicePdfService {
         fillColor: [242, 244, 247],
         textColor: [0, 0, 0],
         fontStyle: 'bold',
-        fontSize: 7.1,
-        cellPadding: { top: 2.5, right: 0.8, bottom: 2.5, left: 0.8 },
+        fontSize: density.headFont,
+        cellPadding: { top: density.headPadV, right: 0.55, bottom: density.headPadV, left: 0.55 },
         halign: 'center',
         valign: 'middle'
       },
       bodyStyles: {
-        fontSize: 7.3,
-        cellPadding: { top: 2.6, right: 0.8, bottom: 2.6, left: 0.8 },
+        fontSize: density.bodyFont,
+        cellPadding: { top: density.bodyPadV, right: 0.55, bottom: density.bodyPadV, left: 0.55 },
         valign: 'middle'
       },
       columnStyles: {
@@ -257,15 +337,17 @@ export class SampleInvoicePdfService {
     const tableEndY = (doc as any).lastAutoTable.finalY || y + 40;
 
     // --- 4. Stretch Table to Cover Full A4 Page & Anchor Bottom Summary ---
-    const bottomBoxHeight = 56;
-    const signatureHeight = 24;
-    const footHeight = 9;
-    const targetBottomStartY = pageHeight - margin - bottomBoxHeight - signatureHeight; // 209mm
+    const bottomBoxHeight = density.bottomBoxHeight;
+    const signatureHeight = density.signatureHeight;
+    const footHeight = density.footHeight;
+    const maxPageBottomY = pageHeight - margin; // 290mm
+    const totalFooterNeed = footHeight + bottomBoxHeight + signatureHeight;
+    const maxTableEndForSamePage = maxPageBottomY - totalFooterNeed;
 
     let footTopY = tableEndY;
-    if (tableEndY + footHeight <= targetBottomStartY) {
-      // Extend vertical column lines down to Total row so invoice fills the entire A4 page
-      const fillerHeight = targetBottomStartY - footHeight - tableEndY;
+    if (tableEndY <= maxTableEndForSamePage) {
+      // Everything fits on the SAME page — stretch column dividers cleanly down to anchor footer
+      const fillerHeight = maxTableEndForSamePage - tableEndY;
       if (fillerHeight > 0.5) {
         doc.setLineWidth(0.25);
         doc.rect(margin, tableEndY, contentWidth, fillerHeight);
@@ -275,8 +357,9 @@ export class SampleInvoicePdfService {
           doc.line(cx, tableEndY, cx, tableEndY + fillerHeight);
         }
       }
-      footTopY = targetBottomStartY - footHeight;
-    } else if (tableEndY + footHeight + bottomBoxHeight + signatureHeight > pageHeight - margin) {
+      footTopY = maxTableEndForSamePage;
+    } else {
+      // Only start a new page when the remaining space cannot fit Total + Bank/Tax + Signature
       doc.addPage();
       footTopY = margin;
     }
@@ -295,11 +378,12 @@ export class SampleInvoicePdfService {
     doc.line(xCol12End, footTopY, xCol12End, footTopY + footHeight);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.text('Total:', xCol7Start - 2, footTopY + 6.2, { align: 'right' });
-    doc.text(formatNum2(invoice.totalInwQty), xCol7End - 1.5, footTopY + 6.2, { align: 'right' });
-    doc.text('Total:', xCol12Start - 2, footTopY + 6.2, { align: 'right' });
-    doc.text(formatNum2(invoice.totalOutQty), xCol12End - 1.5, footTopY + 6.2, { align: 'right' });
+    doc.setFontSize(density.footFont);
+    const footTextY = footTopY + footHeight * 0.69;
+    doc.text('Total:', xCol7Start - 2, footTextY, { align: 'right' });
+    doc.text(formatNum2(invoice.totalInwQty), xCol7End - 1.5, footTextY, { align: 'right' });
+    doc.text('Total:', xCol12Start - 2, footTextY, { align: 'right' });
+    doc.text(formatNum2(invoice.totalOutQty), xCol12End - 1.5, footTextY, { align: 'right' });
 
     y = footTopY + footHeight;
 
@@ -312,37 +396,40 @@ export class SampleInvoicePdfService {
     doc.rect(margin + sumLeftW, y, sumRightW, bottomBoxHeight);
 
     // Left: Bank Details, Amount in words, Declaration
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.text('Bank Details:', margin + 2.5, y + 5.5);
-    doc.text(`Bank Name: ${bankName}`, margin + 2.5, y + 10.5);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.text(`Account No: ${accountNo}`, margin + 2.5, y + 15.2);
-    doc.text(`IFSC Code: ${ifsc}`, margin + 2.5, y + 19.9);
+    const bankDividerOffset = bottomBoxHeight * 0.41;
+    const wordsDividerOffset = bottomBoxHeight * 0.68;
 
-    doc.line(margin, y + 22.5, margin + sumLeftW, y + 22.5);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
+    doc.setFontSize(density.bankTitleSize);
+    doc.text('Bank Details:', margin + 2.5, y + bankDividerOffset * 0.24);
+    doc.text(`Bank Name: ${bankName}`, margin + 2.5, y + bankDividerOffset * 0.46);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(density.bankTextSize);
+    doc.text(`Account No: ${accountNo}`, margin + 2.5, y + bankDividerOffset * 0.68);
+    doc.text(`IFSC Code: ${ifsc}`, margin + 2.5, y + bankDividerOffset * 0.89);
+
+    doc.line(margin, y + bankDividerOffset, margin + sumLeftW, y + bankDividerOffset);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(density.wordsSize);
     const wordsText = `Amount Chargeable (in words) : ${invoice.amountInWords || ''}`;
     const wrappedWords = doc.splitTextToSize(wordsText, sumLeftW - 5);
-    let wy = y + 27.5;
+    let wy = y + bankDividerOffset + 4.5;
     wrappedWords.slice(0, 2).forEach((line: string) => {
       doc.text(line, margin + 2.5, wy);
-      wy += 4.8;
+      wy += 4.5;
     });
 
-    doc.line(margin, y + 37.5, margin + sumLeftW, y + 37.5);
+    doc.line(margin, y + wordsDividerOffset, margin + sumLeftW, y + wordsDividerOffset);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.text('Declaration:', margin + 2.5, y + 42.5);
+    doc.setFontSize(density.declTitleSize);
+    doc.text('Declaration:', margin + 2.5, y + wordsDividerOffset + 4.3);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
+    doc.setFontSize(density.declTextSize);
     const declLines = doc.splitTextToSize(declarationText, sumLeftW - 5);
-    let dy = y + 47.2;
+    let dy = y + wordsDividerOffset + 8.6;
     declLines.slice(0, 2).forEach((line: string) => {
       doc.text(line, margin + 2.5, dy);
-      dy += 4.3;
+      dy += 4.1;
     });
 
     // Right: Totals Breakdown with full table grid
@@ -363,7 +450,7 @@ export class SampleInvoicePdfService {
     summaryRows.push({ label: 'Forwarding', value: formatNum2(invoice.forwarding) });
     summaryRows.push({ label: 'Round Off', value: formatNum2(invoice.roundOff) });
 
-    const gridTopHeight = 44.5;
+    const gridTopHeight = bottomBoxHeight * 0.80;
     const rowH = gridTopHeight / summaryRows.length;
     const rightBoxStartX = margin + sumLeftW;
     const rightBoxEndX = margin + contentWidth;
@@ -375,10 +462,10 @@ export class SampleInvoicePdfService {
     doc.setLineWidth(0.25);
     doc.line(xGridMid, y, xGridMid, y + bottomBoxHeight);
 
-    doc.setFontSize(9);
+    doc.setFontSize(density.summaryRowFont);
     summaryRows.forEach((row, idx) => {
       const rowTop = y + idx * rowH;
-      const textY = rowTop + rowH / 2 + 1.2;
+      const textY = rowTop + rowH / 2 + 1.1;
       doc.setFont('helvetica', row.bold ? 'bold' : 'normal');
       doc.text(row.label, rxLabel, textY);
       doc.text(row.value, rxVal, textY, { align: 'right' });
@@ -390,19 +477,20 @@ export class SampleInvoicePdfService {
     });
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
-    doc.text('Total Amt:', rxLabel, y + 51.5);
-    doc.text(formatNum2(invoice.totalAmount), rxVal, y + 51.5, { align: 'right' });
+    doc.setFontSize(density.totalAmtFont);
+    const totalAmtY = y + gridTopHeight + (bottomBoxHeight - gridTopHeight) * 0.65;
+    doc.text('Total Amt:', rxLabel, totalAmtY);
+    doc.text(formatNum2(invoice.totalAmount), rxVal, totalAmtY, { align: 'right' });
 
     // Signature Block
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.text(`FOR ${companyName}`, margin + contentWidth - 2, y + bottomBoxHeight + 6.5, {
+    doc.setFontSize(density.sigFont);
+    doc.text(`FOR ${companyName}`, margin + contentWidth - 2, y + bottomBoxHeight + 5.5, {
       align: 'right'
     });
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
-    doc.text(signatoryLabel, margin + contentWidth - 8, y + bottomBoxHeight + 21, { align: 'right' });
+    doc.setFontSize(density.sigFont);
+    doc.text(signatoryLabel, margin + contentWidth - 8, y + bottomBoxHeight + density.sigBottomOffset, { align: 'right' });
 
     return doc;
   }

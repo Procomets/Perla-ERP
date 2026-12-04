@@ -9,8 +9,6 @@ interface AttendanceTableProps {
   attendanceRecords: AttendanceRecord[];
   currentYear: number;
   currentMonth: number; // 0-indexed (0 = Jan, 11 = Dec)
-  isTimeBlocked: boolean;
-  isSettingsBlocked: boolean;
   isAdmin: boolean;
   searchQuery: string;
   onToggleAttendance: (employeeId: string, dateStr: string, currentStatus: AttendanceStatus | null) => Promise<void>;
@@ -22,8 +20,6 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
   attendanceRecords,
   currentYear,
   currentMonth,
-  isTimeBlocked,
-  isSettingsBlocked,
   isAdmin,
   searchQuery,
   onToggleAttendance,
@@ -92,20 +88,10 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
       today.getMonth() === currentMonth &&
       today.getDate() === day;
 
-    // Admin has NO time or date restrictions
-    if (!isAdmin) {
-      if (isSettingsBlocked) {
-        onShowBlockedNotice('Attendance entry is locked by Administrator.');
-        return;
-      }
-      if (isTimeBlocked) {
-        onShowBlockedNotice('Attendance is locked. You can only enter attendance during the allowed timing window.');
-        return;
-      }
-      if (!isTodayDate) {
-        onShowBlockedNotice('Regular users can only mark attendance for Today. Contact an Admin to update other dates.');
-        return;
-      }
+    // Admin has NO date restrictions
+    if (!isAdmin && !isTodayDate) {
+      onShowBlockedNotice('Regular users can only mark attendance for Today. Contact an Admin to update other dates.');
+      return;
     }
 
     // Find current status
@@ -243,7 +229,7 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
                         textColor = '#8d6e63';
                       }
 
-                      const isClickable = isAdmin || (isTod && !isSettingsBlocked && !isTimeBlocked);
+                      const isClickable = isAdmin || isTod;
                       const timingDetails = record?.timeIn
                         ? ` • In: ${formatTime24To12(record.timeIn)}${record.timeOut ? ` | Out: ${formatTime24To12(record.timeOut)} (${record.workingHours || 0})` : ' (In Progress)'}`
                         : '';

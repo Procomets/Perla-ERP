@@ -12,11 +12,3 @@ export interface AttendanceRecord {
   markedBy: string;
   updatedAt?: any; // Firestore Timestamp
 }
-
-export interface GeneralSettings {
-  isBlocked: boolean;
-  accessStartTime?: string; // HH:mm format, e.g. "09:00"
-  accessEndTime?: string; // HH:mm format, e.g. "18:00"
-  updatedAt?: any;
-  updatedBy?: string;
-}
