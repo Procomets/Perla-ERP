@@ -12,7 +12,7 @@ import {
   runTransaction,
   Timestamp
 } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { auth, db } from '../config/firebase';
 import {
   PurchaseOrder,
   POColourLine,
@@ -889,25 +889,30 @@ export class POService {
       summary: `Purchase Order ${poNumber} created for customer '${customer.companyName}'. Initial status: ${newPO.status}.`
     };
 
-    // Save to Firestore if connected
-    try {
-      const firestorePOData = {
-        ...newPO,
-        customerPoDate: poData.customerPoDate ? toFirestoreTimestamp(poData.customerPoDate) : null
-      };
-      await setDoc(poRef, cleanFirestoreData(firestorePOData));
-      console.log(`Successfully saved PO ${poNumber} to Firestore.`);
+    // Save to Firestore if connected (skip Firestore write in Demo Mode)
+    if (!isDemo) {
       try {
-        const auditRef = doc(collection(db, 'purchase_order_audit_logs'));
-        await setDoc(auditRef, cleanFirestoreData(auditEntry));
-      } catch (auditErr) {
-        console.warn('Could not write PO audit log:', auditErr);
+        const firestorePOData = {
+          ...newPO,
+          customerPoDate: poData.customerPoDate ? toFirestoreTimestamp(poData.customerPoDate) : null
+        };
+        await setDoc(poRef, cleanFirestoreData(firestorePOData));
+        console.log(`Successfully saved PO ${poNumber} to Firestore.`);
+        try {
+          const auditRef = doc(collection(db, 'purchase_order_audit_logs'));
+          await setDoc(auditRef, cleanFirestoreData(auditEntry));
+        } catch (auditErr) {
+          console.warn('Could not write PO audit log:', auditErr);
+        }
+      } catch (err: any) {
+        if (err?.code === 'permission-denied') {
+          if (!auth.currentUser) {
+            throw new Error('Firebase session not active. Please log in again and retry saving the PO.');
+          }
+          throw new Error('Firebase permission denied while saving PO. Ensure updated firestore.rules are deployed to perla-erp-efafc.');
+        }
+        console.warn('Firestore PO create fallback to local demo store:', err);
       }
-    } catch (err: any) {
-      if (err?.code === 'permission-denied') {
-        throw new Error('Firebase permission denied while saving PO. Ensure updated firestore.rules are deployed.');
-      }
-      console.warn('Firestore PO create fallback to local demo store:', err);
     }
 
     // Save to local store
@@ -1196,20 +1201,28 @@ export class POService {
       summary: `Draft Purchase Order ${merged.poNumber} updated.`
     };
 
-    try {
-      const firestoreUpdateData = {
-        ...merged,
-        customerPoDate: merged.customerPoDate ? toFirestoreTimestamp(merged.customerPoDate) : null
-      };
-      const auditRef = doc(collection(db, 'purchase_order_audit_logs'));
-      await Promise.all([
-        updateDoc(doc(db, 'purchase_orders', poId), cleanFirestoreData(firestoreUpdateData) as any),
-        setDoc(auditRef, cleanFirestoreData(auditEntry)).catch((auditErr) =>
-          console.warn('Could not write PO update audit log:', auditErr)
-        )
-      ]);
-    } catch (err) {
-      console.warn('Firestore updatePurchaseOrder fallback:', err);
+    if (!isDemo) {
+      try {
+        const firestoreUpdateData = {
+          ...merged,
+          customerPoDate: merged.customerPoDate ? toFirestoreTimestamp(merged.customerPoDate) : null
+        };
+        const auditRef = doc(collection(db, 'purchase_order_audit_logs'));
+        await Promise.all([
+          updateDoc(doc(db, 'purchase_orders', poId), cleanFirestoreData(firestoreUpdateData) as any),
+          setDoc(auditRef, cleanFirestoreData(auditEntry)).catch((auditErr) =>
+            console.warn('Could not write PO update audit log:', auditErr)
+          )
+        ]);
+      } catch (err: any) {
+        if (err?.code === 'permission-denied') {
+          if (!auth.currentUser) {
+            throw new Error('Firebase session not active. Please log in again and retry updating the PO.');
+          }
+          throw new Error('Firebase permission denied while updating PO. Ensure updated firestore.rules are deployed to perla-erp-efafc.');
+        }
+        console.warn('Firestore updatePurchaseOrder fallback:', err);
+      }
     }
 
     let found = false;
