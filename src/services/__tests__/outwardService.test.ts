@@ -325,6 +325,26 @@ export async function runOutwardTests() {
     'Remaining after dispatch = Available (1000) - Current (800) = 200 pcs'
   );
 
+  // Floating-point decimal subtraction precision regression test (e.g. 2944.2 - 1480.2 = 1464)
+  const decimalPrecisionCalc = calculateOutwardLineBalances(
+    {
+      poLineId: 'pol-decimal',
+      colourName: 'Indigo',
+      itemName: 'Denim',
+      processType: 'Softener',
+      orderedQty: 7454,
+      unit: 'piece'
+    },
+    2944.2,
+    1480.2,
+    1464
+  );
+  assert(
+    decimalPrecisionCalc.availableQty === 1464 &&
+      decimalPrecisionCalc.remainingAfterDispatch === 0,
+    'Decimal inward/outward balance rounds cleanly without IEEE-754 drift (2944.2 - 1480.2 === 1464)'
+  );
+
   // TEST 2: Distinct Unit Aggregation (Pieces vs Kg Never Mixed)
   console.log('\n--- Test 2: Unit Segregation (Piece and Kg) ---');
   const testLinesForAggregation = [

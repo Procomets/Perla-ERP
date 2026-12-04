@@ -31,6 +31,7 @@ export interface FlattenedSampleOutwardLine {
   customerDcDate: string;
   customerDcNumber: string;
   styleNo: string;
+  colour: string;
   itemName: string;
   washType: string;
   quantity: number;
@@ -53,6 +54,7 @@ type OutwardReportSortField =
   | 'customerDcDate'
   | 'customerDcNumber'
   | 'styleNo'
+  | 'colour'
   | 'itemName'
   | 'washType'
   | 'quantity'
@@ -100,6 +102,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
     customerDcDate: '',
     customerDcNumber: '',
     styleNo: '',
+    colour: '',
     itemName: '',
     washType: '',
     status: ''
@@ -150,6 +153,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
           (it) =>
             (it.itemName || '').toLowerCase().includes(q) ||
             (it.styleNo || '').toLowerCase().includes(q) ||
+            (it.colour || '').toLowerCase().includes(q) ||
             (it.washType || '').toLowerCase().includes(q)
         );
         if (!matchesHeader && !matchesItem) return false;
@@ -176,6 +180,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
             customerDcDate: it.customerDcDate || o.customerDcDate || '',
             customerDcNumber: it.customerDcNumber || o.customerDcNumber || '—',
             styleNo: it.styleNo || '—',
+            colour: it.colour || '—',
             itemName: it.itemName || '—',
             washType: it.washType || '—',
             quantity: Number(it.quantity || 0),
@@ -195,6 +200,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
           customerDcDate: o.customerDcDate || '',
           customerDcNumber: o.customerDcNumber || '—',
           styleNo: '—',
+          colour: '—',
           itemName: '—',
           washType: '—',
           quantity: Number(o.totalQuantity || 0),
@@ -223,6 +229,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
           row.vendorName.toLowerCase().includes(q) ||
           row.customerDcNumber.toLowerCase().includes(q) ||
           row.styleNo.toLowerCase().includes(q) ||
+          row.colour.toLowerCase().includes(q) ||
           row.itemName.toLowerCase().includes(q) ||
           row.washType.toLowerCase().includes(q) ||
           row.status.toLowerCase().includes(q)
@@ -354,6 +361,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
         { header: 'Cust DC Date', key: 'customerDcDate', width: 15 },
         { header: 'Cust DC No.', key: 'customerDcNumber', width: 15 },
         { header: 'Style No.', key: 'styleNo', width: 16 },
+        { header: 'Colour', key: 'colour', width: 18 },
         { header: 'Item', key: 'itemName', width: 22 },
         { header: 'Wash Process', key: 'washType', width: 24 },
         { header: 'Dispatch Qty', key: 'quantity', width: 14 },
@@ -380,6 +388,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
           customerDcDate: row.customerDcDate,
           customerDcNumber: row.customerDcNumber,
           styleNo: row.styleNo,
+          colour: row.colour,
           itemName: row.itemName,
           washType: row.washType,
           quantity: row.quantity,
@@ -393,7 +402,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
         if (meta.isFirst && meta.span > 1) {
           const startExcelRow = idx + 2;
           const endExcelRow = startExcelRow + meta.span - 1;
-          [1, 2, 3, 4, 5, 6, 14].forEach((colIdx) => {
+          [1, 2, 3, 4, 5, 6, 15].forEach((colIdx) => {
             sheet.mergeCells(startExcelRow, colIdx, endExcelRow, colIdx);
           });
         }
@@ -652,6 +661,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
                             <th className="py-2 px-3">Cust DC Date</th>
                             <th className="py-2 px-3">Cust DC No.</th>
                             <th className="py-2 px-3">Style No.</th>
+                            <th className="py-2 px-3">Colour</th>
                             <th className="py-2 px-3">Item</th>
                             <th className="py-2 px-3">Wash Process</th>
                             <th className="py-2 px-3 text-right">Dispatch Qty</th>
@@ -670,6 +680,9 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
                               <td className="py-2 px-3 font-mono font-semibold text-slate-700">
                                 {it.styleNo || '—'}
                               </td>
+                              <td className="py-2 px-3 font-medium text-slate-700">
+                                {it.colour || '—'}
+                              </td>
                               <td className="py-2 px-3 font-bold text-slate-900">{it.itemName || '—'}</td>
                               <td className="py-2 px-3 text-slate-700">{it.washType || '—'}</td>
                               <td className="py-2 px-3 text-right font-mono font-bold text-blue-700 whitespace-nowrap">
@@ -680,7 +693,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
                         </tbody>
                         <tfoot className="bg-slate-50 font-bold border-t border-slate-200">
                           <tr>
-                            <td colSpan={6} className="py-2 px-3 text-right uppercase text-[10px] text-slate-600">
+                            <td colSpan={7} className="py-2 px-3 text-right uppercase text-[10px] text-slate-600">
                               Outward Subtotal ({items.length} {items.length === 1 ? 'Line' : 'Lines'})
                             </td>
                             <td className="py-2 px-3 text-right font-mono text-[#1F4E79]">
@@ -728,6 +741,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
                       <option value="vendorName">Company Name</option>
                       <option value="customerDcNumber">Cust DC No.</option>
                       <option value="styleNo">Style No.</option>
+                      <option value="colour">Colour</option>
                       <option value="itemName">Item</option>
                       <option value="washType">Wash Process</option>
                       <option value="status">Status</option>
@@ -851,6 +865,15 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
                         </div>
                       </th>
                       <th
+                        onClick={() => handleSort('colour')}
+                        className="py-3 px-3 cursor-pointer hover:bg-[#DCE9F5] group whitespace-nowrap min-w-[110px]"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span>Colour</span>
+                          {renderSortIcon('colour')}
+                        </div>
+                      </th>
+                      <th
                         onClick={() => handleSort('itemName')}
                         className="py-3 px-3 cursor-pointer hover:bg-[#DCE9F5] group whitespace-nowrap min-w-[125px]"
                       >
@@ -966,6 +989,15 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
                         <th className="p-1.5">
                           <input
                             type="text"
+                            placeholder="Colour..."
+                            value={columnFilters.colour}
+                            onChange={(e) => setColumnFilters((p) => ({ ...p, colour: e.target.value }))}
+                            className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs font-normal"
+                          />
+                        </th>
+                        <th className="p-1.5">
+                          <input
+                            type="text"
                             placeholder="Item..."
                             value={columnFilters.itemName}
                             onChange={(e) => setColumnFilters((p) => ({ ...p, itemName: e.target.value }))}
@@ -995,6 +1027,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
                                 customerDcDate: '',
                                 customerDcNumber: '',
                                 styleNo: '',
+                                colour: '',
                                 itemName: '',
                                 washType: '',
                                 status: ''
@@ -1071,6 +1104,9 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
                           <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap align-middle">
                             {row.styleNo}
                           </td>
+                          <td className="py-2.5 px-3 font-medium text-slate-700 whitespace-nowrap align-middle">
+                            {row.colour}
+                          </td>
                           <td className="py-2.5 px-3 font-semibold text-slate-800 whitespace-nowrap align-middle">
                             {row.itemName}
                           </td>
@@ -1097,7 +1133,7 @@ export const SampleOutwardReport: React.FC<SampleOutwardReportProps> = ({
 
                   <TableTotalsFooter
                     cells={[
-                      { colSpan: 11, label: `Total (${filteredAndSortedLines.length} Split Lines)`, isTotal: true },
+                      { colSpan: 12, label: `Total (${filteredAndSortedLines.length} Split Lines)`, isTotal: true },
                       {
                         content: (
                           <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">

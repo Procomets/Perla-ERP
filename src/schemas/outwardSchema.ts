@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { OutwardLine, OutwardLineBalance } from '../types/outward';
+import { roundQty } from '../utils/formatters';
 
 export const quantityUnitSchema = z.enum(['piece', 'kg', 'meter', 'bit']);
 
@@ -113,8 +114,8 @@ export function calculateOutwardLineBalances(
   availableQty: number;
   remainingAfterDispatch: number;
 } {
-  const availableQty = Math.max(0, cumulativeInwardQty - previouslyDispatchedQty);
-  const remainingAfterDispatch = Math.max(0, availableQty - currentDispatchQty);
+  const availableQty = Math.max(0, roundQty(cumulativeInwardQty - previouslyDispatchedQty));
+  const remainingAfterDispatch = Math.max(0, roundQty(availableQty - currentDispatchQty));
   return { availableQty, remainingAfterDispatch };
 }
 

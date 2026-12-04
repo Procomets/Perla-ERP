@@ -5,7 +5,7 @@ import { InwardEntry, InwardLine } from '../../../types/inward';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
-import { formatQuantity, formatDate } from '../../../utils/formatters';
+import { formatQuantity, formatDate, roundQty } from '../../../utils/formatters';
 import { InwardService } from '../../../services/inwardService';
 import { SearchableSelect, SelectOption, SelectOptionGroup } from './SearchableSelect';
 import { ValidationToast } from '../../../components/ui/ValidationToast';
@@ -439,22 +439,22 @@ export const InwardForm: React.FC<InwardFormProps> = ({
     return lines.map((l, idx) => {
       const lineId = l.id || l.lineId;
       const colourKey = (l.colourName || '').trim().toLowerCase();
-      const ordered = Math.max(0, Number(l.quantity) || 0);
-      const prev = Math.max(
+      const ordered = roundQty(Math.max(0, Number(l.quantity) || 0));
+      const prev = roundQty(Math.max(
         0,
         cumulativeMap[lineId] ?? (colourKey ? cumulativeMap[`colour_${colourKey}`] : 0) ?? 0
-      );
-      const remaining = Math.max(0, ordered - prev);
-      const current = Math.max(0, Number(receivedQtyMap[lineId] ?? 0));
-      const minAllowed = Math.max(
+      ));
+      const remaining = Math.max(0, roundQty(ordered - prev));
+      const current = roundQty(Math.max(0, Number(receivedQtyMap[lineId] ?? 0)));
+      const minAllowed = roundQty(Math.max(
         0,
         minAllowedMap[lineId] ??
           (colourKey ? minAllowedMap[`col_${colourKey}`] : 0) ??
           (colourKey ? minAllowedMap[colourKey] : 0) ??
           0
-      );
-      const cumulative = prev + current;
-      const balanceAfter = Math.max(0, ordered - cumulative);
+      ));
+      const cumulative = roundQty(prev + current);
+      const balanceAfter = Math.max(0, roundQty(ordered - cumulative));
       const isOver = current > remaining;
       const isBelowMin = current < minAllowed;
 

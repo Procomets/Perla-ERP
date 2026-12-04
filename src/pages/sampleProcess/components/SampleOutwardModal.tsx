@@ -17,6 +17,7 @@ import {
   CreateSampleOutwardPayload
 } from '../../../types/samplePo';
 import { SamplePoService } from '../../../services/samplePoService';
+import { roundQty } from '../../../utils/formatters';
 
 interface SampleOutwardModalProps {
   isOpen: boolean;
@@ -33,6 +34,7 @@ interface DispatchLineItemState {
   inwardItemId: string;
   itemName: string;
   styleNo: string;
+  colour: string;
   washType: string;
   unit: string;
   inwardQuantity: number;
@@ -179,12 +181,13 @@ export const SampleOutwardModal: React.FC<SampleOutwardModalProps> = ({
     }
 
     const itemLines: DispatchLineItemState[] = (activeInward.items || []).map((it) => {
-      const dispatched = Number(it.dispatchedQuantity || 0);
-      const balance = Math.max(0, Number(it.quantity || 0) - dispatched);
+      const dispatched = roundQty(Number(it.dispatchedQuantity || 0));
+      const balance = Math.max(0, roundQty(Number(it.quantity || 0) - dispatched));
       return {
         inwardItemId: it.id,
         itemName: it.itemName || '',
         styleNo: it.styleNo || '',
+        colour: it.colour || '',
         washType: it.washType || '',
         unit: it.unit || 'PCS',
         inwardQuantity: Number(it.quantity || 0),
@@ -281,6 +284,7 @@ export const SampleOutwardModal: React.FC<SampleOutwardModalProps> = ({
         inwardItemId: l.inwardItemId,
         itemName: l.itemName,
         styleNo: l.styleNo,
+        colour: l.colour || '',
         washType: l.washType,
         quantity: Number(l.dispatchQuantity),
         unit: l.unit,
@@ -519,6 +523,7 @@ export const SampleOutwardModal: React.FC<SampleOutwardModalProps> = ({
                     <th className="py-2.5 px-3">#</th>
                     <th className="py-2.5 px-3">Item Name</th>
                     <th className="py-2.5 px-3">Style No</th>
+                    <th className="py-2.5 px-3">Colour</th>
                     <th className="py-2.5 px-3">Wash Type</th>
                     <th className="py-2.5 px-3">Customer DC</th>
                     <th className="py-2.5 px-3 text-right">Inward Qty</th>
@@ -540,6 +545,7 @@ export const SampleOutwardModal: React.FC<SampleOutwardModalProps> = ({
                         <td className="py-2.5 px-3 font-mono text-slate-400 text-center">{idx + 1}</td>
                         <td className="py-2.5 px-3 font-bold text-slate-900">{line.itemName}</td>
                         <td className="py-2.5 px-3 font-mono font-semibold text-slate-700">{line.styleNo}</td>
+                        <td className="py-2.5 px-3 font-medium text-slate-700">{line.colour || '—'}</td>
                         <td className="py-2.5 px-3 text-slate-600">{line.washType}</td>
                         <td className="py-2.5 px-3 text-slate-600">
                           {line.customerDcNumber}{' '}

@@ -84,6 +84,15 @@ export function formatQuantity(qty: number, unit: string = 'piece'): string {
   return `${qty.toLocaleString('en-IN')} ${unit}${qty > 1 ? 's' : ''}`;
 }
 
+/**
+ * Rounds quantities to 4 decimal places to avoid IEEE-754 floating-point drift
+ * (e.g. 2944.2 - 1480.2 === 1463.9999999999998 -> 1464).
+ */
+export function roundQty(value: number): number {
+  const num = Number(value) || 0;
+  return Math.round(num * 10000) / 10000;
+}
+
 export function numberToWordsIndian(num: number): string {
   const a = ['', 'One ', 'Two ', 'Three ', 'Four ', 'Five ', 'Six ', 'Seven ', 'Eight ', 'Nine ', 'Ten ', 'Eleven ', 'Twelve ', 'Thirteen ', 'Fourteen ', 'Fifteen ', 'Sixteen ', 'Seventeen ', 'Eighteen ', 'Nineteen '];
   const b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];

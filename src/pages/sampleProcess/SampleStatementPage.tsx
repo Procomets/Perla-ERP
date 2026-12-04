@@ -47,6 +47,7 @@ interface SampleStatementLine {
   custDcNo: string;
   custDcDate: string;
   styleNo: string;
+  colour: string;
   itemName: string;
   washType: string;
   unit: string;
@@ -64,6 +65,7 @@ type SortField =
   | 'custDcDate'
   | 'custDcNo'
   | 'styleNo'
+  | 'colour'
   | 'itemName'
   | 'washType'
   | 'inwardQty'
@@ -191,7 +193,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
         if (it.inwardItemId) {
           pushSlice(`${out.inwardId}:::${it.inwardItemId}`, slice);
         }
-        const fallbackKey = `${out.inwardId}:::${(it.customerDcNumber || '').trim().toLowerCase()}|||${(it.styleNo || '').trim().toLowerCase()}|||${(it.itemName || '').trim().toLowerCase()}|||${(it.washType || '').trim().toLowerCase()}`;
+        const fallbackKey = `${out.inwardId}:::${(it.customerDcNumber || '').trim().toLowerCase()}|||${(it.styleNo || '').trim().toLowerCase()}|||${(it.colour || '').trim().toLowerCase()}|||${(it.itemName || '').trim().toLowerCase()}|||${(it.washType || '').trim().toLowerCase()}`;
         pushSlice(fallbackKey, slice);
       });
     });
@@ -226,7 +228,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
         if (endDate && dcDate && dcDate > endDate) return;
 
         const idKey = `${po.id}:::${it.id}`;
-        const fallbackKey = `${po.id}:::${dcNo.trim().toLowerCase()}|||${(it.styleNo || '').trim().toLowerCase()}|||${(it.itemName || '').trim().toLowerCase()}|||${(it.washType || '').trim().toLowerCase()}`;
+        const fallbackKey = `${po.id}:::${dcNo.trim().toLowerCase()}|||${(it.styleNo || '').trim().toLowerCase()}|||${(it.colour || '').trim().toLowerCase()}|||${(it.itemName || '').trim().toLowerCase()}|||${(it.washType || '').trim().toLowerCase()}`;
 
         const slices = outwardSlicesMap.get(idKey) || outwardSlicesMap.get(fallbackKey) || [];
         const sortedSlices = [...slices].sort(
@@ -257,6 +259,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
           custDcNo: dcNo,
           custDcDate: dcDate,
           styleNo: it.styleNo || '',
+          colour: it.colour || '',
           itemName: it.itemName || '',
           washType: it.washType || '',
           unit: (it.unit || 'PCS').toUpperCase(),
@@ -288,7 +291,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
     let list = allReconciliationLines.filter((row) => {
       if (q) {
         const outText = row.outwardDispatches.map((d) => `${d.outwardEntryNo} ${d.outDcNo}`).join(' ');
-        const hay = `${row.poNumber} ${row.vendorName} ${row.custDcNo} ${row.styleNo} ${row.itemName} ${row.washType} ${row.status} ${outText}`.toLowerCase();
+        const hay = `${row.poNumber} ${row.vendorName} ${row.custDcNo} ${row.styleNo} ${row.colour} ${row.itemName} ${row.washType} ${row.status} ${outText}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
 
@@ -404,6 +407,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
           'Cust DC Date',
           'Cust DC No',
           'Style No',
+          'Colour',
           'Item Name',
           'Wash / Process',
           'Inward Qty',
@@ -420,6 +424,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
           r.custDcDate ? formatDate(r.custDcDate) : '—',
           r.custDcNo || '—',
           r.styleNo || '—',
+          r.colour || '—',
           r.itemName,
           r.washType || '—',
           r.inwardQty,
@@ -432,6 +437,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
         foot: [[
           '',
           `TOTAL (${totals.poCount} POs)`,
+          '',
           '',
           '',
           '',
@@ -463,6 +469,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
               { content: r.custDcDate ? formatDate(r.custDcDate) : '—', rowSpan: span, styles: { valign: 'middle' } },
               { content: r.custDcNo || '—', rowSpan: span, styles: { valign: 'middle' } },
               { content: r.styleNo || '—', rowSpan: span, styles: { valign: 'middle' } },
+              { content: r.colour || '—', rowSpan: span, styles: { valign: 'middle' } },
               { content: r.itemName, rowSpan: span, styles: { valign: 'middle' } },
               { content: r.washType || '—', rowSpan: span, styles: { valign: 'middle' } },
               { content: r.inwardQty, rowSpan: span, styles: { valign: 'middle', halign: 'right', fontStyle: 'bold' } },
@@ -497,6 +504,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
           'Cust DC Date',
           'Cust DC No',
           'Style No',
+          'Colour',
           'Item Name',
           'Wash / Process',
           'Inw Qty',
@@ -514,6 +522,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
         foot: [[
           '',
           `TOTAL (${totals.poCount} POs)`,
+          '',
           '',
           '',
           '',
@@ -566,6 +575,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
         'Cust DC Date',
         'Cust DC No',
         'Style No',
+        'Colour',
         'Item Name',
         'Wash / Process',
         'Inward Qty',
@@ -590,6 +600,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
           r.custDcDate ? formatDate(r.custDcDate) : '—',
           r.custDcNo || '—',
           r.styleNo || '—',
+          r.colour || '—',
           r.itemName,
           r.washType || '—',
           r.inwardQty,
@@ -607,6 +618,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
       const totalRow = ws.addRow([
         '',
         `TOTAL (${totals.poCount} POs)`,
+        '',
         '',
         '',
         '',
@@ -633,6 +645,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
         'Cust DC Date',
         'Cust DC No',
         'Style No',
+        'Colour',
         'Item Name',
         'Wash / Process',
         'Inward Qty',
@@ -653,7 +666,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
         c.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
       });
 
-      const spannedColIndices = [1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18];
+      const spannedColIndices = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16, 17, 18, 19];
 
       filteredLines.forEach((r, idx) => {
         const dispatches = r.outwardDispatches.length > 0 ? r.outwardDispatches : [null];
@@ -667,6 +680,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
             dIdx === 0 ? (r.custDcDate ? formatDate(r.custDcDate) : '—') : '',
             dIdx === 0 ? (r.custDcNo || '—') : '',
             dIdx === 0 ? (r.styleNo || '—') : '',
+            dIdx === 0 ? (r.colour || '—') : '',
             dIdx === 0 ? r.itemName : '',
             dIdx === 0 ? (r.washType || '—') : '',
             dIdx === 0 ? r.inwardQty : '',
@@ -1003,6 +1017,9 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
                       <th className="p-2.5 border border-slate-300 cursor-pointer whitespace-nowrap" onClick={() => handleSort('styleNo')}>
                         Style No {renderSortIcon('styleNo')}
                       </th>
+                      <th className="p-2.5 border border-slate-300 cursor-pointer whitespace-nowrap" onClick={() => handleSort('colour')}>
+                        Colour {renderSortIcon('colour')}
+                      </th>
                       <th className="p-2.5 border border-slate-300 cursor-pointer whitespace-nowrap" onClick={() => handleSort('itemName')}>
                         Item Name {renderSortIcon('itemName')}
                       </th>
@@ -1077,6 +1094,15 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
                         <th className="p-1.5 border border-slate-200">
                           <input
                             type="text"
+                            value={columnFilters.colour || ''}
+                            onChange={(e) => setColumnFilters({ ...columnFilters, colour: e.target.value })}
+                            placeholder="Filter colour..."
+                            className="w-full px-1.5 py-1 text-[11px] font-normal border border-slate-300 rounded bg-white"
+                          />
+                        </th>
+                        <th className="p-1.5 border border-slate-200">
+                          <input
+                            type="text"
                             value={columnFilters.itemName || ''}
                             onChange={(e) => setColumnFilters({ ...columnFilters, itemName: e.target.value })}
                             placeholder="Filter item..."
@@ -1108,7 +1134,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
                   <tbody className="divide-y divide-slate-200">
                     {filteredLines.length === 0 ? (
                       <tr>
-                        <td colSpan={14} className="p-10 text-center text-slate-500">
+                        <td colSpan={15} className="p-10 text-center text-slate-500">
                           No sample statement rows match your current filters.
                         </td>
                       </tr>
@@ -1125,6 +1151,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
                             {row.custDcNo || '—'}
                           </td>
                           <td className="p-2.5 border border-slate-200 font-mono text-slate-800 whitespace-nowrap">{row.styleNo || '—'}</td>
+                          <td className="p-2.5 border border-slate-200 font-medium text-slate-700 whitespace-nowrap">{row.colour || '—'}</td>
                           <td className="p-2.5 border border-slate-200 font-medium text-slate-900">{row.itemName}</td>
                           <td className="p-2.5 border border-slate-200 text-slate-700">{row.washType || '—'}</td>
                           <td className="p-2.5 border border-slate-200 text-right font-bold text-slate-900 whitespace-nowrap">
@@ -1164,7 +1191,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
                   {filteredLines.length > 0 && (
                     <TableTotalsFooter
                       cells={[
-                        { colSpan: 8, label: `TOTAL (${totals.poCount} Sample POs • ${totals.lineCount} Lines)`, isTotal: true },
+                        { colSpan: 9, label: `TOTAL (${totals.poCount} Sample POs • ${totals.lineCount} Lines)`, isTotal: true },
                         { value: formatNumber(totals.totalInward), align: 'right', isTotal: true },
                         { value: formatNumber(totals.totalOutward), align: 'right', isTotal: true },
                         { value: formatNumber(totals.totalInvoiced), align: 'right', isTotal: true },
@@ -1185,6 +1212,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
                       <th className="p-2.5 border border-slate-300 whitespace-nowrap">Cust DC Date</th>
                       <th className="p-2.5 border border-slate-300 whitespace-nowrap">Cust DC No</th>
                       <th className="p-2.5 border border-slate-300 whitespace-nowrap">Style No</th>
+                      <th className="p-2.5 border border-slate-300 whitespace-nowrap">Colour</th>
                       <th className="p-2.5 border border-slate-300 whitespace-nowrap">Item Name</th>
                       <th className="p-2.5 border border-slate-300 whitespace-nowrap">Wash / Process</th>
                       <th className="p-2.5 border border-slate-300 text-right whitespace-nowrap">Inw Qty</th>
@@ -1202,7 +1230,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
                   <tbody className="divide-y divide-slate-200">
                     {filteredLines.length === 0 ? (
                       <tr>
-                        <td colSpan={18} className="p-10 text-center text-slate-500">
+                        <td colSpan={19} className="p-10 text-center text-slate-500">
                           No sample breakdown rows match your current filters.
                         </td>
                       </tr>
@@ -1231,6 +1259,9 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
                                 </td>
                                 <td rowSpan={span} className="p-2.5 border border-slate-200 font-mono text-slate-800 whitespace-nowrap align-middle bg-white">
                                   {row.styleNo || '—'}
+                                </td>
+                                <td rowSpan={span} className="p-2.5 border border-slate-200 font-medium text-slate-700 whitespace-nowrap align-middle bg-white">
+                                  {row.colour || '—'}
                                 </td>
                                 <td rowSpan={span} className="p-2.5 border border-slate-200 font-medium text-slate-900 align-middle bg-white">
                                   {row.itemName}
@@ -1294,7 +1325,7 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
                   {filteredLines.length > 0 && (
                     <TableTotalsFooter
                       cells={[
-                        { colSpan: 8, label: `TOTAL (${totals.poCount} Sample POs • ${totals.lineCount} Lines)`, isTotal: true },
+                        { colSpan: 9, label: `TOTAL (${totals.poCount} Sample POs • ${totals.lineCount} Lines)`, isTotal: true },
                         { value: formatNumber(totals.totalInward), align: 'right', isTotal: true },
                         { colSpan: 3, label: '', isTotal: true },
                         { value: formatNumber(totals.totalOutward), align: 'right', isTotal: true },

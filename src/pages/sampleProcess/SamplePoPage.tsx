@@ -38,6 +38,8 @@ import { ProcessItem } from '../../types/processMaster';
 import { ProcessMasterService } from '../../services/processMasterService';
 import { PoItemMasterEntry } from '../../types/poItemMaster';
 import { PoItemMasterService } from '../../services/poItemMasterService';
+import { ColourItem } from '../../types/colourMaster';
+import { ColourMasterService } from '../../services/colourMasterService';
 import {
   SamplePoInward,
   SamplePoOutward,
@@ -233,6 +235,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
         id: `[#${Math.random().toString(16).substring(2, 7)}]`,
         itemName: '',
         styleNo: '',
+        colour: '',
         washType: '',
         quantity: 0,
         unit: 'PCS',
@@ -298,6 +301,45 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
       setNotice({ type: 'error', text: err?.message || 'Failed to save Item for PO.' });
     } finally {
       setIsAddingPoItem(false);
+    }
+  };
+
+  // Fetch Colour options from General Settings (Colour Master)
+  const [masterColours, setMasterColours] = useState<ColourItem[]>([]);
+  const [isOtherColourModalOpen, setIsOtherColourModalOpen] = useState(false);
+  const [newColourName, setNewColourName] = useState('');
+  const [targetColourTarget, setTargetColourTarget] = useState<{ groupId: string; idx: number } | null>(null);
+  const [isAddingColour, setIsAddingColour] = useState(false);
+
+  useEffect(() => {
+    const unsubscribe = ColourMasterService.subscribeColours(
+      (colours) => setMasterColours(colours),
+      (err) => console.warn('Failed to load colours from General Settings:', err)
+    );
+    return () => unsubscribe();
+  }, []);
+
+  const handleSaveNewColour = async () => {
+    const trimmed = newColourName.trim();
+    if (!trimmed) return;
+    try {
+      setIsAddingColour(true);
+      const existing = masterColours.find(
+        (c) => c.name.trim().toLowerCase() === trimmed.toLowerCase()
+      );
+      const finalName = existing
+        ? existing.name
+        : (await ColourMasterService.addColour(trimmed, user?.uid || 'user')).name;
+      if (targetColourTarget) {
+        handleUpdateItemInDc(targetColourTarget.groupId, targetColourTarget.idx, 'colour', finalName);
+      }
+      setIsOtherColourModalOpen(false);
+      setNewColourName('');
+      setTargetColourTarget(null);
+    } catch (err: any) {
+      setNotice({ type: 'error', text: err?.message || 'Failed to save Colour.' });
+    } finally {
+      setIsAddingColour(false);
     }
   };
 
@@ -493,7 +535,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
         const dispatchStat = (po.dispatchStatus || '').toLowerCase();
         const stat = (po.status || '').toLowerCase();
         const itemsText = (po.items || [])
-          .map((i) => `${i.itemName} ${i.styleNo} ${i.washType} ${i.quantity} ${i.unit} ${i.customerDcNumber} ${i.customerDcDate}`)
+          .map((i) => `${i.itemName} ${i.styleNo} ${i.colour || ''} ${i.washType} ${i.quantity} ${i.unit} ${i.customerDcNumber} ${i.customerDcDate}`)
           .join(' ')
           .toLowerCase();
 
@@ -550,7 +592,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
       const val = columnFilters.itemSummary.trim().toLowerCase();
       result = result.filter((po) =>
         (po.items || [])
-          .map((i) => `${i.itemName} ${i.styleNo} ${i.washType}`)
+          .map((i) => `${i.itemName} ${i.styleNo} ${i.colour || ''} ${i.washType}`)
           .join(' ')
           .toLowerCase()
           .includes(val)
@@ -1026,6 +1068,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
         { header: 'Customer / Vendor', key: 'vendorName', width: 34 },
         { header: 'Item Name', key: 'itemName', width: 22 },
         { header: 'Style No', key: 'styleNo', width: 16 },
+        { header: 'Colour', key: 'colour', width: 18 },
         { header: 'Wash Type', key: 'washType', width: 24 },
         { header: 'Quantity', key: 'quantity', width: 12 },
         { header: 'Unit', key: 'unit', width: 10 },
@@ -1055,6 +1098,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
               vendorName: po.vendorName,
               itemName: item.itemName,
               styleNo: item.styleNo,
+              colour: item.colour || '—',
               washType: item.washType,
               quantity: item.quantity,
               unit: item.unit,
@@ -1073,6 +1117,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
             vendorName: po.vendorName,
             itemName: '—',
             styleNo: '—',
+            colour: '—',
             washType: '—',
             quantity: po.totalQuantity,
             unit: 'PCS',
@@ -2094,6 +2139,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                               Item Name <span className="text-rose-500">*</span>
                             </th>
                             <th className="py-2 px-2.5 min-w-[120px]">Style No</th>
+                            <th className="py-2 px-2.5 min-w-[140px]">Colour</th>
                             <th className="py-2 px-2.5 min-w-[160px]">Wash / Process</th>
                             <th className="py-2 px-2.5 text-right w-24">
                               Qty <span className="text-rose-500">*</span>
@@ -2150,6 +2196,38 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                                   }
                                   className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono font-semibold"
                                 />
+                              </td>
+                              <td className="py-2 px-2.5">
+                                <select
+                                  value={line.colour || ''}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (val === '__OTHER__') {
+                                      setTargetColourTarget({ groupId: dcGroup.groupId, idx });
+                                      setNewColourName('');
+                                      setIsOtherColourModalOpen(true);
+                                    } else {
+                                      handleUpdateItemInDc(dcGroup.groupId, idx, 'colour', val);
+                                    }
+                                  }}
+                                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold cursor-pointer"
+                                >
+                                  <option value="">Select Colour...</option>
+                                  {masterColours
+                                    .filter((c) => c.isActive !== false)
+                                    .map((c) => (
+                                      <option key={c.id} value={c.name}>
+                                        {c.name}
+                                      </option>
+                                    ))}
+                                  {line.colour &&
+                                    !masterColours.some(
+                                      (c) =>
+                                        c.isActive !== false &&
+                                        c.name.trim().toLowerCase() === line.colour!.trim().toLowerCase()
+                                    ) && <option value={line.colour}>{line.colour}</option>}
+                                  <option value="__OTHER__">+ Other (Add New Colour)</option>
+                                </select>
                               </td>
                               <td className="py-2 px-2.5">
                                 <select
@@ -2368,6 +2446,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                       <th className="p-2">Customer DC Date</th>
                       <th className="p-2">Item Name</th>
                       <th className="p-2">Style No</th>
+                      <th className="p-2">Colour</th>
                       <th className="p-2">Wash Type</th>
                       <th className="p-2 text-right">Quantity</th>
                       <th className="p-2 text-right">Dispatched</th>
@@ -2385,6 +2464,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                         </td>
                         <td className="p-2 font-bold text-slate-900">{it.itemName}</td>
                         <td className="p-2 font-mono">{it.styleNo || '—'}</td>
+                        <td className="p-2 font-medium text-slate-700">{it.colour || '—'}</td>
                         <td className="p-2">{it.washType || '—'}</td>
                         <td className="p-2 text-right font-bold font-mono">
                           {it.quantity} {it.unit}
@@ -2542,6 +2622,70 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                 disabled={isAddingPoItem || !newPoItemName.trim()}
               >
                 {isAddingPoItem ? 'Saving...' : 'Save & Select Item'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {/* Add New Colour to General Settings > Colour Master Modal */}
+      {isOtherColourModalOpen && (
+        <Modal
+          isOpen={isOtherColourModalOpen}
+          onClose={() => {
+            if (!isAddingColour) {
+              setIsOtherColourModalOpen(false);
+              setNewColourName('');
+              setTargetColourTarget(null);
+            }
+          }}
+          title="Add New Colour"
+          maxWidth="sm"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                Colour Name <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={newColourName}
+                onChange={(e) => setNewColourName(e.target.value)}
+                placeholder="e.g. Navy Blue"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSaveNewColour();
+                  }
+                }}
+                className="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-black"
+              />
+              <p className="text-[11px] text-slate-400">
+                Saves into General Settings &gt; Colour Master and selects it for this Sample PO line.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setIsOtherColourModalOpen(false);
+                  setNewColourName('');
+                  setTargetColourTarget(null);
+                }}
+                disabled={isAddingColour}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={handleSaveNewColour}
+                disabled={isAddingColour || !newColourName.trim()}
+              >
+                {isAddingColour ? 'Saving...' : 'Save & Select Colour'}
               </Button>
             </div>
           </div>

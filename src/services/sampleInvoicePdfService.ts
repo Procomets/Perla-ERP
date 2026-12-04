@@ -141,14 +141,14 @@ export class SampleInvoicePdfService {
 
     y += metaHeight + 2.5;
 
-    // --- 3. Line Items Table (14 columns, row-spanned by Inward Line: Total Qty, Rate & Amount once per inward) ---
-    const colWidths = [6.5, 17.5, 10.5, 15.5, 18, 26, 11, 9.5, 17.5, 10.5, 10.5, 12, 12.5, 16.5]; // sum = 194mm
+    // --- 3. Line Items Table (15 columns, row-spanned by Inward Line: Total Qty, Rate & Amount once per inward) ---
+    const colWidths = [6, 16, 10, 14, 14, 16.5, 22, 10.5, 9, 16, 10, 10, 11.5, 12, 16.5]; // sum = 194mm
 
     const inwardGroupMap = new Map<string, typeof invoice.items>();
     (invoice.items || []).forEach((it) => {
       const key = `${it.inwardId || ''}__${
         it.inwardItemId ||
-        `${(it.custDcNo || '').trim().toLowerCase()}||${(it.styleNo || '').trim().toLowerCase()}||${(it.itemName || '').trim().toLowerCase()}||${(it.washType || '').trim().toLowerCase()}`
+        `${(it.custDcNo || '').trim().toLowerCase()}||${(it.styleNo || '').trim().toLowerCase()}||${(it.colour || '').trim().toLowerCase()}||${(it.itemName || '').trim().toLowerCase()}||${(it.washType || '').trim().toLowerCase()}`
       }`;
       const list = inwardGroupMap.get(key);
       if (list) list.push(it);
@@ -170,6 +170,7 @@ export class SampleInvoicePdfService {
             { content: formatSlashDate(it.custDcDate), rowSpan: span, styles: { valign: 'middle' } },
             { content: it.custDcNo || '—', rowSpan: span, styles: { valign: 'middle' } },
             { content: it.styleNo || '—', rowSpan: span, styles: { valign: 'middle' } },
+            { content: it.colour || '—', rowSpan: span, styles: { valign: 'middle' } },
             { content: it.itemName || '—', rowSpan: span, styles: { valign: 'middle' } },
             { content: it.washType || '—', rowSpan: span, styles: { valign: 'middle' } },
             { content: formatNum2(it.inwQty), rowSpan: span, styles: { valign: 'middle', halign: 'right' } },
@@ -200,6 +201,7 @@ export class SampleInvoicePdfService {
           'Cust DC Date',
           'DC NO',
           'Style No',
+          'Colour',
           'ItemName',
           'Type of Wash',
           'Inw Qty',
@@ -223,14 +225,14 @@ export class SampleInvoicePdfService {
         fillColor: [242, 244, 247],
         textColor: [0, 0, 0],
         fontStyle: 'bold',
-        fontSize: 7.3,
+        fontSize: 7.1,
         cellPadding: { top: 2.5, right: 0.8, bottom: 2.5, left: 0.8 },
         halign: 'center',
         valign: 'middle'
       },
       bodyStyles: {
-        fontSize: 7.5,
-        cellPadding: { top: 2.6, right: 0.9, bottom: 2.6, left: 0.9 },
+        fontSize: 7.3,
+        cellPadding: { top: 2.6, right: 0.8, bottom: 2.6, left: 0.8 },
         valign: 'middle'
       },
       columnStyles: {
@@ -240,14 +242,15 @@ export class SampleInvoicePdfService {
         3: { halign: 'left', cellWidth: colWidths[3] },
         4: { halign: 'left', cellWidth: colWidths[4] },
         5: { halign: 'left', cellWidth: colWidths[5] },
-        6: { halign: 'right', cellWidth: colWidths[6] },
-        7: { halign: 'center', cellWidth: colWidths[7] },
-        8: { halign: 'left', cellWidth: colWidths[8] },
+        6: { halign: 'left', cellWidth: colWidths[6] },
+        7: { halign: 'right', cellWidth: colWidths[7] },
+        8: { halign: 'center', cellWidth: colWidths[8] },
         9: { halign: 'left', cellWidth: colWidths[9] },
-        10: { halign: 'right', cellWidth: colWidths[10] },
+        10: { halign: 'left', cellWidth: colWidths[10] },
         11: { halign: 'right', cellWidth: colWidths[11] },
         12: { halign: 'right', cellWidth: colWidths[12] },
-        13: { halign: 'right', cellWidth: colWidths[13] }
+        13: { halign: 'right', cellWidth: colWidths[13] },
+        14: { halign: 'right', cellWidth: colWidths[14] }
       }
     });
 
@@ -281,22 +284,22 @@ export class SampleInvoicePdfService {
     // Draw Total Row
     doc.setLineWidth(0.25);
     doc.rect(margin, footTopY, contentWidth, footHeight);
-    // Vertical dividers in Total row matching col 6 (Inw Qty) and col 11 (Total Qty)
-    const xCol6Start = margin + colWidths.slice(0, 6).reduce((a, b) => a + b, 0);
-    const xCol6End = xCol6Start + colWidths[6];
-    const xCol11Start = margin + colWidths.slice(0, 11).reduce((a, b) => a + b, 0);
-    const xCol11End = xCol11Start + colWidths[11];
-    doc.line(xCol6Start, footTopY, xCol6Start, footTopY + footHeight);
-    doc.line(xCol6End, footTopY, xCol6End, footTopY + footHeight);
-    doc.line(xCol11Start, footTopY, xCol11Start, footTopY + footHeight);
-    doc.line(xCol11End, footTopY, xCol11End, footTopY + footHeight);
+    // Vertical dividers in Total row matching col 7 (Inw Qty) and col 12 (Total Qty)
+    const xCol7Start = margin + colWidths.slice(0, 7).reduce((a, b) => a + b, 0);
+    const xCol7End = xCol7Start + colWidths[7];
+    const xCol12Start = margin + colWidths.slice(0, 12).reduce((a, b) => a + b, 0);
+    const xCol12End = xCol12Start + colWidths[12];
+    doc.line(xCol7Start, footTopY, xCol7Start, footTopY + footHeight);
+    doc.line(xCol7End, footTopY, xCol7End, footTopY + footHeight);
+    doc.line(xCol12Start, footTopY, xCol12Start, footTopY + footHeight);
+    doc.line(xCol12End, footTopY, xCol12End, footTopY + footHeight);
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
-    doc.text('Total:', xCol6Start - 2, footTopY + 6.2, { align: 'right' });
-    doc.text(formatNum2(invoice.totalInwQty), xCol6End - 1.5, footTopY + 6.2, { align: 'right' });
-    doc.text('Total:', xCol11Start - 2, footTopY + 6.2, { align: 'right' });
-    doc.text(formatNum2(invoice.totalOutQty), xCol11End - 1.5, footTopY + 6.2, { align: 'right' });
+    doc.text('Total:', xCol7Start - 2, footTopY + 6.2, { align: 'right' });
+    doc.text(formatNum2(invoice.totalInwQty), xCol7End - 1.5, footTopY + 6.2, { align: 'right' });
+    doc.text('Total:', xCol12Start - 2, footTopY + 6.2, { align: 'right' });
+    doc.text(formatNum2(invoice.totalOutQty), xCol12End - 1.5, footTopY + 6.2, { align: 'right' });
 
     y = footTopY + footHeight;
 

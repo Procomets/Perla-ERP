@@ -264,6 +264,7 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
           (it) =>
             (it.itemName || '').toLowerCase().includes(q) ||
             (it.styleNo || '').toLowerCase().includes(q) ||
+            (it.colour || '').toLowerCase().includes(q) ||
             (it.washType || '').toLowerCase().includes(q)
         );
         return (
@@ -387,6 +388,7 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
         { header: 'Customer DC Date', key: 'customerDcDate', width: 16 },
         { header: 'Item Name', key: 'itemName', width: 22 },
         { header: 'Style No', key: 'styleNo', width: 16 },
+        { header: 'Colour', key: 'colour', width: 18 },
         { header: 'Wash Type', key: 'washType', width: 24 },
         { header: 'Dispatched Qty', key: 'quantity', width: 16 },
         { header: 'Unit', key: 'unit', width: 10 },
@@ -416,6 +418,7 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
               customerDcDate: item.customerDcDate || outward.customerDcDate,
               itemName: item.itemName,
               styleNo: item.styleNo,
+              colour: item.colour || '—',
               washType: item.washType,
               quantity: item.quantity,
               unit: item.unit || 'PCS',
@@ -435,6 +438,7 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
             customerDcDate: outward.customerDcDate,
             itemName: '—',
             styleNo: '—',
+            colour: '—',
             washType: '—',
             quantity: outward.totalQuantity,
             unit: 'PCS',

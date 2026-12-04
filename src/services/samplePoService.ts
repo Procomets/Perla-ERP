@@ -13,6 +13,7 @@ import {
   orderBy
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { roundQty } from '../utils/formatters';
 import {
   SamplePoInward,
   SamplePoItem,
@@ -280,6 +281,7 @@ export class SamplePoService {
                 id: it.id || `[#${Math.random().toString(16).substring(2, 7)}]`,
                 itemName: it.itemName || 'Garment Item',
                 styleNo: it.styleNo || `ST-${idx + 1}`,
+                colour: (it.colour || '').trim(),
                 washType: it.washType || 'Standard Wash',
                 quantity: Number(it.quantity || 0),
                 unit: it.unit || 'PCS',
@@ -358,6 +360,7 @@ export class SamplePoService {
                 id: it.id || `[#${Math.random().toString(16).substring(2, 7)}]`,
                 itemName: it.itemName || 'Garment Item',
                 styleNo: it.styleNo || `ST-${idx + 1}`,
+                colour: (it.colour || '').trim(),
                 washType: it.washType || 'Standard Wash',
                 quantity: Number(it.quantity || 0),
                 unit: it.unit || 'PCS',
@@ -419,6 +422,7 @@ export class SamplePoService {
       id: it.id && it.id.trim() ? it.id.trim() : `[#${Math.random().toString(16).substring(2, 7)}]`,
       itemName: (it.itemName || '').trim(),
       styleNo: (it.styleNo || '').trim(),
+      colour: (it.colour || '').trim(),
       washType: (it.washType || '').trim(),
       quantity: Number(it.quantity || 0),
       unit: (it.unit || 'PCS').trim().toUpperCase(),
@@ -498,6 +502,7 @@ export class SamplePoService {
       id: it.id || `[#${Math.random().toString(16).substring(2, 7)}]`,
       itemName: (it.itemName || '').trim(),
       styleNo: (it.styleNo || '').trim(),
+      colour: (it.colour || '').trim(),
       washType: (it.washType || '').trim(),
       quantity: Number(it.quantity || 0),
       unit: (it.unit || 'PCS').trim().toUpperCase(),
@@ -700,6 +705,7 @@ export class SamplePoService {
                 inwardItemId: it.inwardItemId || '',
                 itemName: it.itemName || 'Garment Item',
                 styleNo: it.styleNo || `ST-${idx + 1}`,
+                colour: (it.colour || '').trim(),
                 washType: it.washType || 'Standard Wash',
                 quantity: Number(it.quantity || 0),
                 unit: it.unit || 'PCS',
@@ -785,6 +791,7 @@ export class SamplePoService {
                 inwardItemId: it.inwardItemId || '',
                 itemName: it.itemName || 'Garment Item',
                 styleNo: it.styleNo || `ST-${idx + 1}`,
+                colour: (it.colour || '').trim(),
                 washType: it.washType || 'Standard Wash',
                 quantity: Number(it.quantity || 0),
                 unit: it.unit || 'PCS',
@@ -858,6 +865,7 @@ export class SamplePoService {
       inwardItemId: it.inwardItemId || '',
       itemName: (it.itemName || '').trim(),
       styleNo: (it.styleNo || '').trim(),
+      colour: (it.colour || '').trim(),
       washType: (it.washType || '').trim(),
       quantity: Number(it.quantity || 0),
       unit: (it.unit || 'PCS').trim().toUpperCase(),
@@ -924,19 +932,24 @@ export class SamplePoService {
         const updatedItems = (targetInward.items || []).map((inwIt) => {
           // Find matching dispatched line
           const matchingOut = items.find(
-            (o) => (o.inwardItemId && o.inwardItemId === inwIt.id) ||
-                   (o.styleNo === inwIt.styleNo && o.washType === inwIt.washType)
+            (o) =>
+              (o.inwardItemId && o.inwardItemId === inwIt.id) ||
+              (o.styleNo === inwIt.styleNo &&
+                o.washType === inwIt.washType &&
+                (o.colour || '') === (inwIt.colour || ''))
           );
           const addQty = matchingOut ? matchingOut.quantity : 0;
           return {
             ...inwIt,
-            dispatchedQuantity: (inwIt.dispatchedQuantity || 0) + addQty
+            dispatchedQuantity: roundQty((inwIt.dispatchedQuantity || 0) + addQty)
           };
         });
 
-        const updatedTotalDispatched = updatedItems.reduce(
-          (sum, it) => sum + (it.dispatchedQuantity || 0),
-          0
+        const updatedTotalDispatched = roundQty(
+          updatedItems.reduce(
+            (sum, it) => sum + (it.dispatchedQuantity || 0),
+            0
+          )
         );
 
         let newDispatchStatus: 'pending' | 'partial' | 'completed' = 'pending';
@@ -1002,19 +1015,24 @@ export class SamplePoService {
       if (targetInward) {
         const updatedItems = (targetInward.items || []).map((inwIt) => {
           const matchingOut = (targetOutward.items || []).find(
-            (o) => (o.inwardItemId && o.inwardItemId === inwIt.id) ||
-                   (o.styleNo === inwIt.styleNo && o.washType === inwIt.washType)
+            (o) =>
+              (o.inwardItemId && o.inwardItemId === inwIt.id) ||
+              (o.styleNo === inwIt.styleNo &&
+                o.washType === inwIt.washType &&
+                (o.colour || '') === (inwIt.colour || ''))
           );
           const rollbackQty = matchingOut ? matchingOut.quantity : 0;
           return {
             ...inwIt,
-            dispatchedQuantity: Math.max(0, (inwIt.dispatchedQuantity || 0) - rollbackQty)
+            dispatchedQuantity: Math.max(0, roundQty((inwIt.dispatchedQuantity || 0) - rollbackQty))
           };
         });
 
-        const updatedTotalDispatched = updatedItems.reduce(
-          (sum, it) => sum + (it.dispatchedQuantity || 0),
-          0
+        const updatedTotalDispatched = roundQty(
+          updatedItems.reduce(
+            (sum, it) => sum + (it.dispatchedQuantity || 0),
+            0
+          )
         );
 
         let newDispatchStatus: 'pending' | 'partial' | 'completed' = 'pending';

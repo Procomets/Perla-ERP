@@ -7,6 +7,7 @@ export interface SamplePoItem {
   id: string; // e.g. "[#2ba25]"
   itemName: string; // e.g. "plain clothes"
   styleNo: string; // e.g. "DRS 02"
+  colour?: string; // e.g. "Navy Blue"
   washType: string; // e.g. "Optical White Wash"
   quantity: number; // e.g. 68
   unit: string; // e.g. "PCS"
@@ -61,6 +62,7 @@ export interface SamplePoOutwardItem {
   inwardItemId?: string; // e.g. "[#24baf]"
   itemName: string; // e.g. "Shirt"
   styleNo: string; // e.g. "121"
+  colour?: string; // e.g. "Navy Blue"
   washType: string; // e.g. "MID WASH"
   quantity: number; // Dispatched quantity e.g. 22
   unit: string; // e.g. "PCS"
@@ -120,6 +122,7 @@ export interface CreateSampleOutwardPayload {
     inwardItemId?: string;
     itemName: string;
     styleNo: string;
+    colour?: string;
     washType: string;
     quantity: number;
     unit: string;

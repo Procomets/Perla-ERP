@@ -30,6 +30,7 @@ export interface FlattenedSamplePoLine {
   vendorName: string;
   itemName: string;
   styleNo: string;
+  colour: string;
   washType: string;
   quantity: number;
   dispatchedQuantity: number;
@@ -52,6 +53,7 @@ type ReportSortField =
   | 'vendorName'
   | 'itemName'
   | 'styleNo'
+  | 'colour'
   | 'washType'
   | 'quantity'
   | 'dispatchedQuantity'
@@ -100,6 +102,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
     vendorName: '',
     itemName: '',
     styleNo: '',
+    colour: '',
     washType: '',
     status: ''
   });
@@ -156,6 +159,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
           (it) =>
             (it.itemName || '').toLowerCase().includes(q) ||
             (it.styleNo || '').toLowerCase().includes(q) ||
+            (it.colour || '').toLowerCase().includes(q) ||
             (it.washType || '').toLowerCase().includes(q) ||
             (it.customerDcNumber || '').toLowerCase().includes(q)
         );
@@ -189,6 +193,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
             vendorName: po.vendorName || '—',
             itemName: it.itemName || '—',
             styleNo: it.styleNo || '—',
+            colour: it.colour || '—',
             washType: it.washType || '—',
             quantity: qty,
             dispatchedQuantity: disp,
@@ -209,6 +214,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
           vendorName: po.vendorName || '—',
           itemName: '—',
           styleNo: '—',
+          colour: '—',
           washType: '—',
           quantity: qty,
           dispatchedQuantity: disp,
@@ -238,6 +244,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
           row.vendorName.toLowerCase().includes(q) ||
           row.itemName.toLowerCase().includes(q) ||
           row.styleNo.toLowerCase().includes(q) ||
+          row.colour.toLowerCase().includes(q) ||
           row.washType.toLowerCase().includes(q) ||
           row.status.toLowerCase().includes(q)
         );
@@ -378,6 +385,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
         { header: 'DC Date', key: 'customerDcDate', width: 16 },
         { header: 'DC No.', key: 'customerDcNumber', width: 16 },
         { header: 'Style No.', key: 'styleNo', width: 16 },
+        { header: 'Colour', key: 'colour', width: 18 },
         { header: 'Item', key: 'itemName', width: 22 },
         { header: 'Wash Process', key: 'washType', width: 24 },
         { header: 'Inward', key: 'quantity', width: 14 },
@@ -403,6 +411,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
           customerDcDate: row.customerDcDate,
           customerDcNumber: row.customerDcNumber,
           styleNo: row.styleNo,
+          colour: row.colour,
           itemName: row.itemName,
           washType: row.washType,
           quantity: row.quantity,
@@ -414,12 +423,12 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
         excelRow.alignment = { vertical: 'middle' };
       });
 
-      // Merge PO-level columns (1: #, 2: PO No, 3: Company Name, 13: Status) across span
+      // Merge PO-level columns (1: #, 2: PO No, 3: Company Name, 14: Status) across span
       rowSpanMap.forEach((meta, idx) => {
         if (meta.isFirst && meta.span > 1) {
           const startExcelRow = idx + 2; // +1 header, +1 1-based index
           const endExcelRow = startExcelRow + meta.span - 1;
-          [1, 2, 3, 13].forEach((colIdx) => {
+          [1, 2, 3, 14].forEach((colIdx) => {
             sheet.mergeCells(startExcelRow, colIdx, endExcelRow, colIdx);
           });
         }
@@ -711,6 +720,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
                             <th className="py-2 px-3">Customer DC Date</th>
                             <th className="py-2 px-3">Item Name</th>
                             <th className="py-2 px-3">Style No</th>
+                            <th className="py-2 px-3">Colour</th>
                             <th className="py-2 px-3">Wash / Process</th>
                             <th className="py-2 px-3 text-right">Inward Qty</th>
                             <th className="py-2 px-3 text-right">Dispatched</th>
@@ -720,7 +730,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
                         <tbody className="divide-y divide-slate-100 bg-white">
                           {items.length === 0 ? (
                             <tr>
-                              <td colSpan={9} className="py-4 text-center text-slate-400 italic">
+                              <td colSpan={10} className="py-4 text-center text-slate-400 italic">
                                 No item lines recorded
                               </td>
                             </tr>
@@ -746,6 +756,9 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
                                   <td className="py-2 px-3 font-mono font-semibold text-slate-700">
                                     {it.styleNo || '—'}
                                   </td>
+                                  <td className="py-2 px-3 font-medium text-slate-700">
+                                    {it.colour || '—'}
+                                  </td>
                                   <td className="py-2 px-3 text-slate-700">
                                     {it.washType || '—'}
                                   </td>
@@ -765,7 +778,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
                         </tbody>
                         <tfoot className="bg-slate-50 font-bold border-t border-slate-200">
                           <tr>
-                            <td colSpan={6} className="py-2 px-3 text-right uppercase text-[10px] text-slate-600">
+                            <td colSpan={7} className="py-2 px-3 text-right uppercase text-[10px] text-slate-600">
                               PO Subtotal ({items.length} {items.length === 1 ? 'Line' : 'Lines'})
                             </td>
                             <td className="py-2 px-3 text-right font-mono text-slate-900">
@@ -833,6 +846,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
                       <option value="customerDcDate">DC Date</option>
                       <option value="customerDcNumber">DC No.</option>
                       <option value="styleNo">Style No.</option>
+                      <option value="colour">Colour</option>
                       <option value="itemName">Item</option>
                       <option value="washType">Wash Process</option>
                       <option value="status">Status</option>
@@ -927,6 +941,15 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
                         <div className="flex items-center justify-between gap-1">
                           <span>Style No.</span>
                           {renderSortIcon('styleNo')}
+                        </div>
+                      </th>
+                      <th
+                        onClick={() => handleSort('colour')}
+                        className="py-3 px-3 cursor-pointer hover:bg-[#DCE9F5] group whitespace-nowrap min-w-[110px]"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span>Colour</span>
+                          {renderSortIcon('colour')}
                         </div>
                       </th>
                       <th
@@ -1036,6 +1059,15 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
                         <th className="p-1.5">
                           <input
                             type="text"
+                            placeholder="Colour..."
+                            value={columnFilters.colour}
+                            onChange={(e) => setColumnFilters((p) => ({ ...p, colour: e.target.value }))}
+                            className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs font-normal"
+                          />
+                        </th>
+                        <th className="p-1.5">
+                          <input
+                            type="text"
                             placeholder="Item..."
                             value={columnFilters.itemName}
                             onChange={(e) => setColumnFilters((p) => ({ ...p, itemName: e.target.value }))}
@@ -1103,6 +1135,9 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
                           <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap align-middle">
                             {row.styleNo}
                           </td>
+                          <td className="py-2.5 px-3 font-medium text-slate-700 whitespace-nowrap align-middle">
+                            {row.colour}
+                          </td>
                           <td className="py-2.5 px-3 font-semibold text-slate-800 whitespace-nowrap align-middle">
                             {row.itemName}
                           </td>
@@ -1135,7 +1170,7 @@ export const SamplePoReport: React.FC<SamplePoReportProps> = ({
 
                   <TableTotalsFooter
                     cells={[
-                      { colSpan: 8, label: `Total (${filteredAndSortedLines.length} Split Lines)`, isTotal: true },
+                      { colSpan: 9, label: `Total (${filteredAndSortedLines.length} Split Lines)`, isTotal: true },
                       { content: <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">{tableTotals.qtyText}</span>, align: 'right', isTotal: true },
                       { content: <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">{tableTotals.dispText}</span>, align: 'right', isTotal: true },
                       { content: <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">{tableTotals.balText}</span>, align: 'right', isTotal: true },

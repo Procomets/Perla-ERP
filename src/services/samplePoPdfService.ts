@@ -191,6 +191,7 @@ export class SamplePoPdfService {
         formatDisplayDate(it.customerDcDate || po.customerDcDate),
         it.itemName || '—',
         it.styleNo || '—',
+        it.colour || '—',
         it.washType || '—',
         `${it.quantity} ${it.unit || 'PCS'}`,
         `${dispatched} ${it.unit || 'PCS'}`,
@@ -221,6 +222,7 @@ export class SamplePoPdfService {
           'DC Date',
           'Item Description',
           'Style No',
+          'Colour',
           'Wash / Process',
           'Inward Qty',
           'Dispatched',
@@ -230,7 +232,7 @@ export class SamplePoPdfService {
       body: tableRows,
       foot: [
         [
-          { content: 'TOTAL QUANTITY', colSpan: 6, styles: { halign: 'right', fontStyle: 'bold' } },
+          { content: 'TOTAL QUANTITY', colSpan: 7, styles: { halign: 'right', fontStyle: 'bold' } },
           { content: totalQtyText, styles: { halign: 'right', fontStyle: 'bold' } },
           { content: totalDispatchedText, styles: { halign: 'right', fontStyle: 'bold' } },
           { content: totalBalanceText, styles: { halign: 'right', fontStyle: 'bold' } }
@@ -257,15 +259,16 @@ export class SamplePoPdfService {
         fontSize: 8.5
       },
       columnStyles: {
-        0: { halign: 'center', cellWidth: 10 },
-        1: { halign: 'left', cellWidth: 22 },
-        2: { halign: 'left', cellWidth: 22 },
-        3: { halign: 'left', cellWidth: 32 },
-        4: { halign: 'left', cellWidth: 20 },
-        5: { halign: 'left', cellWidth: 28 },
-        6: { halign: 'right', cellWidth: 18 },
-        7: { halign: 'right', cellWidth: 18 },
-        8: { halign: 'right', cellWidth: 18 }
+        0: { halign: 'center', cellWidth: 8 },
+        1: { halign: 'left', cellWidth: 20 },
+        2: { halign: 'left', cellWidth: 20 },
+        3: { halign: 'left', cellWidth: 28 },
+        4: { halign: 'left', cellWidth: 18 },
+        5: { halign: 'left', cellWidth: 18 },
+        6: { halign: 'left', cellWidth: 26 },
+        7: { halign: 'right', cellWidth: 17 },
+        8: { halign: 'right', cellWidth: 17 },
+        9: { halign: 'right', cellWidth: 18 }
       }
     });
 
@@ -405,6 +408,7 @@ export class SamplePoPdfService {
           formatDisplayDate(it?.customerDcDate || po.customerDcDate),
           it?.itemName || '—',
           it?.styleNo || '—',
+          it?.colour || '—',
           it?.washType || '—',
           `${qty.toLocaleString()} ${unit}`,
           `${disp.toLocaleString()} ${unit}`
@@ -422,6 +426,7 @@ export class SamplePoPdfService {
             itemCells[4],
             itemCells[5],
             itemCells[6],
+            itemCells[7],
             { content: effectiveStatus, rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } }
           ]);
         } else {
@@ -450,6 +455,7 @@ export class SamplePoPdfService {
           'Customer / Vendor',
           'Item Name',
           'Style No',
+          'Colour',
           'Wash / Process',
           'Inward Qty',
           'Dispatched',
@@ -461,7 +467,7 @@ export class SamplePoPdfService {
         [
           {
             content: `TOTAL (${pos.length} SAMPLE POS)`,
-            colSpan: 8,
+            colSpan: 9,
             styles: { halign: 'right', fontStyle: 'bold' }
           },
           { content: totalQtyFormatted, styles: { halign: 'right', fontStyle: 'bold' } },
@@ -490,17 +496,18 @@ export class SamplePoPdfService {
         fontSize: 8
       },
       columnStyles: {
-        0: { halign: 'center', cellWidth: 10 },
-        1: { halign: 'left', cellWidth: 30 },
-        2: { halign: 'left', cellWidth: 24 },
-        3: { halign: 'left', cellWidth: 22 },
-        4: { halign: 'left', cellWidth: 42 },
-        5: { halign: 'left', cellWidth: 34 },
-        6: { halign: 'left', cellWidth: 22 },
-        7: { halign: 'left', cellWidth: 32 },
-        8: { halign: 'right', cellWidth: 20 },
+        0: { halign: 'center', cellWidth: 9 },
+        1: { halign: 'left', cellWidth: 28 },
+        2: { halign: 'left', cellWidth: 22 },
+        3: { halign: 'left', cellWidth: 20 },
+        4: { halign: 'left', cellWidth: 38 },
+        5: { halign: 'left', cellWidth: 28 },
+        6: { halign: 'left', cellWidth: 20 },
+        7: { halign: 'left', cellWidth: 22 },
+        8: { halign: 'left', cellWidth: 29 },
         9: { halign: 'right', cellWidth: 20 },
-        10: { halign: 'center', cellWidth: 21 }
+        10: { halign: 'right', cellWidth: 20 },
+        11: { halign: 'center', cellWidth: 21 }
       }
     });
 
@@ -520,6 +527,7 @@ export class SamplePoPdfService {
       customerDcDate: string;
       customerDcNumber: string;
       styleNo: string;
+      colour?: string;
       itemName: string;
       washType: string;
       quantity: number;
@@ -618,6 +626,7 @@ export class SamplePoPdfService {
           formatDisplayDate(r.customerDcDate),
           r.customerDcNumber ? `DC #${r.customerDcNumber}` : '—',
           r.styleNo || '—',
+          r.colour || '—',
           r.itemName || '—',
           r.washType || '—',
           `${(r.quantity || 0).toLocaleString()} ${unit}`,
@@ -651,6 +660,7 @@ export class SamplePoPdfService {
           'DC Date',
           'DC No.',
           'Style No.',
+          'Colour',
           'Item',
           'Wash Process',
           'Inward',
@@ -664,7 +674,7 @@ export class SamplePoPdfService {
         [
           {
             content: `TOTAL (${lines.length} LINES)`,
-            colSpan: 8,
+            colSpan: 9,
             styles: { halign: 'right', fontStyle: 'bold' }
           },
           { content: totalInwardText, styles: { halign: 'right', fontStyle: 'bold' } },
@@ -695,18 +705,19 @@ export class SamplePoPdfService {
         fontSize: 8
       },
       columnStyles: {
-        0: { halign: 'center', cellWidth: 9 },
-        1: { halign: 'left', cellWidth: 28 },
-        2: { halign: 'left', cellWidth: 38 },
-        3: { halign: 'left', cellWidth: 22 },
-        4: { halign: 'left', cellWidth: 20 },
-        5: { halign: 'left', cellWidth: 18 },
-        6: { halign: 'left', cellWidth: 28 },
-        7: { halign: 'left', cellWidth: 30 },
-        8: { halign: 'right', cellWidth: 20 },
+        0: { halign: 'center', cellWidth: 8 },
+        1: { halign: 'left', cellWidth: 26 },
+        2: { halign: 'left', cellWidth: 34 },
+        3: { halign: 'left', cellWidth: 20 },
+        4: { halign: 'left', cellWidth: 18 },
+        5: { halign: 'left', cellWidth: 16 },
+        6: { halign: 'left', cellWidth: 18 },
+        7: { halign: 'left', cellWidth: 25 },
+        8: { halign: 'left', cellWidth: 28 },
         9: { halign: 'right', cellWidth: 20 },
         10: { halign: 'right', cellWidth: 20 },
-        11: { halign: 'center', cellWidth: 24 }
+        11: { halign: 'right', cellWidth: 20 },
+        12: { halign: 'center', cellWidth: 24 }
       }
     });
 
@@ -856,6 +867,7 @@ export class SamplePoPdfService {
       it.customerDcNumber || outward.customerDcNumber || '—',
       formatDisplayDate(it.customerDcDate || outward.customerDcDate),
       it.styleNo || '—',
+      it.colour || '—',
       it.itemName || '—',
       it.washType || '—',
       `${it.quantity} ${it.unit || 'PCS'}`
@@ -868,11 +880,11 @@ export class SamplePoPdfService {
     runAutoTable(doc, {
       startY: currentY,
       margin: { left: margin, right: margin },
-      head: [['#', 'Customer DC', 'DC Date', 'Style No', 'Item', 'Wash Process', 'Dispatched Qty']],
+      head: [['#', 'Customer DC', 'DC Date', 'Style No', 'Colour', 'Item', 'Wash Process', 'Dispatched Qty']],
       body: tableRows,
       foot: [
         [
-          { content: 'TOTAL DISPATCHED QUANTITY', colSpan: 6, styles: { halign: 'right', fontStyle: 'bold' } },
+          { content: 'TOTAL DISPATCHED QUANTITY', colSpan: 7, styles: { halign: 'right', fontStyle: 'bold' } },
           { content: totalQtyText, styles: { halign: 'right', fontStyle: 'bold' } }
         ]
       ],
@@ -897,13 +909,14 @@ export class SamplePoPdfService {
         fontSize: 8.5
       },
       columnStyles: {
-        0: { halign: 'center', cellWidth: 10 },
-        1: { halign: 'left', cellWidth: 26 },
-        2: { halign: 'left', cellWidth: 24 },
-        3: { halign: 'left', cellWidth: 24 },
-        4: { halign: 'left', cellWidth: 38 },
-        5: { halign: 'left', cellWidth: 38 },
-        6: { halign: 'right', cellWidth: 26 }
+        0: { halign: 'center', cellWidth: 9 },
+        1: { halign: 'left', cellWidth: 24 },
+        2: { halign: 'left', cellWidth: 22 },
+        3: { halign: 'left', cellWidth: 22 },
+        4: { halign: 'left', cellWidth: 23 },
+        5: { halign: 'left', cellWidth: 32 },
+        6: { halign: 'left', cellWidth: 32 },
+        7: { halign: 'right', cellWidth: 26 }
       }
     });
 
@@ -957,6 +970,7 @@ export class SamplePoPdfService {
       customerDcDate: string;
       customerDcNumber: string;
       styleNo: string;
+      colour?: string;
       itemName: string;
       washType: string;
       quantity: number;
@@ -1045,6 +1059,7 @@ export class SamplePoPdfService {
           formatDisplayDate(r.customerDcDate),
           r.customerDcNumber ? `DC #${r.customerDcNumber}` : '—',
           r.styleNo || '—',
+          r.colour || '—',
           r.itemName || '—',
           r.washType || '—',
           `${(r.quantity || 0).toLocaleString()} ${unit}`
@@ -1082,6 +1097,7 @@ export class SamplePoPdfService {
           'Cust DC Date',
           'Cust DC No.',
           'Style No.',
+          'Colour',
           'Item',
           'Wash Process',
           'Dispatch Qty',
@@ -1093,7 +1109,7 @@ export class SamplePoPdfService {
         [
           {
             content: `TOTAL (${lines.length} LINES)`,
-            colSpan: 11,
+            colSpan: 12,
             styles: { halign: 'right', fontStyle: 'bold' }
           },
           { content: totalDispatchedText, styles: { halign: 'right', fontStyle: 'bold' } },
@@ -1122,19 +1138,20 @@ export class SamplePoPdfService {
         fontSize: 8
       },
       columnStyles: {
-        0: { halign: 'center', cellWidth: 8 },
-        1: { halign: 'left', cellWidth: 26 },
-        2: { halign: 'left', cellWidth: 19 },
-        3: { halign: 'left', cellWidth: 18 },
-        4: { halign: 'left', cellWidth: 26 },
-        5: { halign: 'left', cellWidth: 34 },
-        6: { halign: 'left', cellWidth: 19 },
-        7: { halign: 'left', cellWidth: 18 },
-        8: { halign: 'left', cellWidth: 16 },
-        9: { halign: 'left', cellWidth: 24 },
-        10: { halign: 'left', cellWidth: 28 },
-        11: { halign: 'right', cellWidth: 20 },
-        12: { halign: 'center', cellWidth: 21 }
+        0: { halign: 'center', cellWidth: 7 },
+        1: { halign: 'left', cellWidth: 24 },
+        2: { halign: 'left', cellWidth: 18 },
+        3: { halign: 'left', cellWidth: 17 },
+        4: { halign: 'left', cellWidth: 24 },
+        5: { halign: 'left', cellWidth: 31 },
+        6: { halign: 'left', cellWidth: 18 },
+        7: { halign: 'left', cellWidth: 17 },
+        8: { halign: 'left', cellWidth: 15 },
+        9: { halign: 'left', cellWidth: 17 },
+        10: { halign: 'left', cellWidth: 22 },
+        11: { halign: 'left', cellWidth: 26 },
+        12: { halign: 'right', cellWidth: 20 },
+        13: { halign: 'center', cellWidth: 21 }
       }
     });
 

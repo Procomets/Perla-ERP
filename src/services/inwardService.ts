@@ -28,6 +28,7 @@ import { POLockService } from './poLockService';
 import { PurchaseOrder } from '../types/po';
 import { Vendor } from '../types/vendor';
 import { calculateInwardTotalsByUnit } from '../schemas/inwardSchema';
+import { roundQty } from '../utils/formatters';
 import { cleanFirestoreData, VendorService } from './vendorService';
 import { POService } from './poService';
 
@@ -788,11 +789,11 @@ export class InwardService {
       const lineId = line.id || line.lineId;
       const colourKey = (line.colourName || '').trim().toLowerCase();
       const ordered = Math.max(0, Number(line.quantity) || 0);
-      const prev = Math.max(
+      const prev = roundQty(Math.max(
         0,
         cumulativeMap[lineId] ?? (colourKey ? cumulativeMap[`colour_${colourKey}`] : 0) ?? 0
-      );
-      const remaining = Math.max(0, ordered - prev);
+      ));
+      const remaining = Math.max(0, roundQty(ordered - prev));
       const unit = line.unit === 'kg' ? 'kg' : line.unit === 'meter' ? 'meter' : 'piece';
 
       if (totalsByUnit[unit]) {
@@ -1024,9 +1025,9 @@ export class InwardService {
 
     const processedLines: InwardLine[] = lines.map((l, idx) => {
       const colourKey = (l.colourName || '').trim().toLowerCase();
-      const prev = cumulativeMap[l.poLineId] ?? (colourKey ? cumulativeMap[`colour_${colourKey}`] : 0) ?? 0;
-      const rec = Math.max(0, Number(l.receivedQty) || 0);
-      const remainingBefore = Math.max(0, Number(l.orderedQty) - prev);
+      const prev = roundQty(cumulativeMap[l.poLineId] ?? (colourKey ? cumulativeMap[`colour_${colourKey}`] : 0) ?? 0);
+      const rec = roundQty(Math.max(0, Number(l.receivedQty) || 0));
+      const remainingBefore = Math.max(0, roundQty(Number(l.orderedQty) - prev));
 
       if (rec > remainingBefore) {
         throw new Error(
@@ -1034,8 +1035,8 @@ export class InwardService {
         );
       }
 
-      const cum = prev + rec;
-      const bal = Math.max(0, Number(l.orderedQty) - cum);
+      const cum = roundQty(prev + rec);
+      const bal = Math.max(0, roundQty(Number(l.orderedQty) - cum));
 
       return {
         inwardLineId: `inwl_${inwardId}_${idx}`,

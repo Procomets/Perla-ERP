@@ -6,7 +6,7 @@ import { OutwardEntry, OutwardBalancesResponse } from '../../../types/outward';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { DriverSelectField } from '../../../components/ui/DriverSelectField';
-import { formatDate } from '../../../utils/formatters';
+import { formatDate, roundQty } from '../../../utils/formatters';
 import { OutwardService } from '../../../services/outwardService';
 import { VehicleService } from '../../../services/vehicleService';
 import { VehicleRecord } from '../../../types/vehicle';
@@ -163,7 +163,7 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
           for (const l of inw.lines) {
             const q = Number(l.receivedQty) || 0;
             if (l.poLineId) {
-              inwLineMap[l.poLineId] = (inwLineMap[l.poLineId] || 0) + q;
+              inwLineMap[l.poLineId] = roundQty((inwLineMap[l.poLineId] || 0) + q);
             }
             if (l.unit) primaryUnit = l.unit;
           }
@@ -172,7 +172,7 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
         if (inwTotal === 0 && inw.lines && inw.lines.length > 0) {
           inwTotal = inw.lines.reduce((sum, l) => sum + (Number(l.receivedQty) || 0), 0);
         }
-        totalInward += inwTotal;
+        totalInward = roundQty(totalInward + inwTotal);
       }
 
       const outwLineMap: Record<string, number> = {};
@@ -183,7 +183,7 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
           for (const l of outw.lines) {
             const q = Number(l.dispatchQty) || 0;
             if (l.poLineId) {
-              outwLineMap[l.poLineId] = (outwLineMap[l.poLineId] || 0) + q;
+              outwLineMap[l.poLineId] = roundQty((outwLineMap[l.poLineId] || 0) + q);
             }
           }
         }
@@ -191,7 +191,7 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
         if (outwTotal === 0 && outw.lines && outw.lines.length > 0) {
           outwTotal = outw.lines.reduce((sum, l) => sum + (Number(l.dispatchQty) || 0), 0);
         }
-        totalOutward += outwTotal;
+        totalOutward = roundQty(totalOutward + outwTotal);
       }
 
       const poLines = (p.lines && p.lines.length > 0) ? p.lines : (p.colourLines || []);
@@ -204,8 +204,8 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
           if (pl.unit) primaryUnit = pl.unit;
           const lineIn = inwLineMap[lineId] || 0;
           const lineOut = outwLineMap[lineId] || 0;
-          const avail = Math.max(0, lineIn - lineOut);
-          lineBasedAvailableTotal += avail;
+          const avail = Math.max(0, roundQty(lineIn - lineOut));
+          lineBasedAvailableTotal = roundQty(lineBasedAvailableTotal + avail);
           if (avail > 0) {
             hasAvailableLine = true;
           }
@@ -213,7 +213,7 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
       }
 
       const hasPostedInward = matchingInwards.length > 0 && totalInward > 0;
-      const totalInwardMinusOutward = Math.max(0, totalInward - totalOutward);
+      const totalInwardMinusOutward = Math.max(0, roundQty(totalInward - totalOutward));
 
       // Condition:
       // 1. Must have posted inward
@@ -884,10 +884,10 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
       if (balances) {
         for (const poLine of activePo.lines || []) {
           const lineBal = balances.lines[poLine.lineId];
-          const cumInw = lineBal ? lineBal.cumulativeInwardQty : 0;
-          const prevOut = lineBal ? lineBal.cumulativeOutwardQty : 0;
-          const avail = Math.max(0, cumInw - prevOut);
-          const disp = Number(dispatchQtyMap[poLine.lineId]) || 0;
+          const cumInw = roundQty(lineBal ? lineBal.cumulativeInwardQty : 0);
+          const prevOut = roundQty(lineBal ? lineBal.cumulativeOutwardQty : 0);
+          const avail = Math.max(0, roundQty(cumInw - prevOut));
+          const disp = roundQty(Number(dispatchQtyMap[poLine.lineId]) || 0);
           if (disp > avail) {
             errors.push(
               `Cannot dispatch ${disp} ${poLine.unit || 'piece'} for "${poLine.colourName}". Available received balance is only ${avail} ${poLine.unit || 'piece'}.`
@@ -1330,12 +1330,12 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
                   const lineId = poLine.lineId || (poLine as any).id;
                   const lineBal = balances?.lines[lineId];
                   const orderedQty = Number(poLine.quantity) || 0;
-                  const cumInward = lineBal ? lineBal.cumulativeInwardQty : 0;
-                  const prevOutward = lineBal ? lineBal.cumulativeOutwardQty : 0;
-                  const available = Math.max(0, cumInward - prevOutward);
+                  const cumInward = roundQty(lineBal ? lineBal.cumulativeInwardQty : 0);
+                  const prevOutward = roundQty(lineBal ? lineBal.cumulativeOutwardQty : 0);
+                  const available = Math.max(0, roundQty(cumInward - prevOutward));
 
-                  const dispatchQty = Number(dispatchQtyMap[lineId]) || 0;
-                  const remaining = Math.max(0, available - dispatchQty);
+                  const dispatchQty = roundQty(Number(dispatchQtyMap[lineId]) || 0);
+                  const remaining = Math.max(0, roundQty(available - dispatchQty));
                   const isOverDispatch = dispatchQty > available;
 
                   return (

@@ -55,6 +55,7 @@ interface EligibleSampleOutwardLine {
   custDcDate: string;
   custDcNo: string;
   styleNo: string;
+  colour: string;
   itemName: string;
   washType: string;
   inwQty: number;
@@ -266,7 +267,9 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
         const matchingInwardItem = linkedInward?.items?.find(
           (inwIt) =>
             (it.inwardItemId && inwIt.id === it.inwardItemId) ||
-            (inwIt.styleNo === it.styleNo && inwIt.washType === it.washType)
+            (inwIt.styleNo === it.styleNo &&
+              inwIt.washType === it.washType &&
+              (inwIt.colour || '') === (it.colour || ''))
         );
 
         lines.push({
@@ -284,6 +287,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
           custDcDate: it.customerDcDate || out.customerDcDate || '',
           custDcNo: it.customerDcNumber || out.customerDcNumber || '—',
           styleNo: it.styleNo || '—',
+          colour: it.colour || matchingInwardItem?.colour || '—',
           itemName: it.itemName || '—',
           washType: it.washType || '—',
           inwQty: Number(matchingInwardItem?.quantity ?? it.quantity ?? 0),
@@ -335,6 +339,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
           l.custDcNo.toLowerCase().includes(q) ||
           l.outDcNo.toLowerCase().includes(q) ||
           l.styleNo.toLowerCase().includes(q) ||
+          l.colour.toLowerCase().includes(q) ||
           l.itemName.toLowerCase().includes(q) ||
           l.washType.toLowerCase().includes(q);
         if (!match) return false;
@@ -348,12 +353,13 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
     inwardItemId?: string;
     custDcNo?: string;
     styleNo?: string;
+    colour?: string;
     itemName?: string;
     washType?: string;
   }) =>
     `${l.inwardId || ''}__${
       l.inwardItemId ||
-      `${(l.custDcNo || '').trim().toLowerCase()}||${(l.styleNo || '').trim().toLowerCase()}||${(l.itemName || '').trim().toLowerCase()}||${(l.washType || '').trim().toLowerCase()}`
+      `${(l.custDcNo || '').trim().toLowerCase()}||${(l.styleNo || '').trim().toLowerCase()}||${(l.colour || '').trim().toLowerCase()}||${(l.itemName || '').trim().toLowerCase()}||${(l.washType || '').trim().toLowerCase()}`
     }`;
 
   // Group filtered eligible lines PO-wise -> Inward-line-wise (so multiple outwards for one inward colour/item span cleanly)
@@ -529,6 +535,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
         custDcDate: l.custDcDate,
         custDcNo: l.custDcNo,
         styleNo: l.styleNo,
+        colour: l.colour === '—' ? '' : l.colour,
         itemName: l.itemName,
         washType: l.washType,
         inwQty: l.inwQty,
@@ -753,6 +760,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
           (inv.items || []).some(
             (it) =>
               it.styleNo.toLowerCase().includes(q) ||
+              (it.colour || '').toLowerCase().includes(q) ||
               it.itemName.toLowerCase().includes(q) ||
               it.custDcNo.toLowerCase().includes(q) ||
               it.outDcNo.toLowerCase().includes(q)
@@ -1063,6 +1071,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                         <th className="py-3 px-2.5 whitespace-nowrap">Cust DC Date</th>
                         <th className="py-3 px-2.5 whitespace-nowrap">DC No</th>
                         <th className="py-3 px-2.5 whitespace-nowrap">Style No</th>
+                        <th className="py-3 px-2.5 whitespace-nowrap">Colour</th>
                         <th className="py-3 px-2.5 whitespace-nowrap">ItemName</th>
                         <th className="py-3 px-2.5 whitespace-nowrap">Type of Wash</th>
                         <th className="py-3 px-2.5 text-right whitespace-nowrap">Inw Qty</th>
@@ -1090,7 +1099,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                     <tbody className="bg-white">
                       {groupedEligiblePOs.length === 0 ? (
                         <tr>
-                          <td colSpan={14} className="py-12 text-center text-slate-400">
+                          <td colSpan={15} className="py-12 text-center text-slate-400">
                             No unbilled sample outward lines available.
                           </td>
                         </tr>
@@ -1108,7 +1117,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                               <React.Fragment key={group.poKey}>
                                 {/* PO Header Strip (matching Invoice Generation table) */}
                                 <tr className="bg-[#EEF5FB]/70 border-t-2 border-b border-blue-200">
-                                  <td colSpan={14} className="py-2 px-3 text-left">
+                                  <td colSpan={15} className="py-2 px-3 text-left">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <div className="flex flex-wrap items-center gap-2">
                                         <span className="font-bold text-[#1F4E79] font-mono text-xs">
@@ -1212,6 +1221,12 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                                             </td>
                                             <td
                                               rowSpan={inwSpan}
+                                              className="py-2.5 px-2.5 border border-slate-200 font-medium text-slate-700 whitespace-nowrap align-middle bg-white"
+                                            >
+                                              {line.colour || '—'}
+                                            </td>
+                                            <td
+                                              rowSpan={inwSpan}
                                               className="py-2.5 px-2.5 border border-slate-200 font-semibold text-slate-800 whitespace-nowrap align-middle bg-white"
                                             >
                                               {line.itemName}
@@ -1267,7 +1282,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                     <TableTotalsFooter
                       cells={[
                         {
-                          colSpan: 8,
+                          colSpan: 9,
                           label: `Total (${filteredEligibleLines.length} Eligible Lines)`,
                           isTotal: true
                         },
@@ -1784,6 +1799,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                     <th className="py-2 px-2">Cust DC Date</th>
                     <th className="py-2 px-2">DC NO</th>
                     <th className="py-2 px-2">Style No</th>
+                    <th className="py-2 px-2">Colour</th>
                     <th className="py-2 px-2">ItemName</th>
                     <th className="py-2 px-2">Type of Wash</th>
                     <th className="py-2 px-2 text-right">Inw Qty</th>
@@ -1827,6 +1843,12 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                                 className="py-2 px-2 border border-slate-200 font-mono align-middle bg-white"
                               >
                                 {it.styleNo}
+                              </td>
+                              <td
+                                rowSpan={span}
+                                className="py-2 px-2 border border-slate-200 font-medium text-slate-700 align-middle bg-white"
+                              >
+                                {it.colour || '—'}
                               </td>
                               <td
                                 rowSpan={span}
@@ -2095,6 +2117,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                     <th className="py-2 px-2">Cust DC Date</th>
                     <th className="py-2 px-2">DC NO</th>
                     <th className="py-2 px-2">Style No</th>
+                    <th className="py-2 px-2">Colour</th>
                     <th className="py-2 px-2">ItemName</th>
                     <th className="py-2 px-2">Type of Wash</th>
                     <th className="py-2 px-2 text-right">Inw Qty</th>
@@ -2113,6 +2136,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                       <td className="py-2 px-2 whitespace-nowrap">{formatDisplayDate(it.custDcDate)}</td>
                       <td className="py-2 px-2 font-mono font-bold">{it.custDcNo}</td>
                       <td className="py-2 px-2 font-mono">{it.styleNo}</td>
+                      <td className="py-2 px-2 font-medium text-slate-700">{it.colour || '—'}</td>
                       <td className="py-2 px-2 font-semibold">{it.itemName}</td>
                       <td className="py-2 px-2">{it.washType}</td>
                       <td className="py-2 px-2 text-right font-mono">{formatMoney(it.inwQty)}</td>

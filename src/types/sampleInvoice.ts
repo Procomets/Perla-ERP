@@ -16,6 +16,7 @@ export interface SampleInvoiceItem {
   custDcDate: string;
   custDcNo: string;
   styleNo: string;
+  colour?: string;
   itemName: string;
   washType: string;
   inwQty: number;

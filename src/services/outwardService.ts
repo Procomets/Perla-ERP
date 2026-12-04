@@ -28,6 +28,7 @@ import { POLockService } from './poLockService';
 import { PurchaseOrder } from '../types/po';
 import { Vendor } from '../types/vendor';
 import { calculateOutwardTotalsByUnit } from '../schemas/outwardSchema';
+import { roundQty } from '../utils/formatters';
 import { InwardService } from './inwardService';
 import { POService } from './poService';
 import { VendorService } from './vendorService';
@@ -248,7 +249,7 @@ export class OutwardService {
         for (const line of inw.lines || []) {
           const poLineId = line.poLineId;
           const qty = Number(line.receivedQty) || 0;
-          map[poLineId] = (map[poLineId] || 0) + qty;
+          map[poLineId] = roundQty((map[poLineId] || 0) + qty);
         }
       }
     } catch (err) {
@@ -311,7 +312,7 @@ export class OutwardService {
       for (const line of outw.lines || []) {
         const poLineId = line.poLineId;
         const qty = Number(line.dispatchQty) || 0;
-        map[poLineId] = (map[poLineId] || 0) + qty;
+        map[poLineId] = roundQty((map[poLineId] || 0) + qty);
       }
     }
 
@@ -349,9 +350,9 @@ export class OutwardService {
     for (const poLine of po.lines || []) {
       const lineId = poLine.lineId;
       const orderedQty = Number(poLine.quantity) || 0;
-      const cumInward = inwardMap[lineId] || 0;
-      const cumOutward = outwardMap[lineId] || 0;
-      const available = Math.max(0, cumInward - cumOutward);
+      const cumInward = roundQty(inwardMap[lineId] || 0);
+      const cumOutward = roundQty(outwardMap[lineId] || 0);
+      const available = Math.max(0, roundQty(cumInward - cumOutward));
 
       lineBalances[lineId] = {
         poLineId: lineId,
@@ -471,14 +472,14 @@ export class OutwardService {
 
     for (const line of linesToDispatch) {
       const lineId = line.poLineId;
-      const dispatchQty = Number(line.dispatchQty) || 0;
+      const dispatchQty = roundQty(Number(line.dispatchQty) || 0);
       if (dispatchQty <= 0) {
         throw new Error(`Dispatch quantity must be greater than zero for colour ${line.colourNameSnapshot}.`);
       }
 
-      const latestInward = inwardMap[lineId] || 0;
-      const latestPrevOutward = outwardMap[lineId] || 0;
-      const latestAvailable = Math.max(0, latestInward - latestPrevOutward);
+      const latestInward = roundQty(inwardMap[lineId] || 0);
+      const latestPrevOutward = roundQty(outwardMap[lineId] || 0);
+      const latestAvailable = Math.max(0, roundQty(latestInward - latestPrevOutward));
 
       if (dispatchQty > latestAvailable) {
         throw new Error(
@@ -521,10 +522,10 @@ export class OutwardService {
     // Build finalized lines
     const finalizedLines: OutwardLine[] = linesToDispatch.map((l, idx) => {
       const lineId = l.poLineId;
-      const cumInward = inwardMap[lineId] || l.cumulativeInwardQtySnapshot || 0;
-      const prevOutward = outwardMap[lineId] || l.previouslyDispatchedQtySnapshot || 0;
-      const available = Math.max(0, cumInward - prevOutward);
-      const remaining = Math.max(0, available - l.dispatchQty);
+      const cumInward = roundQty(inwardMap[lineId] || l.cumulativeInwardQtySnapshot || 0);
+      const prevOutward = roundQty(outwardMap[lineId] || l.previouslyDispatchedQtySnapshot || 0);
+      const available = Math.max(0, roundQty(cumInward - prevOutward));
+      const remaining = Math.max(0, roundQty(available - l.dispatchQty));
 
       return {
         outwardLineId: `outl_${docId}_${idx + 1}`,

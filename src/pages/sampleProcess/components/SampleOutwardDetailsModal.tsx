@@ -131,6 +131,7 @@ export const SampleOutwardDetailsModal: React.FC<SampleOutwardDetailsModalProps>
                   <th className="py-2.5 px-3">#</th>
                   <th className="py-2.5 px-3">Item Name</th>
                   <th className="py-2.5 px-3">Style No</th>
+                  <th className="py-2.5 px-3">Colour</th>
                   <th className="py-2.5 px-3">Wash Type</th>
                   <th className="py-2.5 px-3">Customer DC</th>
                   <th className="py-2.5 px-3 text-right">Dispatched Qty</th>
@@ -142,6 +143,7 @@ export const SampleOutwardDetailsModal: React.FC<SampleOutwardDetailsModalProps>
                     <td className="py-2.5 px-3 text-slate-400 font-mono text-center">{idx + 1}</td>
                     <td className="py-2.5 px-3 font-bold text-slate-900">{item.itemName}</td>
                     <td className="py-2.5 px-3 font-mono text-slate-700 font-semibold">{item.styleNo}</td>
+                    <td className="py-2.5 px-3 font-medium text-slate-700">{item.colour || '—'}</td>
                     <td className="py-2.5 px-3 text-slate-600">{item.washType}</td>
                     <td className="py-2.5 px-3 text-slate-600">
                       {item.customerDcNumber}{' '}
@@ -157,7 +159,7 @@ export const SampleOutwardDetailsModal: React.FC<SampleOutwardDetailsModalProps>
               </tbody>
               <tfoot className="bg-slate-50 font-bold border-t border-slate-200">
                 <tr>
-                  <td colSpan={5} className="py-2 px-3 text-right text-slate-600 uppercase text-[10px]">
+                  <td colSpan={6} className="py-2 px-3 text-right text-slate-600 uppercase text-[10px]">
                     Total Quantity
                   </td>
                   <td className="py-2 px-3 text-right font-mono font-extrabold text-[#1F4E79]">
