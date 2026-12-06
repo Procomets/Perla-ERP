@@ -3,6 +3,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import { Invoice } from '../../../types/invoice';
 import { Vendor } from '../../../types/vendor';
+import { formatCurrency } from '../../../utils/formatters';
 import { OfficialInvoiceDocument } from './OfficialInvoiceDocument';
 import {
   calculateInvoiceTaxes,
@@ -56,12 +57,15 @@ export const InvoiceEditModal: React.FC<InvoiceEditModalProps> = ({
       // Deep clone to allow safe editing
       const cloned: Invoice = JSON.parse(JSON.stringify(invoice));
       
-      // Ensure modeOfPayment fallback
+      // Ensure modeOfPayment & customStyleField defaults (Firestore rejects undefined values)
       if (!cloned.modeOfPayment && cloned.paymentTerms) {
         cloned.modeOfPayment = cloned.paymentTerms;
       } else if (!cloned.modeOfPayment) {
         cloned.modeOfPayment = 'Against Delivery / 30 Days';
       }
+      cloned.customStyleFieldEnabled = Boolean(cloned.customStyleFieldEnabled);
+      cloned.customStyleFieldTitle = cloned.customStyleFieldTitle || '';
+      cloned.customStyleFieldValue = cloned.customStyleFieldValue || '';
 
       setFormData(cloned);
       setError(null);
@@ -164,10 +168,22 @@ export const InvoiceEditModal: React.FC<InvoiceEditModalProps> = ({
 
   const handleSave = async () => {
     if (!formData) return;
+    const isEnabled = Boolean(formData.customStyleFieldEnabled);
+    const titleTrimmed = (formData.customStyleFieldTitle || '').trim();
+    const valueTrimmed = (formData.customStyleFieldValue || '').trim();
+    if (isEnabled && (!titleTrimmed || !valueTrimmed)) {
+      setError('Please enter both Field Title and Field Data, or untick the custom field option.');
+      return;
+    }
     try {
       setIsSaving(true);
       setError(null);
-      await onSavePermanent(formData);
+      await onSavePermanent({
+        ...formData,
+        customStyleFieldEnabled: isEnabled,
+        customStyleFieldTitle: isEnabled ? titleTrimmed : '',
+        customStyleFieldValue: isEnabled ? valueTrimmed : ''
+      });
       onClose();
     } catch (err: any) {
       console.error('Save failed:', err);
@@ -224,12 +240,12 @@ export const InvoiceEditModal: React.FC<InvoiceEditModalProps> = ({
                 {isWithoutGst ? (
                   <>
                     <Ban className="w-3.5 h-3.5 text-black" />
-                    Without GST (Total: ₹{(Number(formData.subtotal) || 0).toLocaleString('en-IN')})
+                    Without GST (Total: {formatCurrency(Number(formData.subtotal) || 0)})
                   </>
                 ) : (
                   <>
                     <Percent className="w-3.5 h-3.5 text-black" />
-                    With GST (Total: ₹{(Number(formData.finalTotal) || 0).toLocaleString('en-IN')})
+                    With GST (Total: {formatCurrency(Number(formData.finalTotal) || 0)})
                   </>
                 )}
               </span>
@@ -372,6 +388,72 @@ export const InvoiceEditModal: React.FC<InvoiceEditModalProps> = ({
                 {term}
               </button>
             ))}
+          </div>
+
+          {/* Optional Extra Field below Style No. (Divides Style box in half) */}
+          <div className="pt-3 border-t border-neutral-200 space-y-2.5">
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-neutral-800 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={Boolean(formData.customStyleFieldEnabled)}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setError(null);
+                  setFormData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          customStyleFieldEnabled: checked
+                        }
+                      : null
+                  );
+                }}
+                className="w-4 h-4 rounded border-neutral-400 accent-black cursor-pointer"
+              />
+              <span>Add Extra Field Below Style No.</span>
+              <span className="text-[10px] font-normal text-neutral-500">
+                (divides Style No. box into half in view &amp; downloaded PDF)
+              </span>
+            </label>
+
+            {formData.customStyleFieldEnabled && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-6">
+                <div>
+                  <label className="block text-[10.5px] font-bold text-neutral-700 uppercase tracking-wider mb-1">
+                    Field Title *
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.customStyleFieldTitle || ''}
+                    onChange={(e) => {
+                      setError(null);
+                      setFormData((prev) =>
+                        prev ? { ...prev, customStyleFieldTitle: e.target.value } : null
+                      );
+                    }}
+                    placeholder="e.g. Lot No. / Batch No."
+                    className="h-9 w-full px-3 bg-white border border-neutral-300 rounded-lg text-xs font-semibold text-black focus:outline-none focus:ring-1 focus:ring-black focus:border-black shadow-2xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10.5px] font-bold text-neutral-700 uppercase tracking-wider mb-1">
+                    Field Data *
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.customStyleFieldValue || ''}
+                    onChange={(e) => {
+                      setError(null);
+                      setFormData((prev) =>
+                        prev ? { ...prev, customStyleFieldValue: e.target.value } : null
+                      );
+                    }}
+                    placeholder="Enter field value..."
+                    className="h-9 w-full px-3 bg-white border border-neutral-300 rounded-lg text-xs font-bold text-black focus:outline-none focus:ring-1 focus:ring-black focus:border-black shadow-2xs"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

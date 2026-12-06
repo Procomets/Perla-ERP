@@ -362,6 +362,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       const derivedType = inferItemType(targetCat?.categoryName || '', targetCat?.categoryCode || '');
       const parsedMinStock = minimumStockLevel.trim() === '' ? 0 : Number(minimumStockLevel);
       const parsedAvgCost = avgCost.trim() === '' ? 0 : Number(avgCost);
+      const safeAvgCost = isNaN(parsedAvgCost) ? 0 : parsedAvgCost;
 
       const payload: Partial<MasterItem> = {
         itemCode: itemCode.trim().toUpperCase(),
@@ -374,7 +375,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         baseUnitId: `uom_${baseUnit.toLowerCase().trim()}`,
         baseUnit: baseUnit.trim(),
         baseUnitSymbol: baseUnit.trim(),
-        defaultPurchaseRate: isNaN(parsedAvgCost) ? 0 : parsedAvgCost,
+        defaultPurchaseRate: safeAvgCost,
+        ...(!isEditing || safeAvgCost !== Number(initialItem?.defaultPurchaseRate ?? 0)
+          ? { initialPurchaseRate: safeAvgCost }
+          : {}),
         minimumStockLevel: isNaN(parsedMinStock) ? 0 : parsedMinStock,
         reorderLevel: isNaN(parsedMinStock) ? 0 : parsedMinStock
       };

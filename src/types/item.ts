@@ -112,6 +112,7 @@ export interface MasterItem {
   secondaryUnitId?: string;
   secondaryUnit?: string;
   conversionFactor?: number;
+  initialPurchaseRate?: number;
   defaultPurchaseRate?: number;
   minimumStockLevel?: number;
   reorderLevel?: number;

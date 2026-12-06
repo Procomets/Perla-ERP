@@ -128,6 +128,9 @@ export interface Invoice {
   termsAndConditions?: string[];
   modeOfPayment?: string;
   paymentTerms?: string;
+  customStyleFieldEnabled?: boolean;
+  customStyleFieldTitle?: string;
+  customStyleFieldValue?: string;
   isWithoutGst?: boolean;
   gstType?: 'with_gst' | 'without_gst';
   isFirebaseOnly?: boolean;

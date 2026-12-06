@@ -33,7 +33,7 @@ export class EBMonitoringService {
 
     const totalUnits = Number(
       data?.totalUnits ??
-      Math.max(0, Math.round((closingReading - openingReading) * 100) / 100)
+      Math.max(0, Math.round((closingReading - openingReading) * 3 * 100) / 100)
     ) || 0;
 
     const totalCost = Number(
@@ -218,7 +218,7 @@ export class EBMonitoringService {
 
     if (closingReading < openingReading) {
       throw new Error(
-        `Closing reading (${closingReading} kW) cannot be less than opening reading (${openingReading} kW).`
+        `Closing reading (${closingReading} kWh) cannot be less than opening reading (${openingReading} kWh).`
       );
     }
 
@@ -240,7 +240,7 @@ export class EBMonitoringService {
       );
     }
 
-    const totalUnits = Math.round((closingReading - openingReading) * 100) / 100;
+    const totalUnits = Math.round((closingReading - openingReading) * 3 * 100) / 100;
     const totalCost = Math.round(totalUnits * spendingAmountPerUnit * 100) / 100;
 
     const now = new Date().toISOString();
@@ -371,7 +371,7 @@ export class EBMonitoringService {
 
     if (closingReading < openingReading) {
       throw new Error(
-        `Closing reading (${closingReading} kW) cannot be less than opening reading (${openingReading} kW).`
+        `Closing reading (${closingReading} kWh) cannot be less than opening reading (${openingReading} kWh).`
       );
     }
 
@@ -379,7 +379,7 @@ export class EBMonitoringService {
       ? Number(payload.spendingAmountPerUnit)
       : (existing?.spendingAmountPerUnit || EBSettingsService.getCache().unitPrice || 9.5);
 
-    const totalUnits = Math.round((closingReading - openingReading) * 100) / 100;
+    const totalUnits = Math.round((closingReading - openingReading) * 3 * 100) / 100;
     const totalCost = Math.round(totalUnits * spendingAmountPerUnit * 100) / 100;
 
     const updateData: Partial<EBReadingRecord> = {

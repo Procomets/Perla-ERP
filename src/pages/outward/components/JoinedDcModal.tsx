@@ -86,10 +86,14 @@ export const JoinedDcModal: React.FC<JoinedDcModalProps> = ({
   if (!isOpen || selectedOutwards.length === 0) return null;
 
   const primaryOutward = selectedOutwards[0];
+  const recipientOutward =
+    selectedOutwards.find((o) => {
+      const sid = (o.subcontractorVendorId || o.subContractorId || '').trim().toLowerCase();
+      return (sid && sid !== 'direct' && sid !== 'none') || Boolean(o.subcontractorNameSnapshot || o.subContractorName);
+    }) || primaryOutward;
   const poNumber = primaryOutward?.poNumberSnapshot || primaryOutward?.poNumber || '';
   const styleNo = primaryOutward?.styleNoSnapshot || primaryOutward?.styleNo || '';
-  const customerName =
-    primaryOutward?.customerCompanyNameSnapshot || primaryOutward?.customerName || 'Customer';
+  const initialRecipient = DeliveryChallanPdfService.resolveRecipientInfo(recipientOutward, vendors);
 
   // State for editable general details required for DC
   const [joinedDcNumber, setJoinedDcNumber] = useState<string>(() => {
@@ -104,7 +108,8 @@ export const JoinedDcModal: React.FC<JoinedDcModalProps> = ({
   });
   const [partyDcNumber, setPartyDcNumber] = useState<string>('');
   const [partyDcDate, setPartyDcDate] = useState<string>('');
-  const [customerAddress, setCustomerAddress] = useState<string>('');
+  const [customerName, setCustomerName] = useState<string>(initialRecipient.recipientName);
+  const [customerAddress, setCustomerAddress] = useState<string>(initialRecipient.recipientAddress);
   const [destination, setDestination] = useState<string>(() => primaryOutward?.destination || '');
   const [notes, setNotes] = useState<string>(() => {
     return selectedOutwards
@@ -138,13 +143,15 @@ export const JoinedDcModal: React.FC<JoinedDcModalProps> = ({
       }
     });
 
-    // Resolve Customer Address
-    const syncAddr = DeliveryChallanPdfService.resolveCustomerAddress(primaryOutward, vendors);
-    setCustomerAddress(syncAddr);
+    // Resolve Recipient (Subcontractor if assigned, otherwise Main Customer) Name & Address
+    const syncRecipient = DeliveryChallanPdfService.resolveRecipientInfo(recipientOutward, vendors);
+    setCustomerName(syncRecipient.recipientName);
+    setCustomerAddress(syncRecipient.recipientAddress);
 
-    DeliveryChallanPdfService.resolveCustomerAddressAsync(primaryOutward, vendors).then((asyncAddr) => {
-      if (isMounted && asyncAddr) {
-        setCustomerAddress(asyncAddr);
+    DeliveryChallanPdfService.resolveRecipientInfoAsync(recipientOutward, vendors).then((asyncRecipient) => {
+      if (isMounted && asyncRecipient) {
+        setCustomerName(asyncRecipient.recipientName);
+        setCustomerAddress(asyncRecipient.recipientAddress);
       }
     });
 
@@ -160,7 +167,7 @@ export const JoinedDcModal: React.FC<JoinedDcModalProps> = ({
       isMounted = false;
       unsubscribe();
     };
-  }, [primaryOutward, inwards, vendors]);
+  }, [primaryOutward, recipientOutward, inwards, vendors]);
 
   // Aggregate line items from all selected outward dispatches
   const combinedItems = useMemo(() => {

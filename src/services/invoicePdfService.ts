@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Invoice, CompanyInvoiceSettings } from '../types/invoice';
-import { formatDate } from '../utils/formatters';
+import { formatDate, round2 } from '../utils/formatters';
 import { InvoiceSettingsService } from './invoiceSettingsService';
 import { POService } from './poService';
 import { convertNumberToIndianWords } from '../utils/taxCalculations';
@@ -190,14 +190,48 @@ export class InvoicePdfService {
     const woNum = invoice.customerPoNumber || invoice.woNumber || '';
     doc.text(woNum || '—', rightBoxX + 2.5, midRowY + 11.2);
 
-    // Row 2, Col 2: Style
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.8);
-    doc.text('Style', midColX + 2.5, midRowY + 4.8);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.2);
+    // Row 2, Col 2: Style (divided in half vertically if customStyleFieldEnabled is checked on generated invoice)
     const displayStyle = invoice.styleNo ? (invoice.styleNo.startsWith('#') ? invoice.styleNo : `#${invoice.styleNo}`) : '#082375221';
-    doc.text(displayStyle, midColX + 2.5, midRowY + 11.2);
+    const hasCustomStyleField =
+      Boolean(invoice.customStyleFieldEnabled) && invoice.status !== 'draft';
+
+    if (hasCustomStyleField) {
+      const styleCellWidth = rightColWidth / 2;
+      const row2Height = headerBlockHeight / 2;
+      const styleMidY = midRowY + row2Height / 2;
+
+      // Divide only the Style cell into top half & bottom half
+      doc.line(midColX, styleMidY, rightBoxX + rightColWidth, styleMidY);
+
+      // Top half: Style
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.2);
+      doc.text('Style', midColX + 2.5, midRowY + 3.6);
+      doc.setFontSize(8.8);
+      const styleText = doc.splitTextToSize(displayStyle, styleCellWidth - 5)[0] || displayStyle;
+      doc.text(styleText, midColX + 2.5, midRowY + 8.3);
+
+      // Bottom half: Custom Field Title + Field Data
+      const customTitle = (invoice.customStyleFieldTitle || '').trim();
+      const customValue = (invoice.customStyleFieldValue || '').trim();
+      doc.setFontSize(7.2);
+      if (customTitle) {
+        const titleLine = doc.splitTextToSize(customTitle, styleCellWidth - 5)[0] || customTitle;
+        doc.text(titleLine, midColX + 2.5, styleMidY + 3.6);
+      }
+      doc.setFontSize(8.8);
+      if (customValue) {
+        const valLine = doc.splitTextToSize(customValue, styleCellWidth - 5)[0] || customValue;
+        doc.text(valLine, midColX + 2.5, styleMidY + 8.3);
+      }
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.8);
+      doc.text('Style', midColX + 2.5, midRowY + 4.8);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.2);
+      doc.text(displayStyle, midColX + 2.5, midRowY + 11.2);
+    }
 
     // --- 3. Buyer Block & Mode/Terms of Payment ---
     const buyerBlockY = headerBlockY + headerBlockHeight;
@@ -272,14 +306,15 @@ export class InvoicePdfService {
 
     let totalQuantity = 0;
     const tableRows = (invoice.lines || []).map((line, index) => {
-      totalQuantity += Number(line.qty) || 0;
+      const qtyVal = round2(Number(line.qty) || 0);
+      totalQuantity = round2(totalQuantity + qtyVal);
       const desc = (line.itemNameSnapshot || invoice.styleNo || 'MENS SHIRT').toUpperCase();
       const col = (line.colour || '').toUpperCase();
       const proc = (line.process || 'SOFTNER WASH').toUpperCase();
-      const qtyStr = (Number(line.qty) || 0).toFixed(2);
-      const ttlWgt = line.billableWeightKg ? Number(line.billableWeightKg).toFixed(2) : '-';
-      const rateStr = (Number(line.rate) || 0).toFixed(2);
-      const amtStr = (Number(line.amount) || 0).toLocaleString('en-IN', {
+      const qtyStr = qtyVal.toFixed(2);
+      const ttlWgt = line.billableWeightKg ? round2(Number(line.billableWeightKg)).toFixed(2) : '-';
+      const rateStr = round2(Number(line.rate) || 0).toFixed(2);
+      const amtStr = round2(Number(line.amount) || 0).toLocaleString('en-IN', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
       });
@@ -298,8 +333,8 @@ export class InvoicePdfService {
     });
 
     // Keep items table separate so column grid stretches neatly down to anchored TOTAL + Bottom Summary
-    const totalQtyStr = totalQuantity.toFixed(2);
-    const totalAmountStr = (Number(invoice.subtotal) || 0).toLocaleString('en-IN', {
+    const totalQtyStr = round2(totalQuantity).toFixed(2);
+    const totalAmountStr = round2(Number(invoice.subtotal) || 0).toLocaleString('en-IN', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     });
@@ -473,7 +508,7 @@ export class InvoicePdfService {
       (invoice.totalIgst === 0 || !invoice.totalIgst);
 
     const taxSummaryRows: any[] = [
-      ['Total Amount without Tax', (Number(invoice.subtotal) || 0).toFixed(2)]
+      ['Total Amount without Tax', round2(Number(invoice.subtotal) || 0).toFixed(2)]
     ];
 
     if (isWithoutGst) {
@@ -481,20 +516,22 @@ export class InvoicePdfService {
       taxSummaryRows.push(['Add : SGST 0.00%', '0.00']);
       taxSummaryRows.push(['Total Tax Amount : GST', '0.00']);
       taxSummaryRows.push(['Round Off', '0.00']);
-      taxSummaryRows.push(['Total Amount', (Number(invoice.subtotal) || 0).toFixed(2)]);
+      taxSummaryRows.push(['Total Amount', round2(Number(invoice.subtotal) || 0).toFixed(2)]);
       taxSummaryRows.push(['GST Payable On Reverse Charge', 'N.A.']);
     } else {
       if (isIntraState) {
-        taxSummaryRows.push([`Add : CGST ${(invoice.cgstRate || 2.5).toFixed(2)}%`, (Number(invoice.totalCgst) || 0).toFixed(2)]);
-        taxSummaryRows.push([`Add : SGST ${(invoice.sgstRate || 2.5).toFixed(2)}%`, (Number(invoice.totalSgst) || 0).toFixed(2)]);
+        taxSummaryRows.push([`Add : CGST ${round2(invoice.cgstRate || 2.5).toFixed(2)}%`, round2(Number(invoice.totalCgst) || 0).toFixed(2)]);
+        taxSummaryRows.push([`Add : SGST ${round2(invoice.sgstRate || 2.5).toFixed(2)}%`, round2(Number(invoice.totalSgst) || 0).toFixed(2)]);
       } else {
-        taxSummaryRows.push([`Add : IGST ${(invoice.igstRate || 5.0).toFixed(2)}%`, (Number(invoice.totalIgst) || 0).toFixed(2)]);
+        taxSummaryRows.push([`Add : IGST ${round2(invoice.igstRate || 5.0).toFixed(2)}%`, round2(Number(invoice.totalIgst) || 0).toFixed(2)]);
       }
 
-      const totalGst = (Number(invoice.totalCgst) || 0) + (Number(invoice.totalSgst) || 0) + (Number(invoice.totalIgst) || 0);
+      const totalGst = round2(
+        (Number(invoice.totalCgst) || 0) + (Number(invoice.totalSgst) || 0) + (Number(invoice.totalIgst) || 0)
+      );
       taxSummaryRows.push(['Total Tax Amount : GST', totalGst.toFixed(2)]);
-      taxSummaryRows.push(['Round Off', (Number(invoice.roundOff) || 0).toFixed(2)]);
-      taxSummaryRows.push(['Total Amount with Tax', (Number(invoice.finalTotal) || 0).toFixed(2)]);
+      taxSummaryRows.push(['Round Off', round2(Number(invoice.roundOff) || 0).toFixed(2)]);
+      taxSummaryRows.push(['Total Amount with Tax', round2(Number(invoice.finalTotal) || 0).toFixed(2)]);
       taxSummaryRows.push(['GST Payable On Reverse Charge', 'N.A.']);
     }
 

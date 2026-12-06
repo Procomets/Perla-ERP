@@ -26,7 +26,11 @@ import { Vendor } from '../types/vendor';
 import { VendorService } from './vendorService';
 import { PurchaseOrder } from '../types/po';
 import { POService } from './poService';
-import { getUnitConversionFactor } from '../utils/unitConversion';
+import {
+  convertRate,
+  getUnitConversionFactor
+} from '../utils/unitConversion';
+import { WarehouseService } from './warehouseService';
 
 const CHEMICAL_ENTRIES_CACHE_KEY = 'perla_chemical_entries_cache_v1';
 
@@ -282,6 +286,44 @@ export class ChemicalEntryService {
   }
 
   /**
+   * Shared helper to augment master items with stored warehouse stock and average cost (read-only on load).
+   */
+  private static async enrichItemsWithStockAndAverageCost(items: MasterItem[]): Promise<MasterItem[]> {
+    try {
+      const stockSnap = await getDocs(collection(db, 'warehouse_stock'));
+
+      const stockMap = new Map<string, { availableStock: number; averageRate?: number }>();
+      if (!stockSnap.empty) {
+        stockSnap.docs.forEach((d) => {
+          const data = d.data();
+          const itemId = data.itemId || d.id.replace('stock_', '');
+          stockMap.set(itemId, {
+            availableStock: Number(data.availableStock || 0),
+            averageRate: data.averageRate !== undefined ? Number(data.averageRate) : undefined
+          });
+        });
+      }
+
+      return items.map((it) => {
+        const stockInfo = stockMap.get(it.id) || stockMap.get(it.itemId);
+        const currentStock = stockInfo ? stockInfo.availableStock : (it.currentStock || 0);
+        const storedRate = stockInfo?.averageRate !== undefined
+          ? stockInfo.averageRate
+          : Number(it.defaultPurchaseRate ?? it.initialPurchaseRate ?? 0);
+
+        return {
+          ...it,
+          currentStock,
+          defaultPurchaseRate: storedRate > 0 ? storedRate : it.defaultPurchaseRate
+        };
+      });
+    } catch (stockErr) {
+      console.warn('Could not load warehouse stock / purchase rates in chemicalEntryService:', stockErr);
+      return items;
+    }
+  }
+
+  /**
    * 2. Fetch chemicals from Chemical Master / Item Master
    * Also merges with live warehouse stock balances.
    */
@@ -301,75 +343,7 @@ export class ChemicalEntryService {
         );
       }
 
-      // 2. Augment with real-time stock balances and purchase costs
-      try {
-        const [stockSnap, purchaseSnap] = await Promise.all([
-          getDocs(collection(db, 'warehouse_stock')),
-          getDocs(query(collection(db, 'raw_material_purchases'), orderBy('purchaseDate', 'asc'), limit(500)))
-        ]);
-
-        const stockMap = new Map<string, { availableStock: number; averageRate?: number }>();
-        if (!stockSnap.empty) {
-          stockSnap.docs.forEach((d) => {
-            const data = d.data();
-            const itemId = data.itemId || d.id.replace('stock_', '');
-            stockMap.set(itemId, {
-              availableStock: Number(data.availableStock || 0),
-              averageRate: Number(data.averageRate || 0)
-            });
-          });
-        }
-
-        const purchaseRatesMap = new Map<string, number[]>();
-        if (!purchaseSnap.empty) {
-          purchaseSnap.docs.forEach((docSnap) => {
-            const pData = docSnap.data();
-            if (Array.isArray(pData.lines)) {
-              pData.lines.forEach((l: any) => {
-                const r = Number(l.rate || 0);
-                if (l.itemId && r > 0) {
-                  const arr = purchaseRatesMap.get(l.itemId) || [];
-                  arr.push(r);
-                  purchaseRatesMap.set(l.itemId, arr);
-                }
-              });
-            }
-          });
-        }
-
-        items = items.map((it) => {
-          const stockInfo = stockMap.get(it.id) || stockMap.get(it.itemId);
-          const currentStock = stockInfo ? stockInfo.availableStock : (it.currentStock || 0);
-          const rates = purchaseRatesMap.get(it.id) || purchaseRatesMap.get(it.itemId) || [];
-
-          let effectiveRate = stockInfo?.averageRate || 0;
-          if (effectiveRate <= 0) {
-            if (rates.length === 1) {
-              const recentCost = rates[0];
-              const prevCost = Number(it.defaultPurchaseRate || (it as any).lastPurchaseRate || 0);
-              effectiveRate = (prevCost > 0 && prevCost !== recentCost)
-                ? Math.round(((prevCost + recentCost) / 2) * 100) / 100
-                : recentCost;
-            } else if (rates.length >= 2) {
-              const recentCost = rates[rates.length - 1];
-              const prevCost = rates[rates.length - 2];
-              effectiveRate = Math.round(((prevCost + recentCost) / 2) * 100) / 100;
-            } else {
-              effectiveRate = Number(it.defaultPurchaseRate || (it as any).lastPurchaseRate || 0);
-            }
-          }
-
-          return {
-            ...it,
-            currentStock,
-            defaultPurchaseRate: effectiveRate > 0 ? effectiveRate : it.defaultPurchaseRate
-          };
-        });
-      } catch (stockErr) {
-        console.warn('Could not load warehouse stock / purchase rates in chemicalEntryService:', stockErr);
-      }
-
-      return items;
+      return await this.enrichItemsWithStockAndAverageCost(items);
     } catch (err) {
       console.error('Error fetching chemical items:', err);
       return [];
@@ -397,75 +371,7 @@ export class ChemicalEntryService {
         );
       }
 
-      // Augment with real-time stock balances and purchase costs
-      try {
-        const [stockSnap, purchaseSnap] = await Promise.all([
-          getDocs(collection(db, 'warehouse_stock')),
-          getDocs(query(collection(db, 'raw_material_purchases'), orderBy('purchaseDate', 'asc'), limit(500)))
-        ]);
-
-        const stockMap = new Map<string, { availableStock: number; averageRate?: number }>();
-        if (!stockSnap.empty) {
-          stockSnap.docs.forEach((d) => {
-            const data = d.data();
-            const itemId = data.itemId || d.id.replace('stock_', '');
-            stockMap.set(itemId, {
-              availableStock: Number(data.availableStock || 0),
-              averageRate: Number(data.averageRate || 0)
-            });
-          });
-        }
-
-        const purchaseRatesMap = new Map<string, number[]>();
-        if (!purchaseSnap.empty) {
-          purchaseSnap.docs.forEach((docSnap) => {
-            const pData = docSnap.data();
-            if (Array.isArray(pData.lines)) {
-              pData.lines.forEach((l: any) => {
-                const r = Number(l.rate || 0);
-                if (l.itemId && r > 0) {
-                  const arr = purchaseRatesMap.get(l.itemId) || [];
-                  arr.push(r);
-                  purchaseRatesMap.set(l.itemId, arr);
-                }
-              });
-            }
-          });
-        }
-
-        items = items.map((it) => {
-          const stockInfo = stockMap.get(it.id) || stockMap.get(it.itemId);
-          const currentStock = stockInfo ? stockInfo.availableStock : (it.currentStock || 0);
-          const rates = purchaseRatesMap.get(it.id) || purchaseRatesMap.get(it.itemId) || [];
-
-          let effectiveRate = stockInfo?.averageRate || 0;
-          if (effectiveRate <= 0) {
-            if (rates.length === 1) {
-              const recentCost = rates[0];
-              const prevCost = Number(it.defaultPurchaseRate || (it as any).lastPurchaseRate || 0);
-              effectiveRate = (prevCost > 0 && prevCost !== recentCost)
-                ? Math.round(((prevCost + recentCost) / 2) * 100) / 100
-                : recentCost;
-            } else if (rates.length >= 2) {
-              const recentCost = rates[rates.length - 1];
-              const prevCost = rates[rates.length - 2];
-              effectiveRate = Math.round(((prevCost + recentCost) / 2) * 100) / 100;
-            } else {
-              effectiveRate = Number(it.defaultPurchaseRate || (it as any).lastPurchaseRate || 0);
-            }
-          }
-
-          return {
-            ...it,
-            currentStock,
-            defaultPurchaseRate: effectiveRate > 0 ? effectiveRate : it.defaultPurchaseRate
-          };
-        });
-      } catch (stockErr) {
-        console.warn('Could not load warehouse stock / purchase rates in getWoodItems:', stockErr);
-      }
-
-      return items;
+      return await this.enrichItemsWithStockAndAverageCost(items);
     } catch (err) {
       console.error('Error fetching wood items:', err);
       return [];
@@ -521,32 +427,20 @@ export class ChemicalEntryService {
     const idempotencyKey =
       payload.idempotencyKey || `chem_${payload.entryType.toLowerCase()}_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
 
-    // A. Attempt via Firebase Cloud Function
+    // Check idempotency directly before running transaction
     try {
-      if (functions) {
-        const fn = httpsCallable(functions, 'recordChemicalEntry');
-        const res: any = await fn({
-          ...payload,
-          quantity: numericQty,
-          rate: numericRate,
-          idempotencyKey
-        });
-
-        if (res.data?.success && res.data?.entry) {
-          const newEntry = res.data.entry as ChemicalEntryRecord;
-          const current = this.getCache();
-          this.setCache([newEntry, ...current.filter((e) => e.id !== newEntry.id)]);
-          return newEntry;
-        }
+      const existingSnap = await getDocs(
+        query(collection(db, 'chemical_entries'), where('idempotencyKey', '==', idempotencyKey), limit(1))
+      );
+      if (!existingSnap.empty) {
+        const existingDoc = existingSnap.docs[0];
+        return this.normalizeChemicalEntry(existingDoc.id, existingDoc.data());
       }
-    } catch (cfErr: any) {
-      console.warn('recordChemicalEntry Cloud Function failed or unavailable, running client transaction:', cfErr);
-      if (cfErr?.message?.includes('Insufficient stock')) {
-        throw new Error(cfErr.message);
-      }
+    } catch {
+      // ignore idempotency pre-check query errors
     }
 
-    // B. Direct Atomic Firestore Transaction Fallback
+    // Direct Atomic Firestore Transaction (unit-aware via baseQuantity for Process Entry & Purchases)
     const now = new Date().toISOString();
     const year = new Date(payload.date).getFullYear() || new Date().getFullYear();
     const isWood = payload.materialType === 'wood';
@@ -564,7 +458,7 @@ export class ChemicalEntryService {
       payload.entryType === 'Consumption' ||
       (payload.entryType === 'Purchase' && Boolean(payload.isReceived));
 
-    return await runTransaction(db, async (txn) => {
+    const createdRecord = await runTransaction(db, async (txn) => {
       // 1. ALL READS FIRST (Firestore requires all reads to be executed before any writes)
       const [itemSnap, stockSnap, counterSnap, stockCounterSnap] = await Promise.all([
         txn.get(itemDocRef),
@@ -632,22 +526,24 @@ export class ChemicalEntryService {
       const entryPrefix = isWood ? 'WD' : 'CHM';
       const entryNumber = `${entryPrefix}-${year}-${String(nextEntrySeq).padStart(4, '0')}`;
 
-      // Determine effective rate, total amount and stock valuation
+      // Determine effective rate, total amount and stock valuation (normalized to warehouseBaseUnit)
       const stockAvgRate = Number(stockSnap.data()?.averageRate || itemData?.defaultPurchaseRate || (itemData as any)?.lastPurchaseRate || 0);
-      const effectiveRate = numericRate > 0 ? numericRate : stockAvgRate;
+      const effectiveRate = numericRate > 0
+        ? numericRate
+        : convertRate(stockAvgRate, warehouseBaseUnit, transactionUnit);
       const effectiveTotalAmount = Math.round(numericQty * effectiveRate * 100) / 100;
 
-      let warehouseAvgRate = stockAvgRate || effectiveRate;
+      let warehouseAvgRate = stockAvgRate || convertRate(effectiveRate, transactionUnit, warehouseBaseUnit);
       let warehouseTotalVal = Math.round(newStock * warehouseAvgRate * 100) / 100;
 
       if (payload.entryType === 'Purchase') {
         const previousCost = stockAvgRate;
-        const recentCost = effectiveRate;
-        if (recentCost > 0) {
-          if (previousCost > 0) {
-            warehouseAvgRate = Math.round(((previousCost + recentCost) / 2) * 100) / 100;
+        const recentCostBase = convertRate(effectiveRate, transactionUnit, warehouseBaseUnit);
+        if (recentCostBase > 0) {
+          if (previousCost > 0 && previousStock > 0 && newStock > 0 && stockSnap.exists()) {
+            warehouseAvgRate = Math.round((((previousStock * previousCost) + (quantityInBaseUnit * recentCostBase)) / newStock) * 100) / 100;
           } else {
-            warehouseAvgRate = recentCost;
+            warehouseAvgRate = Math.round(recentCostBase * 100) / 100;
           }
         }
         warehouseTotalVal = Math.round(newStock * warehouseAvgRate * 100) / 100;
@@ -684,6 +580,9 @@ export class ChemicalEntryService {
         txn.update(itemDocRef, {
           currentStock: newStock,
           ...(warehouseAvgRate > 0 ? { defaultPurchaseRate: warehouseAvgRate } : {}),
+          ...(itemData?.initialPurchaseRate === undefined && itemData?.defaultPurchaseRate !== undefined
+            ? { initialPurchaseRate: Number(itemData.defaultPurchaseRate) }
+            : {}),
           updatedAt: now,
           updatedBy: user.uid,
           updatedByName: user.displayName || 'Authorized User'
@@ -775,6 +674,17 @@ export class ChemicalEntryService {
 
       return entryRecord;
     });
+
+    if (payload.entryType === 'Purchase' && shouldUpdateStock) {
+      await WarehouseService.syncItemAverageRateFromPurchases(payload.itemId, {
+        uid: user.uid,
+        name: user.displayName || 'Authorized User'
+      });
+    } else if (shouldUpdateStock) {
+      WarehouseService.clearStockCache();
+    }
+
+    return createdRecord;
   }
 
   /**
@@ -794,6 +704,14 @@ export class ChemicalEntryService {
           const updated = res.data.entry as ChemicalEntryRecord;
           const current = this.getCache();
           this.setCache(current.map((e) => (e.id === updated.id ? updated : e)));
+          if (updated.itemId) {
+            await WarehouseService.syncItemAverageRateFromPurchases(updated.itemId, {
+              uid: user.uid,
+              name: user.displayName || 'Authorized User'
+            });
+          } else {
+            WarehouseService.clearStockCache();
+          }
           return updated;
         }
       }
@@ -809,7 +727,7 @@ export class ChemicalEntryService {
     const stockCounterDocRef = doc(db, 'stock_counters', 'transaction_seq');
     const txDocRef = doc(collection(db, 'stock_transactions'));
 
-    return await runTransaction(db, async (txn) => {
+    const updatedRecord = await runTransaction(db, async (txn) => {
       const entrySnap = await txn.get(entryDocRef);
       if (!entrySnap.exists()) {
         throw new Error('Chemical purchase entry not found.');
@@ -922,6 +840,17 @@ export class ChemicalEntryService {
 
       return updatedRecord;
     });
+
+    if (updatedRecord.itemId) {
+      await WarehouseService.syncItemAverageRateFromPurchases(updatedRecord.itemId, {
+        uid: user.uid,
+        name: user.displayName || 'Authorized User'
+      });
+    } else {
+      WarehouseService.clearStockCache();
+    }
+
+    return updatedRecord;
   }
 
   /**
@@ -935,9 +864,9 @@ export class ChemicalEntryService {
     const now = new Date().toISOString();
     const entryDocRef = doc(db, 'chemical_entries', entryId);
 
-    await runTransaction(db, async (txn) => {
+    const deletedMeta = await runTransaction(db, async (txn) => {
       const entrySnap = await txn.get(entryDocRef);
-      if (!entrySnap.exists()) return;
+      if (!entrySnap.exists()) return null;
 
       const entryData = entrySnap.data() as ChemicalEntryRecord;
       const { itemId, quantity, entryType, stockUpdated } = entryData;
@@ -976,18 +905,10 @@ export class ChemicalEntryService {
 
         if (entryType === 'Consumption') {
           // Revert consumption: ADD the consumed quantity (in warehouse base unit) back into warehouse stock
+          // Keep stored purchase-driven averageRate intact; only update stock & totalValue.
           restoredStock = Math.round((currentStock + qtyToRestore) * 1000) / 1000;
-
-          // Alter warehouse amount and calculate weighted average rate
-          const entryRate = parseFloat(String(entryData.rate || 0)) || currentAvgRate;
-          const restoredAmount = (Number(entryData.totalAmount) > 0)
-            ? Number(entryData.totalAmount)
-            : Math.round(numericQty * entryRate * 100) / 100;
-
-          finalTotalAmount = Math.round((currentStock * currentAvgRate + restoredAmount) * 100) / 100;
-          finalAvgRate = restoredStock > 0
-            ? Math.round((finalTotalAmount / restoredStock) * 100) / 100
-            : currentAvgRate;
+          finalAvgRate = currentAvgRate;
+          finalTotalAmount = Math.round(restoredStock * finalAvgRate * 100) / 100;
         } else if (entryType === 'Purchase') {
           // Revert purchase addition: deduct quantity (in warehouse base unit) from warehouse stock
           restoredStock = Math.max(0, Math.round((currentStock - qtyToRestore) * 1000) / 1000);
@@ -1055,7 +976,21 @@ export class ChemicalEntryService {
       }
 
       txn.delete(entryDocRef);
+      return {
+        itemId: entryData.itemId,
+        entryType: entryData.entryType,
+        stockUpdated: Boolean(entryData.stockUpdated)
+      };
     });
+
+    if (deletedMeta?.entryType === 'Purchase' && deletedMeta.stockUpdated && deletedMeta.itemId) {
+      await WarehouseService.syncItemAverageRateFromPurchases(deletedMeta.itemId, {
+        uid: user.uid,
+        name: user.displayName || 'Authorized User'
+      });
+    } else if (deletedMeta?.stockUpdated) {
+      WarehouseService.clearStockCache();
+    }
 
     const current = this.getCache();
     this.setCache(current.filter((e) => e.id !== entryId));

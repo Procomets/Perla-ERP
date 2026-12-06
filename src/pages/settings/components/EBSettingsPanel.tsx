@@ -97,10 +97,10 @@ export const EBSettingsPanel: React.FC<EBSettingsPanelProps> = ({ onNotify }) =>
       setSettings(updated);
       setNotice({
         type: 'success',
-        text: `EB unit price updated to ₹${updated.unitPrice.toFixed(2)}/kW successfully.`
+        text: `EB unit price updated to ₹${updated.unitPrice.toFixed(2)}/kWh successfully.`
       });
       if (onNotify) {
-        onNotify('success', `EB Unit Price updated to ₹${updated.unitPrice.toFixed(2)}/kW.`);
+        onNotify('success', `EB Unit Price updated to ₹${updated.unitPrice.toFixed(2)}/kWh.`);
       }
     } catch (err: any) {
       console.error('Error saving EB settings:', err);
@@ -169,7 +169,7 @@ export const EBSettingsPanel: React.FC<EBSettingsPanelProps> = ({ onNotify }) =>
           <div>
             <h3 className="text-base font-bold text-slate-900">EB / Electricity Unit Price Settings</h3>
             <p className="text-xs text-slate-500">
-              Configure factory electricity spending rate (₹ per kW) used across daily EB monitoring
+              Configure factory electricity spending rate (₹ per kWh) used across daily EB monitoring
             </p>
           </div>
         </div>
@@ -210,7 +210,7 @@ export const EBSettingsPanel: React.FC<EBSettingsPanelProps> = ({ onNotify }) =>
             {/* Unit Price Input Field */}
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Current Price for 1 Unit (₹ / kW) <span className="text-rose-500">*</span>
+                Current Price for 1 Unit (₹ / kWh) <span className="text-rose-500">*</span>
               </label>
               <div className="flex items-center gap-2 max-w-sm">
                 <span className="w-10 h-10 flex items-center justify-center bg-slate-100 border border-slate-200 rounded-lg text-sm font-bold text-slate-600 font-mono">
@@ -232,7 +232,7 @@ export const EBSettingsPanel: React.FC<EBSettingsPanelProps> = ({ onNotify }) =>
                   }`}
                 />
                 <span className="w-14 h-10 flex items-center justify-center bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-700">
-                  / kW
+                  / kWh
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 mt-1">

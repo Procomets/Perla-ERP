@@ -111,7 +111,7 @@ export class DashboardExportService {
         [
           'EB Electricity Expenses',
           formatPdfCurrency(m.totalEbExpenses),
-          `${m.ebUnitsConsumed.toLocaleString('en-IN')} kW consumed @ Rs. ${m.ebConfiguredRate}/kW`
+          `${m.ebUnitsConsumed.toLocaleString('en-IN')} kWh consumed @ Rs. ${m.ebConfiguredRate}/kWh`
         ],
         [
           'Miscellaneous Expenses',
@@ -209,7 +209,7 @@ export class DashboardExportService {
       { metric: '  Transportation Expenses', amount: m.vehicleBreakdown.transportation, notes: '' },
       { metric: '  Vehicle Maintenance', amount: m.vehicleBreakdown.maintenance, notes: '' },
       { metric: '  Other Vehicle Expenses', amount: m.vehicleBreakdown.other, notes: '' },
-      { metric: 'EB Electricity Expenses', amount: m.totalEbExpenses, notes: `${m.ebUnitsConsumed} kW @ Rs. ${m.ebConfiguredRate}/unit` },
+      { metric: 'EB Electricity Expenses', amount: m.totalEbExpenses, notes: `${m.ebUnitsConsumed} kWh @ Rs. ${m.ebConfiguredRate}/unit` },
       { metric: 'Miscellaneous Expenses', amount: m.totalMiscExpenses, notes: `Separate Credits: Rs. ${m.totalMiscCredits}` }
     ]);
 

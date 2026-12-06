@@ -397,12 +397,12 @@ export const EBMonitoringPage: React.FC = () => {
     return sorted[0];
   };
 
-  // Live auto calculations in the form
+  // Live auto calculations in the form: (Closing - Opening) * 3 in kWh
   const liveTotalUnits = useMemo(() => {
     const op = Number(formOpeningReading || 0);
     const cl = Number(formClosingReading || 0);
     if (formClosingReading === '' || formOpeningReading === '') return 0;
-    return Math.max(0, Math.round((cl - op) * 100) / 100);
+    return Math.max(0, Math.round((cl - op) * 3 * 100) / 100);
   }, [formOpeningReading, formClosingReading]);
 
   const liveTotalCost = useMemo(() => {
@@ -612,17 +612,17 @@ export const EBMonitoringPage: React.FC = () => {
     const cl = Number(formClosingReading);
 
     if (formOpeningReading === '' || isNaN(op) || op < 0) {
-      setFormError('Please enter a valid opening reading in kW.');
+      setFormError('Please enter a valid opening reading in kWh.');
       return;
     }
 
     if (formClosingReading === '' || isNaN(cl) || cl < 0) {
-      setFormError('Please enter a valid closing reading in kW.');
+      setFormError('Please enter a valid closing reading in kWh.');
       return;
     }
 
     if (cl < op) {
-      setFormError(`Closing reading (${cl} kW) cannot be less than opening reading (${op} kW).`);
+      setFormError(`Closing reading (${cl} kWh) cannot be less than opening reading (${op} kWh).`);
       return;
     }
 
@@ -680,7 +680,7 @@ export const EBMonitoringPage: React.FC = () => {
   // Delete Reading
   const handleDeleteReading = async (record: EBReadingRecord) => {
     const confirm = window.confirm(
-      `Are you sure you want to delete EB reading for date ${formatDate(record.date)} (${record.totalUnits} kW)?`
+      `Are you sure you want to delete EB reading for date ${formatDate(record.date)} (${record.totalUnits} kWh)?`
     );
     if (!confirm) return;
 
@@ -711,7 +711,7 @@ export const EBMonitoringPage: React.FC = () => {
 
       worksheet.mergeCells('A2:L2');
       const subCell = worksheet.getCell('A2');
-      subCell.value = `Generated: ${formatDate(new Date().toISOString().split('T')[0])} | Entries: ${filteredReadings.length} | Total Units: ${totalUnitsSum.toLocaleString('en-IN')} kW | Total Cost: ${formatCurrency(totalCostSum)}`;
+      subCell.value = `Generated: ${formatDate(new Date().toISOString().split('T')[0])} | Entries: ${filteredReadings.length} | Total Units: ${totalUnitsSum.toLocaleString('en-IN')} kWh | Total Cost: ${formatCurrency(totalCostSum)}`;
       subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF1F4E79' } };
       subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF3FA' } };
       subCell.alignment = { horizontal: 'center', vertical: 'middle' };
@@ -736,11 +736,11 @@ export const EBMonitoringPage: React.FC = () => {
         'S.No.',
         'Date',
         'Unit / Plant',
-        'Opening Reading (kW)',
+        'Opening Reading (kWh)',
         'Time (Opening)',
-        'Closing Reading (kW)',
+        'Closing Reading (kWh)',
         'Time (Closing)',
-        'Total Units (kW)',
+        'Total Units (kWh)',
         'Rate / Unit (₹)',
         'Total Cost (₹)',
         'Reading Taken By',
@@ -849,7 +849,7 @@ export const EBMonitoringPage: React.FC = () => {
 
     doc.setFontSize(8);
     doc.text(
-      `Generated: ${formatDate(new Date().toISOString().split('T')[0])}  |  Entries: ${filteredReadings.length}  |  Total Units: ${totalUnitsSum.toLocaleString('en-IN')} kW  |  Total Cost: Rs. ${totalCostSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      `Generated: ${formatDate(new Date().toISOString().split('T')[0])}  |  Entries: ${filteredReadings.length}  |  Total Units: ${totalUnitsSum.toLocaleString('en-IN')} kWh  |  Total Cost: Rs. ${totalCostSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       pageWidth / 2,
       22.5,
       { align: 'center' }
@@ -871,7 +871,7 @@ export const EBMonitoringPage: React.FC = () => {
 
     bodyRows.push([
       { content: 'GRAND TOTAL', colSpan: 7, styles: { fontStyle: 'bold', fillColor: [235, 243, 250], textColor: [31, 78, 121] } },
-      { content: `${totalUnitsSum.toLocaleString('en-IN')} kW`, styles: { fontStyle: 'bold', fillColor: [235, 243, 250], textColor: [31, 78, 121], halign: 'right' } },
+      { content: `${totalUnitsSum.toLocaleString('en-IN')} kWh`, styles: { fontStyle: 'bold', fillColor: [235, 243, 250], textColor: [31, 78, 121], halign: 'right' } },
       { content: '', styles: { fillColor: [235, 243, 250] } },
       { content: `Rs. ${totalCostSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, styles: { fontStyle: 'bold', fillColor: [235, 243, 250], textColor: [31, 78, 121], halign: 'right' } },
       { content: '', styles: { fillColor: [235, 243, 250] } }
@@ -880,7 +880,7 @@ export const EBMonitoringPage: React.FC = () => {
     autoTable(doc, {
       startY: 26,
       margin: { left: 8, right: 8 },
-      head: [['#', 'Date', 'Plant', 'Opening (kW)', 'Time', 'Closing (kW)', 'Time', 'Total Units', 'Rate', 'Total Cost', 'Taken By']],
+      head: [['#', 'Date', 'Plant', 'Opening (kWh)', 'Time', 'Closing (kWh)', 'Time', 'Total Units (kWh)', 'Rate', 'Total Cost', 'Taken By']],
       body: bodyRows,
       theme: 'grid',
       styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [186, 210, 234], lineWidth: 0.2 },
@@ -898,7 +898,7 @@ export const EBMonitoringPage: React.FC = () => {
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">EB Monitoring</h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            Daily meter readings, unit consumption (kW), and power cost tracking
+            Daily meter readings, unit consumption (kWh), and power cost tracking
           </p>
         </div>
 
@@ -933,7 +933,7 @@ export const EBMonitoringPage: React.FC = () => {
                     {Number(currentUnitPrice).toFixed(2)}
                   </span>
                 )}
-                <span className="text-[11px] font-medium text-slate-500">/ kW</span>
+                <span className="text-[11px] font-medium text-slate-500">/ kWh</span>
               </div>
             </div>
 
@@ -1009,7 +1009,7 @@ export const EBMonitoringPage: React.FC = () => {
           </div>
           <div className="text-2xl font-bold text-slate-900 mt-2 font-mono">
             {metrics.totalUnits.toLocaleString('en-IN', { maximumFractionDigits: 2 })}{' '}
-            <span className="text-xs font-bold text-slate-500">kW</span>
+            <span className="text-xs font-bold text-slate-500">kWh</span>
           </div>
           <div className="text-xs text-slate-400 mt-1">
             Across {metrics.totalDays}{' '}
@@ -1040,7 +1040,7 @@ export const EBMonitoringPage: React.FC = () => {
           </div>
           <div className="text-2xl font-bold text-slate-900 mt-2 font-mono">
             {metrics.avgUnitsPerDay.toLocaleString('en-IN', { maximumFractionDigits: 2 })}{' '}
-            <span className="text-xs font-bold text-slate-500">kW</span>
+            <span className="text-xs font-bold text-slate-500">kWh</span>
           </div>
           <div className="text-xs text-slate-400 mt-1">Daily energy consumption pace</div>
         </div>
@@ -1465,7 +1465,7 @@ export const EBMonitoringPage: React.FC = () => {
                         minimumFractionDigits: 1,
                         maximumFractionDigits: 2
                       })}{' '}
-                      <span className="text-[10px] text-slate-400 font-normal">kW</span>
+                      <span className="text-[10px] text-slate-400 font-normal">kWh</span>
                     </td>
 
                     {/* Opening Time */}
@@ -1479,7 +1479,7 @@ export const EBMonitoringPage: React.FC = () => {
                         minimumFractionDigits: 1,
                         maximumFractionDigits: 2
                       })}{' '}
-                      <span className="text-[10px] text-slate-400 font-normal">kW</span>
+                      <span className="text-[10px] text-slate-400 font-normal">kWh</span>
                     </td>
 
                     {/* Closing Time */}
@@ -1493,13 +1493,13 @@ export const EBMonitoringPage: React.FC = () => {
                         minimumFractionDigits: 1,
                         maximumFractionDigits: 2
                       })}{' '}
-                      <span className="text-[10px] text-slate-500 font-normal">kW</span>
+                      <span className="text-[10px] text-slate-500 font-normal">kWh</span>
                     </td>
 
                     {/* Spending Amount Per Unit */}
                     <td className="py-3 px-3.5 border-r border-slate-200 align-middle text-right font-mono text-slate-800">
                       ₹{(Number(reading.spendingAmountPerUnit) || 0).toFixed(2)}
-                      <span className="text-[10px] text-slate-400 font-normal">/kW</span>
+                      <span className="text-[10px] text-slate-400 font-normal">/kWh</span>
                     </td>
 
                     {/* Total Cost of the Day */}
@@ -1554,7 +1554,7 @@ export const EBMonitoringPage: React.FC = () => {
                   value: `${ebTotals.units.toLocaleString('en-IN', {
                     minimumFractionDigits: 1,
                     maximumFractionDigits: 2
-                  })} kW`,
+                  })} kWh`,
                   isTotal: true
                 },
                 { align: 'center' },
@@ -1676,7 +1676,7 @@ export const EBMonitoringPage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Opening Reading (kW) <span className="text-rose-500">*</span>
+                  Opening Reading (kWh) <span className="text-rose-500">*</span>
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -1692,12 +1692,12 @@ export const EBMonitoringPage: React.FC = () => {
                     className="flex-1 h-11 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-[#1F4E79] focus:outline-none transition shadow-2xs"
                   />
                   <span className="w-14 h-11 flex items-center justify-center bg-slate-200/80 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 font-mono">
-                    kW
+                    kWh
                   </span>
                 </div>
                 {previousClosingInfo ? (
                   <div className="mt-1.5 text-[11px] text-emerald-700 font-medium">
-                    Auto-collected from previous closing: {previousClosingInfo.value} kW ({formatDate(previousClosingInfo.date)})
+                    Auto-collected from previous closing: {previousClosingInfo.value} kWh ({formatDate(previousClosingInfo.date)})
                   </div>
                 ) : (
                   <div className="mt-1.5 text-[11px] text-slate-400">
@@ -1731,7 +1731,7 @@ export const EBMonitoringPage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-slate-200/50">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Closing Reading (kW) <span className="text-rose-500">*</span>
+                  Closing Reading (kWh) <span className="text-rose-500">*</span>
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -1747,7 +1747,7 @@ export const EBMonitoringPage: React.FC = () => {
                     className="flex-1 h-11 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-[#1F4E79] focus:outline-none transition shadow-2xs"
                   />
                   <span className="w-14 h-11 flex items-center justify-center bg-slate-200/80 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 font-mono">
-                    kW
+                    kWh
                   </span>
                 </div>
                 <div className="mt-1.5 text-[11px] text-slate-500">
@@ -1771,39 +1771,7 @@ export const EBMonitoringPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Section 3: Spending Amount Per Unit */}
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Spending Amount Per Unit (₹ / kW) <span className="text-rose-500">*</span>
-            </label>
-            <div className="flex items-center gap-2 max-w-sm">
-              <span className="w-11 h-11 flex items-center justify-center bg-slate-100 border border-slate-300 rounded-xl text-sm font-bold text-slate-600 font-mono">
-                ₹
-              </span>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                value={formSpendingAmountPerUnit}
-                onChange={(e) =>
-                  setFormSpendingAmountPerUnit(
-                    e.target.value === '' ? '' : parseFloat(e.target.value)
-                  )
-                }
-                placeholder="9.50"
-                required
-                className="flex-1 h-11 bg-white border border-slate-300 rounded-xl px-3.5 text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-[#1F4E79] focus:outline-none transition shadow-2xs"
-              />
-              <span className="w-16 h-11 flex items-center justify-center bg-slate-200/80 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 font-mono">
-                / kW
-              </span>
-            </div>
-            <div className="mt-1.5 text-[11px] text-emerald-700 font-medium">
-              Fetched from General Settings (₹{Number(formSpendingAmountPerUnit || 0).toFixed(2)} / kW)
-            </div>
-          </div>
-
-          {/* Section 4: Live Auto Calculation Summary Card */}
+          {/* Section 3: Live Auto Calculation Summary Card */}
           <div className="bg-gradient-to-br from-slate-900 via-slate-850 to-slate-900 text-white rounded-2xl p-5 shadow-sm border border-slate-800">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-700/60">
               <div className="sm:pr-4">
@@ -1812,11 +1780,11 @@ export const EBMonitoringPage: React.FC = () => {
                 </span>
                 <div className="text-2xl font-black text-white mt-1 font-mono flex items-baseline gap-1.5">
                   {liveTotalUnits.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                  <span className="text-xs font-bold text-amber-400">kW</span>
+                  <span className="text-xs font-bold text-amber-400">kWh</span>
                 </div>
                 <span className="text-[11px] text-slate-400 mt-1 block">
                   {formClosingReading !== '' && formOpeningReading !== ''
-                    ? `${formClosingReading} kW (Close) − ${formOpeningReading} kW (Open)`
+                    ? `(${formClosingReading} − ${formOpeningReading}) × 3`
                     : 'Enter closing reading to compute consumption'}
                 </span>
               </div>
@@ -1830,8 +1798,8 @@ export const EBMonitoringPage: React.FC = () => {
                 </div>
                 <span className="text-[11px] text-slate-400 mt-1 block">
                   {liveTotalUnits > 0
-                    ? `${liveTotalUnits} kW × ₹${Number(formSpendingAmountPerUnit || 0).toFixed(2)}/kW`
-                    : `Calculated at ₹${Number(formSpendingAmountPerUnit || 0).toFixed(2)}/kW`}
+                    ? `${liveTotalUnits} kWh × ₹${Number(formSpendingAmountPerUnit || 0).toFixed(2)}/kWh`
+                    : `Calculated at ₹${Number(formSpendingAmountPerUnit || 0).toFixed(2)}/kWh`}
                 </span>
               </div>
             </div>

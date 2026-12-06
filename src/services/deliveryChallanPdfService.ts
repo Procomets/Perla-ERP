@@ -552,6 +552,235 @@ export class DeliveryChallanPdfService {
     return parts.join(', ');
   }
 
+  private static formatVendorFullAddress(vendor?: Partial<Vendor> | any): string {
+    if (!vendor) return '';
+    const fromAddrObj = this.formatVendorAddress(vendor.address);
+    if (fromAddrObj) return fromAddrObj;
+    const fallbackParts = [
+      vendor.addressLine1,
+      vendor.addressLine2,
+      vendor.city,
+      vendor.state,
+      vendor.pinCode ? `PIN: ${vendor.pinCode}` : null
+    ].filter(Boolean);
+    return fallbackParts.join(', ');
+  }
+
+  private static getVendorPool(vendors?: Vendor[]): Vendor[] {
+    if (vendors && vendors.length > 0) return vendors;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('perla_erp_demo_vendors');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return [];
+  }
+
+  private static findVendorInPool(
+    vendorList: Vendor[],
+    targetId?: string | null,
+    targetName?: string | null
+  ): Vendor | undefined {
+    const cleanId = (targetId || '').trim();
+    const cleanName = (targetName || '').trim().toLowerCase();
+    return vendorList.find(
+      (v) =>
+        (cleanId && (v.vendorId === cleanId || (v as any).id === cleanId)) ||
+        (cleanName && v.companyName && v.companyName.trim().toLowerCase() === cleanName)
+    );
+  }
+
+  private static findLocalPoForOutward(outward: OutwardEntry): any | null {
+    if (typeof localStorage === 'undefined') return null;
+    try {
+      const raw = localStorage.getItem('perla_erp_purchase_orders');
+      if (!raw) return null;
+      const pos = JSON.parse(raw);
+      if (!Array.isArray(pos)) return null;
+      const poNumTarget = (outward.poNumberSnapshot || outward.poNumber || '').trim().toLowerCase();
+      return (
+        pos.find(
+          (p: any) =>
+            (outward.poId && (p.id === outward.poId || p.poId === outward.poId)) ||
+            (poNumTarget && p.poNumber && String(p.poNumber).trim().toLowerCase() === poNumTarget)
+        ) || null
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  private static async fetchVendorFromFirestore(
+    targetId?: string | null,
+    targetName?: string | null
+  ): Promise<Partial<Vendor> | null> {
+    if (!db) return null;
+    try {
+      const cleanId = (targetId || '').trim();
+      if (cleanId) {
+        const docRef = doc(db, 'vendors', cleanId);
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          return snap.data() as Partial<Vendor>;
+        }
+        const qByVendorId = query(collection(db, 'vendors'), where('vendorId', '==', cleanId));
+        const snapByVendorId = await getDocs(qByVendorId);
+        if (!snapByVendorId.empty) {
+          return snapByVendorId.docs[0].data() as Partial<Vendor>;
+        }
+      }
+
+      const cleanName = (targetName || '').trim();
+      if (cleanName) {
+        const qByName = query(collection(db, 'vendors'), where('companyName', '==', cleanName));
+        const snapByName = await getDocs(qByName);
+        if (!snapByName.empty) {
+          return snapByName.docs[0].data() as Partial<Vendor>;
+        }
+      }
+    } catch (err) {
+      console.warn('DeliveryChallanPdfService: Failed to query vendor from Firestore:', err);
+    }
+    return null;
+  }
+
+  private static extractSubcontractorRef(
+    outward: OutwardEntry,
+    po?: any
+  ): { subId: string; subName: string; isExplicitDirect: boolean } {
+    const rawSubId = (outward.subcontractorVendorId || outward.subContractorId || '').trim();
+    const rawSubName = (outward.subcontractorNameSnapshot || outward.subContractorName || '').trim();
+    const lowerSubId = rawSubId.toLowerCase();
+    const isExplicitDirect = lowerSubId === 'direct' || lowerSubId === 'none';
+
+    if (isExplicitDirect) {
+      return { subId: '', subName: '', isExplicitDirect: true };
+    }
+
+    if (rawSubId || rawSubName) {
+      return { subId: rawSubId, subName: rawSubName, isExplicitDirect: false };
+    }
+
+    if (po) {
+      const poSubType = String(po.subcontractorType || '').trim().toLowerCase();
+      if (poSubType !== 'none' && poSubType !== 'direct') {
+        const poSubId = String(po.subcontractorId || po.subcompanyId || '').trim();
+        const poSubName = String(po.subcontractorName || po.subcompanyName || '').trim();
+        if (poSubId || poSubName) {
+          return { subId: poSubId, subName: poSubName, isExplicitDirect: false };
+        }
+      }
+    }
+
+    return { subId: '', subName: '', isExplicitDirect: false };
+  }
+
+  /**
+   * Resolves DC "TO :" recipient (subcontractor company & address if assigned, otherwise main customer company & address)
+   */
+  static resolveRecipientInfo(
+    outward: OutwardEntry,
+    vendors?: Vendor[]
+  ): { recipientName: string; recipientAddress: string; isSubcontractor: boolean } {
+    const vendorList = this.getVendorPool(vendors);
+    const localPo = this.findLocalPoForOutward(outward);
+    const { subId, subName } = this.extractSubcontractorRef(outward, localPo);
+
+    if (subId || subName) {
+      const matchedSub = this.findVendorInPool(vendorList, subId, subName);
+      const recipientName = matchedSub?.companyName || subName || 'Subcontractor';
+      const recipientAddress = this.formatVendorFullAddress(matchedSub) || outward.destination || '';
+      return {
+        recipientName,
+        recipientAddress,
+        isSubcontractor: true
+      };
+    }
+
+    return {
+      recipientName: outward.customerCompanyNameSnapshot || outward.customerName || 'Customer',
+      recipientAddress: this.resolveCustomerAddress(outward, vendors),
+      isSubcontractor: false
+    };
+  }
+
+  /**
+   * Asynchronously resolves DC "TO :" recipient (subcontractor company & address if assigned, otherwise main customer company & address)
+   */
+  static async resolveRecipientInfoAsync(
+    outward: OutwardEntry,
+    vendors?: Vendor[]
+  ): Promise<{ recipientName: string; recipientAddress: string; isSubcontractor: boolean }> {
+    const vendorList = this.getVendorPool(vendors);
+    const localPo = this.findLocalPoForOutward(outward);
+    let { subId, subName, isExplicitDirect } = this.extractSubcontractorRef(outward, localPo);
+
+    // If outward itself doesn't specify a subcontractor and isn't explicitly direct, check Firestore PO
+    if (!isExplicitDirect && !subId && !subName && db) {
+      try {
+        let remotePo: any = null;
+        if (outward.poId) {
+          const poSnap = await getDoc(doc(db, 'purchase_orders', outward.poId));
+          if (poSnap.exists()) {
+            remotePo = poSnap.data();
+          }
+        }
+        if (!remotePo && (outward.poNumberSnapshot || outward.poNumber)) {
+          const poNum = (outward.poNumberSnapshot || outward.poNumber || '').trim();
+          if (poNum) {
+            const qPo = query(collection(db, 'purchase_orders'), where('poNumber', '==', poNum));
+            const snapPo = await getDocs(qPo);
+            if (!snapPo.empty) {
+              remotePo = snapPo.docs[0].data();
+            }
+          }
+        }
+        if (remotePo) {
+          ({ subId, subName, isExplicitDirect } = this.extractSubcontractorRef(outward, remotePo));
+        }
+      } catch (err) {
+        console.warn('DeliveryChallanPdfService: Failed to query PO subcontractor from Firestore:', err);
+      }
+    }
+
+    if (subId || subName) {
+      const matchedSub = this.findVendorInPool(vendorList, subId, subName);
+      let resolvedName = matchedSub?.companyName || subName || 'Subcontractor';
+      let resolvedAddress = this.formatVendorFullAddress(matchedSub);
+
+      if (!resolvedAddress || resolvedAddress.length <= 12) {
+        const remoteVendor = await this.fetchVendorFromFirestore(subId, subName);
+        if (remoteVendor) {
+          if (remoteVendor.companyName) {
+            resolvedName = remoteVendor.companyName;
+          }
+          const remoteAddr = this.formatVendorFullAddress(remoteVendor);
+          if (remoteAddr) {
+            resolvedAddress = remoteAddr;
+          }
+        }
+      }
+
+      return {
+        recipientName: resolvedName,
+        recipientAddress: resolvedAddress || outward.destination || '',
+        isSubcontractor: true
+      };
+    }
+
+    return {
+      recipientName: outward.customerCompanyNameSnapshot || outward.customerName || 'Customer',
+      recipientAddress: await this.resolveCustomerAddressAsync(outward, vendors),
+      isSubcontractor: false
+    };
+  }
+
   /**
    * Resolves customer full address from direct fields or matching Vendor
    */
@@ -561,37 +790,14 @@ export class DeliveryChallanPdfService {
       return typeof directAddr === 'string' ? directAddr : this.formatVendorAddress(directAddr);
     }
 
-    let vendorList = vendors;
-    if (!vendorList || vendorList.length === 0) {
-      if (typeof localStorage !== 'undefined') {
-        try {
-          const raw = localStorage.getItem('perla_erp_demo_vendors');
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) vendorList = parsed;
-          }
-        } catch (e) {
-          // ignore
-        }
-      }
-    }
-
-    if (vendorList && vendorList.length > 0) {
+    const vendorList = this.getVendorPool(vendors);
+    if (vendorList.length > 0) {
       const targetId = outward.customerVendorId || (outward as any).customerId;
-      const targetName = (
-        outward.customerCompanyNameSnapshot ||
-        (outward as any).customerName ||
-        ''
-      ).trim().toLowerCase();
+      const targetName = outward.customerCompanyNameSnapshot || (outward as any).customerName || '';
+      const matched = this.findVendorInPool(vendorList, targetId, targetName);
 
-      const matched = vendorList.find(
-        (v) =>
-          (targetId && (v.vendorId === targetId || (v as any).id === targetId)) ||
-          (targetName && v.companyName && v.companyName.trim().toLowerCase() === targetName)
-      );
-
-      if (matched && matched.address) {
-        const formatted = this.formatVendorAddress(matched.address);
+      if (matched) {
+        const formatted = this.formatVendorFullAddress(matched);
         if (formatted) return formatted;
       }
     }
@@ -608,33 +814,11 @@ export class DeliveryChallanPdfService {
       return syncAddr;
     }
 
-    try {
-      if (db) {
-        const targetId = outward.customerVendorId || (outward as any).customerId;
-        if (targetId) {
-          const docRef = doc(db, 'vendors', targetId);
-          const snap = await getDoc(docRef);
-          if (snap.exists()) {
-            const data = snap.data();
-            const formatted = this.formatVendorAddress(data?.address);
-            if (formatted) return formatted;
-          }
-        }
-
-        const targetName = outward.customerCompanyNameSnapshot || (outward as any).customerName;
-        if (targetName) {
-          const q = query(collection(db, 'vendors'), where('companyName', '==', targetName));
-          const snap = await getDocs(q);
-          if (!snap.empty) {
-            const data = snap.docs[0].data();
-            const formatted = this.formatVendorAddress(data?.address);
-            if (formatted) return formatted;
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('DeliveryChallanPdfService: Failed to query vendor address from Firestore:', err);
-    }
+    const targetId = outward.customerVendorId || (outward as any).customerId;
+    const targetName = outward.customerCompanyNameSnapshot || (outward as any).customerName;
+    const remoteVendor = await this.fetchVendorFromFirestore(targetId, targetName);
+    const formatted = this.formatVendorFullAddress(remoteVendor);
+    if (formatted) return formatted;
 
     return syncAddr || outward.destination || '';
   }
@@ -648,13 +832,14 @@ export class DeliveryChallanPdfService {
     vendors?: Vendor[]
   ): DeliveryChallanData {
     const { partyDcNumber, partyDcDate } = this.resolvePartyDcInfo(outward, inwards);
-    const customerAddress = this.resolveCustomerAddress(outward, vendors);
+    const recipient = this.resolveRecipientInfo(outward, vendors);
     const customerPoNumber = this.resolveCustomerPoNumber(outward);
 
     const dcNumber = outward.ourDcNo || outward.outwardNo || '10001';
     const dcDate = formatDate(outward.outwardDate);
 
-    const customerName = outward.customerCompanyNameSnapshot || outward.customerName || 'Customer';
+    const customerName = recipient.recipientName;
+    const customerAddress = recipient.recipientAddress;
     const destination = outward.destination || '';
 
     const lines = outward.lines || [];
@@ -688,7 +873,7 @@ export class DeliveryChallanPdfService {
         parts.push(`Process: ${wash}`);
       }
 
-      const qtyDisplay = `${qtyNum.toLocaleString().padStart(2, '0')} ${unitStr}`;
+      const qtyDisplay = `${qtyNum.toLocaleString(undefined, { maximumFractionDigits: 2 }).padStart(2, '0')} ${unitStr}`;
 
       // FIFO resolve party DC number for this specific line
       const lineDc = this.resolvePartyDcForLine(outward, l, inwards);
@@ -707,7 +892,7 @@ export class DeliveryChallanPdfService {
     });
 
     const calculatedTotal = this.calculateTotalQuantity(items);
-    const totalQuantityStr = calculatedTotal || (outward.totalQuantity ? `${outward.totalQuantity.toLocaleString()} ps` : '');
+    const totalQuantityStr = calculatedTotal || (outward.totalQuantity ? `${Number(outward.totalQuantity).toLocaleString(undefined, { maximumFractionDigits: 2 })} ps` : '');
     const notes = (outward.remarks || (outward as any).notes || (outward as any).note || '').trim();
 
     let companyGstin = DEFAULT_INVOICE_SETTINGS.gstin;
@@ -783,12 +968,12 @@ export class DeliveryChallanPdfService {
         colour,
         process: wash,
         description: parts.join(' - '),
-        quantity: `${qtyNum.toLocaleString().padStart(2, '0')} ${unitStr}`
+        quantity: `${qtyNum.toLocaleString(undefined, { maximumFractionDigits: 2 }).padStart(2, '0')} ${unitStr}`
       };
     });
 
     const calculatedTotal = this.calculateTotalQuantity(items);
-    const totalQuantityStr = calculatedTotal || (inward.totalQuantity ? `${inward.totalQuantity.toLocaleString()} ps` : '');
+    const totalQuantityStr = calculatedTotal || (inward.totalQuantity ? `${Number(inward.totalQuantity).toLocaleString(undefined, { maximumFractionDigits: 2 })} ps` : '');
     const notes = (inward.remarks || (inward as any).notes || (inward as any).note || '').trim();
 
     return {
@@ -1202,11 +1387,11 @@ export class DeliveryChallanPdfService {
       }
     }
 
-    const [resolvedParty, resolvedAddress, resolvedCustomerPo, settings] = await Promise.all([
+    const [resolvedParty, resolvedRecipient, resolvedCustomerPo, settings] = await Promise.all([
       baseData.partyDcNumber && baseData.partyDcNumber !== '-'
         ? Promise.resolve({ partyDcNumber: baseData.partyDcNumber, partyDcDate: baseData.partyDcDate })
         : this.resolvePartyDcInfoAsync(outward, liveInwards),
-      this.resolveCustomerAddressAsync(outward, vendors),
+      this.resolveRecipientInfoAsync(outward, vendors),
       this.resolveCustomerPoNumberAsync(outward),
       InvoiceSettingsService.getSettings().catch(() => DEFAULT_INVOICE_SETTINGS)
     ]);
@@ -1266,7 +1451,10 @@ export class DeliveryChallanPdfService {
       partyDcNumber: finalPartyDcNo,
       partyDcDate: resolvedParty.partyDcDate,
       customerPoNumber: resolvedCustomerPo || baseData.customerPoNumber,
-      customerAddress: resolvedAddress || baseData.customerAddress,
+      customerName: resolvedRecipient.recipientName || baseData.customerName,
+      customerAddress:
+        resolvedRecipient.recipientAddress ||
+        (resolvedRecipient.isSubcontractor ? outward.destination || '' : baseData.customerAddress),
       companyGstin: settings.gstin || baseData.companyGstin,
       companyPhone: settings.dcPhone || settings.phone || baseData.companyPhone,
       notes: resolvedNotes,

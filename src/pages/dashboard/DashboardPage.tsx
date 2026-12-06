@@ -212,7 +212,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         email: user?.email
       });
       setDataset((prev) => (prev ? { ...prev, ebSettings: updated } : prev));
-      showToast('success', `Configured EB electricity rate updated to ₹${updated.unitPrice}/kW.`);
+      showToast('success', `Configured EB electricity rate updated to ₹${updated.unitPrice}/kWh.`);
     } catch (err: any) {
       showToast('error', err?.message || 'Failed to update EB rate.');
     } finally {
@@ -793,7 +793,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <div className="flex justify-between text-slate-600">
               <span>Units Consumed</span>
               <span className="font-mono font-semibold text-slate-900">
-                {metrics.ebUnitsConsumed.toLocaleString('en-IN')} kW
+                {metrics.ebUnitsConsumed.toLocaleString('en-IN')} kWh
               </span>
             </div>
             <div className="flex justify-between items-center text-slate-600 gap-2">

@@ -68,6 +68,8 @@ export const recordChemicalEntry = functions.https.onCall(async (data, context) 
     quantity,
     rate = 0,
     unit,
+    baseQuantity,
+    baseUnit,
     supplierId,
     supplierName,
     supplierInvoiceNo,
@@ -159,7 +161,12 @@ export const recordChemicalEntry = functions.https.onCall(async (data, context) 
       (isWood ? 'Raw Wood / Firewood' : 'Chemical Item');
     const itemCode = itemData.itemCode || '';
     const categoryName = itemData.categoryName || (isWood ? 'Firewood & Boiler Fuel' : 'Textile Processing Chemicals');
-    const effectiveUnit = unit || itemData.baseUnit || (isWood ? 't' : 'kg');
+    const warehouseBaseUnit = baseUnit || itemData.baseUnit || stockSnap.data()?.baseUnit || (isWood ? 't' : 'kg');
+    const effectiveUnit = unit || warehouseBaseUnit;
+    const quantityInBaseUnit =
+      baseQuantity !== undefined && !isNaN(Number(baseQuantity)) && Number(baseQuantity) > 0
+        ? Number(baseQuantity)
+        : numericQty;
 
     // Stock balance
     let previousStock = 0;
@@ -176,16 +183,16 @@ export const recordChemicalEntry = functions.https.onCall(async (data, context) 
 
     if (shouldUpdateStock) {
       if (entryType === 'Consumption') {
-        if (previousStock < numericQty) {
+        if (previousStock < quantityInBaseUnit) {
           throw new functions.https.HttpsError(
             'failed-precondition',
-            `Insufficient stock for '${chemicalName}'. Available: ${previousStock} ${effectiveUnit}, Requested: ${numericQty} ${effectiveUnit}`
+            `Insufficient stock for '${chemicalName}'. Available: ${previousStock} ${warehouseBaseUnit}, Requested: ${numericQty} ${effectiveUnit}${effectiveUnit !== warehouseBaseUnit ? ` (= ${quantityInBaseUnit} ${warehouseBaseUnit})` : ''}`
           );
         }
-        newStock = Math.round((previousStock - numericQty) * 1000) / 1000;
+        newStock = Math.round((previousStock - quantityInBaseUnit) * 1000) / 1000;
       } else {
         // Purchase received -> Increase stock
-        newStock = Math.round((previousStock + numericQty) * 1000) / 1000;
+        newStock = Math.round((previousStock + quantityInBaseUnit) * 1000) / 1000;
       }
 
       if (stockCounterSnap.exists) {
@@ -238,7 +245,7 @@ export const recordChemicalEntry = functions.https.onCall(async (data, context) 
         itemName: itemData.itemName || chemicalName,
         categoryId: itemData.categoryId || '',
         categoryName,
-        baseUnit: effectiveUnit,
+        baseUnit: warehouseBaseUnit,
         availableStock: newStock,
         averageRate: warehouseAvgRate,
         totalValue: warehouseTotalVal,
@@ -268,10 +275,12 @@ export const recordChemicalEntry = functions.https.onCall(async (data, context) 
         itemCode,
         itemName: chemicalName,
         categoryName,
-        baseUnit: effectiveUnit,
+        baseUnit: warehouseBaseUnit,
         type: isPurchase ? 'INWARD' : 'OUTWARD',
         source: isPurchase ? 'PURCHASE_RECEIPT' : 'PRODUCTION_CONSUMPTION',
         quantity: numericQty,
+        unit: effectiveUnit,
+        baseQuantity: quantityInBaseUnit,
         previousStock,
         newStock,
         referenceNumber: entryNumber,
@@ -304,6 +313,8 @@ export const recordChemicalEntry = functions.https.onCall(async (data, context) 
       itemCode,
       chemicalName,
       unit: effectiveUnit,
+      baseQuantity: quantityInBaseUnit,
+      baseUnit: warehouseBaseUnit,
       quantity: numericQty,
       rate: effectiveRate,
       totalAmount: effectiveTotalAmount,

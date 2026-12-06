@@ -121,7 +121,7 @@ export const DashboardSummaryCards: React.FC<DashboardSummaryCardsProps> = ({
       label: 'EB Expenses',
       value: metrics.totalEbExpenses,
       prevValue: previousMetrics ? previousMetrics.totalEbExpenses : null,
-      subtitle: `${metrics.ebUnitsConsumed.toLocaleString('en-IN')} kW @ ₹${metrics.ebConfiguredRate}/unit`,
+      subtitle: `${metrics.ebUnitsConsumed.toLocaleString('en-IN')} kWh @ ₹${metrics.ebConfiguredRate}/unit`,
       icon: <Zap className="w-4 h-4" />,
       accentBg: 'bg-yellow-50 border-yellow-200/80',
       accentText: 'text-yellow-700',

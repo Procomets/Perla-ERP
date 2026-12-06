@@ -22,9 +22,9 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { PdfExportButton, ExcelExportButton } from '../../components/ui/ExportButtons';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../components/ui/TableMaximizeWrapper';
-import { formatDate } from '../../utils/formatters';
+import { formatDate, round2 } from '../../utils/formatters';
 
-const formatNumber = (n: number): string => Number(n || 0).toLocaleString('en-IN');
+const formatNumber = (n: number): string => round2(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 interface SampleStatementPageProps {
   vendors?: Vendor[];
@@ -235,13 +235,14 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
           (a, b) => (a.outDcDate || '').localeCompare(b.outDcDate || '') || a.outDcNo.localeCompare(b.outDcNo)
         );
 
-        const inwardQty = Number(it.quantity) || 0;
-        const outwardQty =
+        const inwardQty = round2(Number(it.quantity) || 0);
+        const outwardQty = round2(
           sortedSlices.length > 0
             ? sortedSlices.reduce((s, x) => s + x.qty, 0)
-            : Number(it.dispatchedQuantity) || 0;
-        const invoicedQty = invoicedByInwardItemMap.get(idKey) ?? 0;
-        const balanceQty = Math.max(0, inwardQty - outwardQty);
+            : Number(it.dispatchedQuantity) || 0
+        );
+        const invoicedQty = round2(invoicedByInwardItemMap.get(idKey) ?? 0);
+        const balanceQty = round2(Math.max(0, inwardQty - outwardQty));
 
         const status: SampleStatementLine['status'] =
           outwardQty >= inwardQty && inwardQty > 0

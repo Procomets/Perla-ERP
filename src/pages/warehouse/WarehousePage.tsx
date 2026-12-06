@@ -284,7 +284,7 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
-  const [purchaseType, setPurchaseType] = useState<PurchaseType>('Raw Material');
+  const [purchaseType, setPurchaseType] = useState<PurchaseType>('Chemical');
   const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split('T')[0]);
   const [vendorId, setVendorId] = useState('');
   const [supplierInvoiceNo, setSupplierInvoiceNo] = useState('');
@@ -437,33 +437,27 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
     const code = (item.itemCode || '').toUpperCase().trim();
 
     const isFirewoodItem =
-      cat.includes('firewood') || cat.includes('wood') || name.includes('firewood') || code.startsWith('RWD');
+      name.includes('firewood') ||
+      cat.includes('firewood') ||
+      cat.includes('raw wood') ||
+      cat.includes('boiler fuel') ||
+      code.startsWith('RWD');
+
     const isChemicalItem =
+      cat.includes('textile processing chemical') ||
       cat.includes('chemical') ||
       cat.includes('dye') ||
       cat.includes('enzyme') ||
       cat.includes('acid') ||
       cat.includes('softener') ||
+      cat.includes('scouring') ||
+      cat.includes('bleach') ||
+      cat.includes('auxiliar') ||
       code.startsWith('CHM');
-    const isPackagingItem =
-      cat.includes('pack') || cat.includes('poly') || cat.includes('carton') || cat.includes('bag') || code.startsWith('PKG');
 
     if (pType === 'Firewood') return isFirewoodItem;
-    if (pType === 'Chemical') return isChemicalItem;
-    if (pType === 'Packaging') return isPackagingItem;
-    if (pType === 'Raw Material') {
-      if (cat.includes('raw')) return true;
-      return !isFirewoodItem && !isChemicalItem && !isPackagingItem;
-    }
-    if (
-      cat.includes('general') ||
-      cat.includes('consumable') ||
-      cat.includes('utility') ||
-      cat.includes('spare')
-    ) {
-      return true;
-    }
-    return !isFirewoodItem && !isChemicalItem && !isPackagingItem;
+    if (pType === 'Chemical') return isChemicalItem && !isFirewoodItem;
+    return isChemicalItem && !isFirewoodItem;
   };
 
   const itemsForSelectedPurchaseType = useMemo(
@@ -502,11 +496,8 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
       {
         title: 'Purchase Types',
         options: [
-          { id: 'Raw Material', primaryText: 'Raw Material Purchase' },
-          { id: 'Firewood', primaryText: 'Firewood Purchase' },
           { id: 'Chemical', primaryText: 'Chemical Purchase' },
-          { id: 'Packaging', primaryText: 'Packaging Purchase' },
-          { id: 'General', primaryText: 'General Purchase' }
+          { id: 'Firewood', primaryText: 'Firewood Purchase' }
         ]
       }
     ];
@@ -1201,7 +1192,7 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
   const handleOpenNewPurchase = (defaultType?: PurchaseType) => {
     setIsEditMode(false);
     setEditingPurchaseId(null);
-    const typeToSet: PurchaseType = defaultType || (purchaseSubTab === 'firewood' ? 'Firewood' : 'Raw Material');
+    const typeToSet: PurchaseType = defaultType || (purchaseSubTab === 'firewood' ? 'Firewood' : 'Chemical');
     setPurchaseType(typeToSet);
     setPurchaseDate(new Date().toISOString().split('T')[0]);
     setVendorId('');
@@ -1264,7 +1255,7 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
     }
     setIsEditMode(true);
     setEditingPurchaseId(p.id);
-    const resolvedType: PurchaseType = (p.purchaseType === 'Firewood' || isFirewoodPurchase(p)) ? 'Firewood' : (p.purchaseType || 'Raw Material');
+    const resolvedType: PurchaseType = (p.purchaseType === 'Firewood' || isFirewoodPurchase(p)) ? 'Firewood' : 'Chemical';
     setPurchaseType(resolvedType);
     setPurchaseDate(p.purchaseDate || new Date().toISOString().split('T')[0]);
     setVendorId(p.vendorId || '');

@@ -601,11 +601,11 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({
             <div>
               <h3 className="text-sm font-bold text-slate-900">EB Consumption & Power Cost</h3>
               <p className="text-[11px] text-slate-500">
-                Units consumed (kW bars) & electricity expense (₹ line)
+                Units consumed (kWh bars) & electricity expense (₹ line)
               </p>
             </div>
             <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-              {metrics.ebUnitsConsumed.toLocaleString('en-IN')} kW
+              {metrics.ebUnitsConsumed.toLocaleString('en-IN')} kWh
             </span>
           </div>
 
@@ -620,7 +620,7 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({
                     <g key={t}>
                       <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="#E2E8F0" strokeDasharray="3 3" />
                       <text x={padL - 8} y={y + 3} textAnchor="end" className="fill-slate-400 text-[10px] font-mono">
-                        {Math.round(ebUnitMax * t)}kW
+                        {Math.round(ebUnitMax * t)} kWh
                       </text>
                     </g>
                   );
@@ -679,14 +679,14 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({
               {hoveredEbIdx !== null && ebChartSeries[hoveredEbIdx] && (
                 <div className="mt-1 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] flex justify-between">
                   <span>{ebChartSeries[hoveredEbIdx].label}</span>
-                  <span>Units: {ebChartSeries[hoveredEbIdx].unitsConsumed.toLocaleString('en-IN')} kW</span>
+                  <span>Units: {ebChartSeries[hoveredEbIdx].unitsConsumed.toLocaleString('en-IN')} kWh</span>
                   <span>Cost: {formatCurrency(ebChartSeries[hoveredEbIdx].cost)}</span>
                 </div>
               )}
 
               <div className="flex items-center gap-4 mt-2 text-[11px] text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-yellow-400" /> Units Consumed (kW)
+                  <span className="w-2.5 h-2.5 rounded-xs bg-yellow-400" /> Units Consumed (kWh)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-700" /> EB Expense (₹)

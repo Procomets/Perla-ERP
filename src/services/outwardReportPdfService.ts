@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { OutwardEntry } from '../types/outward';
-import { formatDate } from '../utils/formatters';
+import { formatDate, formatQty2, round2 } from '../utils/formatters';
 
 export interface OutwardReportPdfParams {
   outwards: OutwardEntry[];
@@ -175,11 +175,11 @@ export class OutwardReportPdfService {
           isFirst ? `${outw.styleNoSnapshot || outw.styleNo || '—'}\nPO: ${outw.poNumberSnapshot || outw.poNumber || '—'}` : '',
           line ? line.colourNameSnapshot || line.colour || '—' : '—',
           line ? line.washTypeSnapshot || line.processType || line.process || 'Wash' : '—',
-          line ? (Number(line.orderedQtySnapshot) || 0).toLocaleString() : '—',
-          line ? (Number(line.cumulativeInwardQtySnapshot) || 0).toLocaleString() : '—',
-          line ? (Number(line.previouslyDispatchedQtySnapshot) || 0).toLocaleString() : '—',
-          line ? (Number(line.dispatchQty) || 0).toLocaleString() : '0',
-          line ? (Number(line.remainingAfterDispatchSnapshot) || 0).toLocaleString() : '0',
+          line ? formatQty2(Number(line.orderedQtySnapshot) || 0, true) : '—',
+          line ? formatQty2(Number(line.cumulativeInwardQtySnapshot) || 0, true) : '—',
+          line ? formatQty2(Number(line.previouslyDispatchedQtySnapshot) || 0, true) : '—',
+          line ? formatQty2(Number(line.dispatchQty) || 0, true) : '0',
+          line ? formatQty2(Number(line.remainingAfterDispatchSnapshot) || 0, true) : '0',
           line ? (line.unit === 'kg' ? 'KG' : line.unit === 'meter' ? 'MTR' : 'PCS') : 'PCS',
           isFirst ? `${outw.vehicleNumber || '—'}\n${outw.driverName || '—'}` : '',
           isFirst ? (outw.status || 'posted').toUpperCase() : ''
@@ -188,11 +188,11 @@ export class OutwardReportPdfService {
     });
 
     const dispParts: string[] = [];
-    if (totalPiecesDispatched > 0 || (totalKgDispatched === 0 && totalMetersDispatched === 0)) {
-      dispParts.push(`${totalPiecesDispatched.toLocaleString()} pcs`);
+    if (round2(totalPiecesDispatched) > 0 || (round2(totalKgDispatched) === 0 && round2(totalMetersDispatched) === 0)) {
+      dispParts.push(`${formatQty2(totalPiecesDispatched, true)} pcs`);
     }
-    if (totalKgDispatched > 0) dispParts.push(`${totalKgDispatched.toLocaleString()} kg`);
-    if (totalMetersDispatched > 0) dispParts.push(`${totalMetersDispatched.toLocaleString()} mtr`);
+    if (round2(totalKgDispatched) > 0) dispParts.push(`${formatQty2(totalKgDispatched, true)} kg`);
+    if (round2(totalMetersDispatched) > 0) dispParts.push(`${formatQty2(totalMetersDispatched, true)} mtr`);
     const dispatchedTotalText = dispParts.join('\n');
 
     const unitBadges = [
@@ -232,15 +232,15 @@ export class OutwardReportPdfService {
             styles: { halign: 'right', fontStyle: 'bold' }
           },
           {
-            content: totalOrdered > 0 ? totalOrdered.toLocaleString() : '—',
+            content: round2(totalOrdered) > 0 ? formatQty2(totalOrdered, true) : '—',
             styles: { halign: 'right', fontStyle: 'bold' }
           },
           {
-            content: totalInward > 0 ? totalInward.toLocaleString() : '—',
+            content: round2(totalInward) > 0 ? formatQty2(totalInward, true) : '—',
             styles: { halign: 'right', fontStyle: 'bold' }
           },
           {
-            content: totalPrevDisp > 0 ? totalPrevDisp.toLocaleString() : '—',
+            content: round2(totalPrevDisp) > 0 ? formatQty2(totalPrevDisp, true) : '—',
             styles: { halign: 'right', fontStyle: 'bold' }
           },
           {
@@ -248,7 +248,7 @@ export class OutwardReportPdfService {
             styles: { halign: 'right', fontStyle: 'bold', textColor: [31, 78, 121] }
           },
           {
-            content: totalRemaining.toLocaleString(),
+            content: formatQty2(totalRemaining, true),
             styles: { halign: 'right', fontStyle: 'bold' }
           },
           {

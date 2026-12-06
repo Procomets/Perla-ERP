@@ -368,7 +368,19 @@ export class SampleInvoiceService {
     isDemo: boolean = false
   ): Promise<SampleInvoice> {
     const current = this.getCache();
-    const existing = current.find((c) => c.id === id);
+    let existing = current.find((c) => c.id === id);
+
+    if (!existing && !isDemo) {
+      try {
+        const snap = await getDoc(doc(db, SAMPLE_INVOICE_COLLECTION, id));
+        if (snap.exists()) {
+          existing = { id: snap.id, ...(snap.data() as Omit<SampleInvoice, 'id'>) };
+        }
+      } catch {
+        // Ignore lookup error and throw not found below if still missing
+      }
+    }
+
     if (!existing) throw new Error('Sample Invoice not found.');
 
     const now = new Date().toISOString();
@@ -393,7 +405,10 @@ export class SampleInvoiceService {
       }
     }
 
-    this.setCache(current.map((c) => (c.id === id ? merged : c)));
+    const updatedCache = current.some((c) => c.id === id)
+      ? current.map((c) => (c.id === id ? merged : c))
+      : [merged, ...current];
+    this.setCache(updatedCache);
     return merged;
   }
 

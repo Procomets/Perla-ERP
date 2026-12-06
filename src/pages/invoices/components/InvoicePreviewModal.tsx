@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import { Invoice } from '../../../types/invoice';
+import { formatCurrency } from '../../../utils/formatters';
 import { FileCheck, ArrowLeft, Printer, Hash, Calendar, CreditCard, Percent, Ban } from 'lucide-react';
 import { OfficialInvoiceDocument } from './OfficialInvoiceDocument';
 import { InvoicePdfService } from '../../../services/invoicePdfService';
@@ -163,12 +164,12 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                 {isWithoutGst ? (
                   <>
                     <Ban className="w-3.5 h-3.5 text-black" />
-                    Without GST (Total: ₹{(Number(formData.subtotal) || 0).toLocaleString('en-IN')})
+                    Without GST (Total: {formatCurrency(Number(formData.subtotal) || 0)})
                   </>
                 ) : (
                   <>
                     <Percent className="w-3.5 h-3.5 text-black" />
-                    With GST (Total: ₹{(Number(formData.finalTotal) || 0).toLocaleString('en-IN')})
+                    With GST (Total: {formatCurrency(Number(formData.finalTotal) || 0)})
                   </>
                 )}
               </span>

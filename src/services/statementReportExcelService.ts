@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { formatDate } from '../utils/formatters';
+import { formatDate, formatQty2, round2 } from '../utils/formatters';
 import { StatementReportPdfItem } from './statementReportPdfService';
 
 export interface StatementReportExcelParams {
@@ -23,7 +23,7 @@ export class StatementReportExcelService {
     });
 
     // 1. Company Header Banner
-    worksheet.mergeCells('A1:M1');
+    worksheet.mergeCells('A1:N1');
     const titleCell = worksheet.getCell('A1');
     titleCell.value = 'PERLA TEXTILES PROCESSOR - STATEMENT RECONCILIATION & ORDER AUDIT REPORT';
     titleCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -35,7 +35,7 @@ export class StatementReportExcelService {
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
     worksheet.getRow(1).height = 28;
 
-    worksheet.mergeCells('A2:M2');
+    worksheet.mergeCells('A2:N2');
     const subTitleCell = worksheet.getCell('A2');
     subTitleCell.value = 'Factory: No. 48/2, SIDCO Industrial Estate, Thirumudivakkam, Chennai - 600044, Tamil Nadu.';
     subTitleCell.font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF555555' } };
@@ -68,7 +68,7 @@ export class StatementReportExcelService {
     worksheet.getCell('I3').value = `Date Range: ${dateRangeStr}`;
     worksheet.getCell('I3').font = { name: 'Calibri', size: 10, bold: true };
 
-    worksheet.mergeCells('L3:M3');
+    worksheet.mergeCells('L3:N3');
     worksheet.getCell('L3').value = `Generated On: ${formatDate(new Date().toISOString())}`;
     worksheet.getCell('L3').font = { name: 'Calibri', size: 10 };
     worksheet.getCell('L3').alignment = { horizontal: 'right' };
@@ -79,6 +79,7 @@ export class StatementReportExcelService {
     // 3. Column Headers
     const headers = [
       'Company Name',
+      'Subcontractor',
       'PO Number',
       'Style No',
       'Item Description',
@@ -118,31 +119,39 @@ export class StatementReportExcelService {
     // 4. Populate Rows
     params.items.forEach((item) => {
       item.lines.forEach((line) => {
-        grandOrderQty += line.orderQty;
-        grandInwardQty += line.receivedQty;
-        grandDispatchQty += line.dispatchQty;
+        const ord = round2(line.orderQty);
+        const rec = round2(line.receivedQty);
+        const disp = round2(line.dispatchQty);
+        const dispBal = round2(line.dispatchBalance);
+        const recBal = round2(line.receiveBalance);
+        const isEqual = line.isAllThreeEqual || (ord === rec && rec === disp && ord > 0);
 
-        const statusText = line.isAllThreeEqual
-          ? `Equal (${line.orderQty} / ${line.receivedQty} / ${line.dispatchQty})`
-          : line.dispatchBalance === 0 && line.receiveBalance === 0
+        grandOrderQty += ord;
+        grandInwardQty += rec;
+        grandDispatchQty += disp;
+
+        const statusText = isEqual
+          ? `Equal (${formatQty2(ord)} / ${formatQty2(rec)} / ${formatQty2(disp)})`
+          : dispBal === 0 && recBal === 0
           ? 'Completed'
-          : line.dispatchBalance > 0
-          ? `Pending Dispatch (${line.dispatchBalance})`
+          : dispBal > 0
+          ? `Pending Dispatch (${formatQty2(dispBal)})`
           : 'Pending Inward';
 
         const row = worksheet.addRow([
           item.companyName,
+          item.subcontractorName || '—',
           item.poNumber,
           item.styleNo,
           item.itemName,
           line.colourName,
           line.process,
           line.unit.toUpperCase(),
-          line.orderQty,
-          line.receivedQty,
-          line.dispatchQty,
-          line.dispatchBalance,
-          line.receiveBalance,
+          ord,
+          rec,
+          disp,
+          dispBal,
+          recBal,
           statusText
         ]);
 
@@ -158,18 +167,18 @@ export class StatementReportExcelService {
             right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
           };
 
-          // Numerics: Columns 8..12
-          if (colNumber >= 8 && colNumber <= 12) {
+          // Numerics: Columns 9..13
+          if (colNumber >= 9 && colNumber <= 13) {
             cell.alignment = { horizontal: 'right', vertical: 'middle' };
-            cell.numFmt = '#,##0';
-          } else if (colNumber === 7 || colNumber === 13) {
+            cell.numFmt = '#,##0.##';
+          } else if (colNumber === 8 || colNumber === 14) {
             cell.alignment = { horizontal: 'center', vertical: 'middle' };
           } else {
             cell.alignment = { horizontal: 'left', vertical: 'middle' };
           }
 
           // Highlight status
-          if (colNumber === 13 && line.isAllThreeEqual) {
+          if (colNumber === 14 && line.isAllThreeEqual) {
             cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FF15803D' } };
           }
         });
@@ -177,8 +186,11 @@ export class StatementReportExcelService {
     });
 
     // 5. Grand Total Row
-    const grandDispatchBal = grandInwardQty - grandDispatchQty;
-    const grandReceiveBal = grandOrderQty - grandInwardQty;
+    const roundedGrandOrder = round2(grandOrderQty);
+    const roundedGrandInward = round2(grandInwardQty);
+    const roundedGrandDispatch = round2(grandDispatchQty);
+    const grandDispatchBal = round2(roundedGrandInward - roundedGrandDispatch);
+    const grandReceiveBal = round2(roundedGrandOrder - roundedGrandInward);
 
     const totalRow = worksheet.addRow([
       'GRAND TOTALS',
@@ -188,16 +200,17 @@ export class StatementReportExcelService {
       '',
       '',
       '',
-      grandOrderQty,
-      grandInwardQty,
-      grandDispatchQty,
+      '',
+      roundedGrandOrder,
+      roundedGrandInward,
+      roundedGrandDispatch,
       grandDispatchBal,
       grandReceiveBal,
       grandDispatchBal === 0 && grandReceiveBal === 0 ? 'Fully Reconciled' : 'Open Balance'
     ]);
 
     totalRow.height = 22;
-    worksheet.mergeCells(`A${totalRow.number}:G${totalRow.number}`);
+    worksheet.mergeCells(`A${totalRow.number}:H${totalRow.number}`);
 
     totalRow.eachCell((cell, colNumber) => {
       cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -213,12 +226,12 @@ export class StatementReportExcelService {
         right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
       };
 
-      if (colNumber >= 8 && colNumber <= 12) {
+      if (colNumber >= 9 && colNumber <= 13) {
         cell.alignment = { horizontal: 'right', vertical: 'middle' };
-        cell.numFmt = '#,##0';
+        cell.numFmt = '#,##0.##';
       } else if (colNumber === 1) {
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
-      } else if (colNumber === 13) {
+      } else if (colNumber === 14) {
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
       }
     });
@@ -226,6 +239,7 @@ export class StatementReportExcelService {
     // Column Widths
     worksheet.columns = [
       { width: 28 }, // Company Name
+      { width: 26 }, // Subcontractor
       { width: 18 }, // PO Number
       { width: 16 }, // Style No
       { width: 18 }, // Item Description

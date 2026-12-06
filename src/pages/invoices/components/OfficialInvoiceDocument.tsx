@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Invoice, CompanyInvoiceSettings } from '../../../types/invoice';
-import { formatDate } from '../../../utils/formatters';
+import { formatDate, round2 } from '../../../utils/formatters';
 import { InvoiceSettingsService } from '../../../services/invoiceSettingsService';
 import { POService } from '../../../services/poService';
 import { convertNumberToIndianWords } from '../../../utils/taxCalculations';
@@ -125,14 +125,15 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
 
   let totalQuantity = 0;
   const lineRows = (invoice.lines || []).map((line, idx) => {
-    totalQuantity += Number(line.qty) || 0;
+    const qtyVal = round2(Number(line.qty) || 0);
+    totalQuantity = round2(totalQuantity + qtyVal);
     const desc = (line.itemNameSnapshot || invoice.styleNo || 'MENS SHIRT').toUpperCase();
     const col = (line.colour || '').toUpperCase();
     const proc = (line.process || 'SOFTNER WASH').toUpperCase();
-    const qtyStr = (Number(line.qty) || 0).toFixed(2);
-    const ttlWgt = line.billableWeightKg ? Number(line.billableWeightKg).toFixed(2) : '-';
-    const rateStr = (Number(line.rate) || 0).toFixed(2);
-    const amtStr = (Number(line.amount) || 0).toLocaleString('en-IN', {
+    const qtyStr = qtyVal.toFixed(2);
+    const ttlWgt = line.billableWeightKg ? round2(Number(line.billableWeightKg)).toFixed(2) : '-';
+    const rateStr = round2(Number(line.rate) || 0).toFixed(2);
+    const amtStr = round2(Number(line.amount) || 0).toLocaleString('en-IN', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     });
@@ -150,8 +151,8 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
     };
   });
 
-  const totalQtyStr = totalQuantity.toFixed(2);
-  const totalAmountStr = (Number(invoice.subtotal) || 0).toLocaleString('en-IN', {
+  const totalQtyStr = round2(totalQuantity).toFixed(2);
+  const totalAmountStr = round2(Number(invoice.subtotal) || 0).toLocaleString('en-IN', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   });
@@ -181,9 +182,11 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
 
   const totalGst = isWithoutGst
     ? 0
-    : (Number(invoice.totalCgst) || 0) +
-      (Number(invoice.totalSgst) || 0) +
-      (Number(invoice.totalIgst) || 0);
+    : round2(
+        (Number(invoice.totalCgst) || 0) +
+          (Number(invoice.totalSgst) || 0) +
+          (Number(invoice.totalIgst) || 0)
+      );
 
   return (
     <div className="bg-white text-black text-xs sm:text-[13px] leading-tight font-sans select-text border border-black min-w-[680px] sm:min-w-0 max-w-[900px] w-full mx-auto shadow-sm">
@@ -253,13 +256,32 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
             </span>
           </div>
 
-          {/* Row 2, Col 2: Style */}
-          <div className="p-2.5 flex flex-col justify-between">
-            <span className="text-[11px] font-bold text-slate-600">Style</span>
-            <span className="font-bold text-xs sm:text-sm mt-1 text-black">
-              {displayStyle}
-            </span>
-          </div>
+          {/* Row 2, Col 2: Style (divided in half if custom field checkbox is ticked after generation) */}
+          {!isDraft && invoice.customStyleFieldEnabled ? (
+            <div className="grid grid-rows-2 divide-y divide-black">
+              <div className="px-2.5 py-1.5 flex flex-col justify-between">
+                <span className="text-[10.5px] font-bold text-slate-600">Style</span>
+                <span className="font-bold text-xs sm:text-sm text-black truncate">
+                  {displayStyle}
+                </span>
+              </div>
+              <div className="px-2.5 py-1.5 flex flex-col justify-between">
+                <span className="text-[10.5px] font-bold text-slate-600 truncate">
+                  {(invoice.customStyleFieldTitle || '').trim() || 'Field Title'}
+                </span>
+                <span className="font-bold text-xs sm:text-sm text-black truncate">
+                  {(invoice.customStyleFieldValue || '').trim() || '—'}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="p-2.5 flex flex-col justify-between">
+              <span className="text-[11px] font-bold text-slate-600">Style</span>
+              <span className="font-bold text-xs sm:text-sm mt-1 text-black">
+                {displayStyle}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -412,7 +434,7 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
               <tr>
                 <td className="py-1.5 px-2.5 text-left border-r border-black">Total Amount without Tax</td>
                 <td className="py-1.5 px-2 text-right font-mono font-bold">
-                  {(Number(invoice.subtotal) || 0).toFixed(2)}
+                  {round2(Number(invoice.subtotal) || 0).toFixed(2)}
                 </td>
               </tr>
 
@@ -439,28 +461,28 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
                 <>
                   <tr>
                     <td className="py-1.5 px-2.5 text-left border-r border-black">
-                      Add : CGST {(invoice.cgstRate || 2.5).toFixed(2)}%
+                      Add : CGST {round2(invoice.cgstRate || 2.5).toFixed(2)}%
                     </td>
                     <td className="py-1.5 px-2 text-right font-mono font-medium">
-                      {(Number(invoice.totalCgst) || 0).toFixed(2)}
+                      {round2(Number(invoice.totalCgst) || 0).toFixed(2)}
                     </td>
                   </tr>
                   <tr>
                     <td className="py-1.5 px-2.5 text-left border-r border-black">
-                      Add : SGST {(invoice.sgstRate || 2.5).toFixed(2)}%
+                      Add : SGST {round2(invoice.sgstRate || 2.5).toFixed(2)}%
                     </td>
                     <td className="py-1.5 px-2 text-right font-mono font-medium">
-                      {(Number(invoice.totalSgst) || 0).toFixed(2)}
+                      {round2(Number(invoice.totalSgst) || 0).toFixed(2)}
                     </td>
                   </tr>
                 </>
               ) : (
                 <tr>
                   <td className="py-1.5 px-2.5 text-left border-r border-black">
-                    Add : IGST {(invoice.igstRate || 5.0).toFixed(2)}%
+                    Add : IGST {round2(invoice.igstRate || 5.0).toFixed(2)}%
                   </td>
                   <td className="py-1.5 px-2 text-right font-mono font-medium">
-                    {(Number(invoice.totalIgst) || 0).toFixed(2)}
+                    {round2(Number(invoice.totalIgst) || 0).toFixed(2)}
                   </td>
                 </tr>
               )}
@@ -468,14 +490,14 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
               <tr>
                 <td className="py-1.5 px-2.5 text-left border-r border-black font-semibold">Total Tax Amount : GST</td>
                 <td className="py-1.5 px-2 text-right font-mono font-bold">
-                  {totalGst.toFixed(2)}
+                  {round2(totalGst).toFixed(2)}
                 </td>
               </tr>
 
               <tr>
                 <td className="py-1.5 px-2.5 text-left border-r border-black">Round Off</td>
                 <td className="py-1.5 px-2 text-right font-mono font-medium">
-                  {isWithoutGst ? '0.00' : (Number(invoice.roundOff) || 0).toFixed(2)}
+                  {isWithoutGst ? '0.00' : round2(Number(invoice.roundOff) || 0).toFixed(2)}
                 </td>
               </tr>
 
@@ -484,7 +506,7 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
                   {isWithoutGst ? 'Total Amount' : 'Total Amount with Tax'}
                 </td>
                 <td className="py-2 px-2 text-right font-mono text-sm sm:text-base font-black">
-                  {finalTotalAmount.toFixed(2)}
+                  {round2(finalTotalAmount).toFixed(2)}
                 </td>
               </tr>
 

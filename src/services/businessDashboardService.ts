@@ -1221,7 +1221,7 @@ export class BusinessDashboardService {
 
         const openR = Number(e.openingReading || 0) || 0;
         const closeR = Number(e.closingReading || 0) || 0;
-        const units = Math.max(0, round2(e.totalUnits ?? closeR - openR));
+        const units = Math.max(0, round2(e.totalUnits ?? (closeR - openR) * 3));
         const rate = Number(e.spendingAmountPerUnit || configuredRate) || configuredRate;
         const cost = round2(e.totalCost ?? units * rate);
 
@@ -1238,7 +1238,7 @@ export class BusinessDashboardService {
           category: 'EB',
           subCategory: `${e.unitType || 'PTP'} Meter`,
           partyName: `${e.unitType || 'PTP'} Plant (${e.readingTakenBy})`,
-          description: `Prev ${openR} -> Curr ${closeR} (${units.toLocaleString('en-IN')} kW @ Rs.${rate})`,
+          description: `Prev ${openR} -> Curr ${closeR} (${units.toLocaleString('en-IN')} kWh @ Rs.${rate})`,
           itemNames: [],
           paymentStatus: 'N/A',
           receivedAmount: 0,

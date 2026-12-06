@@ -5,7 +5,6 @@ import {
   getDocs,
   setDoc,
   updateDoc,
-  deleteDoc,
   query,
   where,
   orderBy,
@@ -24,6 +23,12 @@ import {
   TransactionFilterOptions
 } from '../types/warehouse';
 import { ItemService } from './itemService';
+import {
+  computePurchaseAverageRate,
+  convertQuantity,
+  convertRate,
+  PurchaseRateSample
+} from '../utils/unitConversion';
 
 const WAREHOUSE_STOCK_KEY = 'perla_warehouse_stock';
 const TRANSACTIONS_KEY = 'perla_warehouse_transactions';
@@ -75,7 +80,21 @@ function safeSetStorage(key: string, value: string): void {
   }
 }
 
+function safeRemoveStorage(key: string): void {
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export class WarehouseService {
+  static clearStockCache(): void {
+    safeRemoveStorage(WAREHOUSE_STOCK_KEY);
+    safeRemoveStorage(TRANSACTIONS_KEY);
+  }
   /**
    * Retrieves all items with their current stock and minimum stock levels
    */
@@ -104,8 +123,6 @@ export class WarehouseService {
             docId.startsWith('item-raw-');
 
           if (isDummy) {
-            // Delete legacy dummy doc from Firestore in background
-            deleteDoc(doc(db, 'items', docId)).catch(() => {});
             return;
           }
 
@@ -163,31 +180,7 @@ export class WarehouseService {
         }
       });
 
-      // 4. Fetch purchase rate history to calculate average cost:
-      // (previous purchase cost + most recent purchase cost) / 2
-      const itemPurchaseRatesMap = new Map<string, number[]>();
-      try {
-        const purchaseSnap = await getDocs(
-          query(collection(db, 'raw_material_purchases'), orderBy('purchaseDate', 'asc'), limit(500))
-        );
-        purchaseSnap.docs.forEach((docSnap) => {
-          const pData = docSnap.data();
-          if (Array.isArray(pData.lines)) {
-            pData.lines.forEach((l: any) => {
-              const r = Number(l.rate || 0);
-              if (l.itemId && r > 0) {
-                const rates = itemPurchaseRatesMap.get(l.itemId) || [];
-                rates.push(r);
-                itemPurchaseRatesMap.set(l.itemId, rates);
-              }
-            });
-          }
-        });
-      } catch (pErr) {
-        console.warn('Could not load purchase rate history:', pErr);
-      }
-
-      // 5. Merge master items with warehouse stock
+      // 4. Merge master items with stored warehouse stock (strictly read-only on load)
       stockList = items.map((item) => {
         const stockDocId = `stock_${item.id}`;
         const wsData = stockMap.get(stockDocId) || stockMap.get(item.id);
@@ -200,47 +193,13 @@ export class WarehouseService {
           ? Number(wsData.minimumStockLevel)
           : Number(item.minimumStockLevel || 0);
 
-        // Calculate average cost: take most recent purchase cost and previous cost, and average them
-        const rates = itemPurchaseRatesMap.get(item.id) || itemPurchaseRatesMap.get(item.itemId) || [];
-        const existingAvg = Number(wsData?.averageRate || 0);
-        let calculatedAvg = existingAvg;
+        // Read persisted averageRate without mutating Firestore during reads;
+        // falls back to item master rate before any purchase is recorded.
+        const avgRate = wsData?.averageRate !== undefined
+          ? Number(wsData.averageRate)
+          : Number(item.defaultPurchaseRate ?? item.initialPurchaseRate ?? 0);
 
-        if (rates.length > 0) {
-          if (rates.length === 1) {
-            const recentCost = rates[0];
-            const prevCost = Number(item.defaultPurchaseRate || item.lastPurchaseRate || 0);
-            if (prevCost > 0 && prevCost !== recentCost) {
-              calculatedAvg = Math.round(((prevCost + recentCost) / 2) * 100) / 100;
-            } else {
-              calculatedAvg = recentCost;
-            }
-          } else {
-            // Take the most recent purchase cost and previous purchase cost, and average them
-            const recentCost = rates[rates.length - 1];
-            const previousCost = rates[rates.length - 2];
-            calculatedAvg = Math.round(((previousCost + recentCost) / 2) * 100) / 100;
-          }
-        } else if (existingAvg > 0) {
-          calculatedAvg = existingAvg;
-        } else {
-          calculatedAvg = Number(item.defaultPurchaseRate || item.lastPurchaseRate || 0);
-        }
-
-        const avgRate = calculatedAvg;
         const lastInward = wsData?.lastInwardDate || lastInwardMap.get(item.id) || item.lastInwardDate || undefined;
-
-        // Persist to warehouse_stock if averageRate is not set or changed
-        if (avgRate > 0 && (!wsData?.averageRate || wsData.averageRate !== avgRate)) {
-          setDoc(
-            doc(db, 'warehouse_stock', stockDocId),
-            {
-              averageRate: avgRate,
-              totalValue: Math.round(available * avgRate * 100) / 100,
-              updatedAt: new Date().toISOString()
-            },
-            { merge: true }
-          ).catch((e) => console.warn('Sync averageRate to warehouse_stock failed:', e));
-        }
 
         let health: 'Healthy' | 'Low Stock' | 'Critical' | 'Out Of Stock' = 'Healthy';
         if (available <= 0) {
@@ -476,6 +435,10 @@ export class WarehouseService {
         createdAt: nowIso
       };
 
+      const existingAvgRate = Number(
+        stockSnap.data()?.averageRate ?? itemData.defaultPurchaseRate ?? itemData.initialPurchaseRate ?? 0
+      );
+
       // 1. Update warehouse_stock
       txn.set(
         stockDocRef,
@@ -488,6 +451,8 @@ export class WarehouseService {
           categoryName: itemData.categoryName || '',
           baseUnit: itemData.baseUnit || '',
           availableStock: newStock,
+          averageRate: existingAvgRate,
+          totalValue: Math.round(newStock * existingAvgRate * 100) / 100,
           minimumStockLevel: Number(itemData.minimumStockLevel || 0),
           lastOutwardDate: transactionRecord.date,
           updatedAt: nowIso,
@@ -508,6 +473,9 @@ export class WarehouseService {
       txn.set(txRef, transactionRecord);
 
       return transactionRecord;
+    }).then((res) => {
+      WarehouseService.clearStockCache();
+      return res;
     });
   }
 
@@ -547,6 +515,7 @@ export class WarehouseService {
           remarks: payload.remarks || ''
         });
         if (res.data?.success && res.data?.transaction) {
+          WarehouseService.clearStockCache();
           return res.data.transaction as StockTransaction;
         }
       }
@@ -555,7 +524,7 @@ export class WarehouseService {
     }
 
     // Direct atomic Firestore transaction
-    return await runTransaction(db, async (txn) => {
+    const inwardResult = await runTransaction(db, async (txn) => {
       // Idempotency check if idempotencyKey provided
       if (payload.idempotencyKey) {
         const existingTxnSnap = await getDocs(
@@ -584,11 +553,15 @@ export class WarehouseService {
       }
 
       const itemData = itemSnap.data();
+      const itemBaseUnit = (itemData.baseUnit || stockSnap.data()?.baseUnit || 'kg').trim();
+      const txUnit = (payload.unit || itemBaseUnit).trim();
+      const inwardQtyBase = convertQuantity(inwardQty, txUnit, itemBaseUnit);
+
       const currentStock = stockSnap.exists()
         ? Number(stockSnap.data()?.availableStock || 0)
         : Number(itemData?.currentStock || 0);
 
-      const newStock = currentStock + inwardQty;
+      const newStock = Math.round((currentStock + inwardQtyBase) * 1000) / 1000;
       const nowIso = new Date().toISOString();
       const txId = `stk_tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       const txNumber = `TX-IN-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
@@ -600,10 +573,10 @@ export class WarehouseService {
         itemCode: itemData.itemCode || '',
         itemName: itemData.itemName || '',
         categoryName: itemData.categoryName || '',
-        baseUnit: itemData.baseUnit || '',
+        baseUnit: itemBaseUnit,
         type: 'INWARD',
         source: payload.source || 'MANUAL_INWARD',
-        quantity: inwardQty,
+        quantity: inwardQtyBase,
         previousStock: currentStock,
         newStock: newStock,
         referenceNumber: payload.referenceNumber.trim(),
@@ -617,21 +590,21 @@ export class WarehouseService {
         createdAt: nowIso
       };
 
-      // Calculate Average Cost: (previous cost + most recent purchase cost) / 2
+      // Convert purchase rate into item's base unit and update average cost
       const previousCost = Number(
         stockSnap.data()?.averageRate ||
         itemData?.defaultPurchaseRate ||
         (itemData as any)?.lastPurchaseRate ||
         0
       );
-      const recentCost = Number(payload.rate || 0);
+      const recentCostBase = convertRate(Number(payload.rate || 0), txUnit, itemBaseUnit);
 
       let newAvgCost = previousCost;
-      if (recentCost > 0) {
-        if (previousCost > 0) {
-          newAvgCost = Math.round(((previousCost + recentCost) / 2) * 100) / 100;
+      if (recentCostBase > 0) {
+        if (currentStock > 0 && previousCost > 0 && newStock > 0 && stockSnap.exists()) {
+          newAvgCost = Math.round((((currentStock * previousCost) + (inwardQtyBase * recentCostBase)) / newStock) * 100) / 100;
         } else {
-          newAvgCost = Math.round(recentCost * 100) / 100;
+          newAvgCost = Math.round(recentCostBase * 100) / 100;
         }
       }
 
@@ -645,7 +618,7 @@ export class WarehouseService {
           itemName: itemData.itemName || '',
           categoryId: itemData.categoryId || '',
           categoryName: itemData.categoryName || '',
-          baseUnit: itemData.baseUnit || '',
+          baseUnit: itemBaseUnit,
           availableStock: newStock,
           averageRate: newAvgCost,
           totalValue: Math.round(newStock * newAvgCost * 100) / 100,
@@ -657,11 +630,14 @@ export class WarehouseService {
         { merge: true }
       );
 
-      // 2. Synchronize currentStock and rates in items collection
+      // 2. Synchronize currentStock and rates in items collection (preserving initialPurchaseRate)
       txn.update(itemDocRef, {
         currentStock: newStock,
         defaultPurchaseRate: newAvgCost,
-        lastPurchaseRate: recentCost > 0 ? recentCost : ((itemData as any)?.lastPurchaseRate || previousCost),
+        ...(itemData.initialPurchaseRate === undefined && itemData.defaultPurchaseRate !== undefined
+          ? { initialPurchaseRate: Number(itemData.defaultPurchaseRate) }
+          : {}),
+        lastPurchaseRate: recentCostBase > 0 ? recentCostBase : ((itemData as any)?.lastPurchaseRate || previousCost),
         updatedAt: nowIso,
         updatedBy: user.name
       });
@@ -672,6 +648,8 @@ export class WarehouseService {
 
       return transactionRecord;
     });
+    WarehouseService.clearStockCache();
+    return inwardResult;
   }
 
   /**
@@ -682,6 +660,7 @@ export class WarehouseService {
     payload: {
       itemId: string;
       qtyDelta: number;
+      unit?: string;
       newRate?: number;
       referenceNumber: string;
       referenceId: string;
@@ -705,11 +684,15 @@ export class WarehouseService {
       if (!itemSnap.exists()) return;
 
       const itemData = itemSnap.data();
+      const itemBaseUnit = (itemData.baseUnit || stockSnap.data()?.baseUnit || 'kg').trim();
+      const txUnit = (payload.unit || itemBaseUnit).trim();
+      const qtyDeltaBase = convertQuantity(payload.qtyDelta, txUnit, itemBaseUnit);
+
       const currentStock = stockSnap.exists()
         ? Number(stockSnap.data()?.availableStock || 0)
         : Number(itemData?.currentStock || 0);
 
-      const newStock = Math.max(0, Math.round((currentStock + payload.qtyDelta) * 1000) / 1000);
+      const newStock = Math.max(0, Math.round((currentStock + qtyDeltaBase) * 1000) / 1000);
       const previousCost = Number(
         stockSnap.data()?.averageRate ||
         itemData?.defaultPurchaseRate ||
@@ -718,17 +701,17 @@ export class WarehouseService {
       );
 
       let newAvgCost = previousCost;
-      const recentCost = Number(payload.newRate || 0);
-      if (recentCost > 0 && payload.qtyDelta > 0) {
-        newAvgCost = previousCost > 0
-          ? Math.round(((previousCost + recentCost) / 2) * 100) / 100
-          : Math.round(recentCost * 100) / 100;
+      const recentCostBase = convertRate(Number(payload.newRate || 0), txUnit, itemBaseUnit);
+      if (recentCostBase > 0 && qtyDeltaBase > 0) {
+        newAvgCost = (currentStock > 0 && previousCost > 0 && newStock > 0)
+          ? Math.round((((currentStock * previousCost) + (qtyDeltaBase * recentCostBase)) / newStock) * 100) / 100
+          : Math.round(recentCostBase * 100) / 100;
       }
 
       const nowIso = new Date().toISOString();
       const txDate = payload.date || nowIso.split('T')[0];
-      const isAddition = payload.qtyDelta > 0;
-      const absQty = Math.abs(payload.qtyDelta);
+      const isAddition = qtyDeltaBase > 0;
+      const absQty = Math.abs(qtyDeltaBase);
       const txId = `stk_tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       const txNumber = `TX-${isAddition ? 'IN' : 'OUT'}-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
 
@@ -739,7 +722,7 @@ export class WarehouseService {
         itemCode: itemData.itemCode || '',
         itemName: itemData.itemName || '',
         categoryName: itemData.categoryName || '',
-        baseUnit: itemData.baseUnit || '',
+        baseUnit: itemBaseUnit,
         type: isAddition ? 'INWARD' : 'OUTWARD',
         source: isAddition ? 'PURCHASE_RECEIPT' : 'SHOPFLOOR_ISSUE',
         quantity: absQty,
@@ -766,7 +749,7 @@ export class WarehouseService {
           itemName: itemData.itemName || '',
           categoryId: itemData.categoryId || '',
           categoryName: itemData.categoryName || '',
-          baseUnit: itemData.baseUnit || '',
+          baseUnit: itemBaseUnit,
           availableStock: newStock,
           averageRate: newAvgCost,
           totalValue: Math.round(newStock * newAvgCost * 100) / 100,
@@ -788,6 +771,108 @@ export class WarehouseService {
       const txRef = doc(db, 'stock_transactions', txId);
       txn.set(txRef, transactionRecord);
     });
+    WarehouseService.clearStockCache();
+  }
+
+  /**
+   * Recomputes an item's averageRate from active purchases in the item's base unit
+   * (falling back to initialPurchaseRate when 0 purchases exist) and persists to Firestore.
+   */
+  static async syncItemAverageRateFromPurchases(
+    itemId: string,
+    user?: { uid: string; name: string }
+  ): Promise<number> {
+    if (!itemId) return 0;
+    try {
+      const itemDocRef = doc(db, 'items', itemId);
+      const stockDocRef = doc(db, 'warehouse_stock', `stock_${itemId}`);
+
+      const [itemSnap, stockSnap, purchaseSnap, chemPurchaseSnap] = await Promise.all([
+        getDoc(itemDocRef),
+        getDoc(stockDocRef),
+        getDocs(query(collection(db, 'raw_material_purchases'), orderBy('purchaseDate', 'asc'), limit(500))),
+        getDocs(query(collection(db, 'chemical_entries'), where('itemId', '==', itemId))).catch(() => null)
+      ]);
+
+      if (!itemSnap.exists()) return 0;
+      const itemData = itemSnap.data();
+      const baseUnit = (itemData.baseUnit || stockSnap.data()?.baseUnit || 'kg').trim();
+      const initialAvgCost = Number(itemData.initialPurchaseRate ?? itemData.defaultPurchaseRate ?? 0);
+
+      const purchaseTxnIds = new Set<string>();
+      const samples: PurchaseRateSample[] = [];
+
+      purchaseSnap.docs.forEach((docSnap) => {
+        const pData = docSnap.data();
+        if (pData.status === 'Draft' || pData.status === 'Cancelled') return;
+        if (Array.isArray(pData.inwardTransactionIds)) {
+          pData.inwardTransactionIds.forEach((tid: string) => purchaseTxnIds.add(tid));
+        }
+        if (Array.isArray(pData.lines)) {
+          pData.lines.forEach((l: any) => {
+            const r = Number(l.rate || 0);
+            const q = Number(l.quantity || 0);
+            if (l.itemId === itemId && r > 0) {
+              samples.push({ quantity: q, rate: r, unit: l.unit });
+            }
+          });
+        }
+      });
+
+      if (chemPurchaseSnap && !chemPurchaseSnap.empty) {
+        chemPurchaseSnap.docs.forEach((docSnap) => {
+          const cData = docSnap.data();
+          if (cData.entryType !== 'Purchase' || cData.isReceived === false) return;
+          if (cData.stockTransactionId && purchaseTxnIds.has(cData.stockTransactionId)) return;
+          const r = Number(cData.rate || 0);
+          const q = Number(cData.quantity || 0);
+          if (r > 0) {
+            samples.push({ quantity: q, rate: r, unit: cData.unit });
+          }
+        });
+      }
+
+      const avgRate = computePurchaseAverageRate({
+        itemBaseUnit: baseUnit,
+        initialAvgCost,
+        purchaseLines: samples
+      });
+
+      const availableStock = stockSnap.exists()
+        ? Number(stockSnap.data()?.availableStock || 0)
+        : Number(itemData.currentStock || 0);
+      const nowIso = new Date().toISOString();
+
+      await Promise.all([
+        setDoc(
+          stockDocRef,
+          {
+            id: `stock_${itemId}`,
+            itemId,
+            baseUnit,
+            averageRate: avgRate,
+            totalValue: Math.round(availableStock * avgRate * 100) / 100,
+            updatedAt: nowIso,
+            ...(user?.name ? { updatedBy: user.name } : {})
+          },
+          { merge: true }
+        ),
+        updateDoc(itemDocRef, {
+          defaultPurchaseRate: avgRate,
+          ...(itemData.initialPurchaseRate === undefined && itemData.defaultPurchaseRate !== undefined
+            ? { initialPurchaseRate: Number(itemData.defaultPurchaseRate) }
+            : {}),
+          updatedAt: nowIso,
+          ...(user?.name ? { updatedBy: user.name } : {})
+        })
+      ]);
+
+      WarehouseService.clearStockCache();
+      return avgRate;
+    } catch (err) {
+      console.warn(`Failed to sync averageRate for item ${itemId}:`, err);
+      return 0;
+    }
   }
 
   /**
@@ -821,6 +906,7 @@ export class WarehouseService {
         updatedBy: user.name
       })
     ]);
+    WarehouseService.clearStockCache();
   }
 
   /**

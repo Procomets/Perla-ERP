@@ -324,7 +324,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
   // Aggregate line counts for section tab badges
   const totalPendingLinesCount = useMemo(() => {
     return readinessGroups.reduce(
-      (sum, g) => sum + g.lines.filter((l) => !l.isApprovedForInvoice && !l.isInvoiced).length,
+      (sum, g) => sum + g.eligibleLines.length,
       0
     );
   }, [readinessGroups]);

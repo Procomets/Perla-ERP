@@ -3,11 +3,11 @@ export interface EBReadingRecord {
   readingNumber: string; // e.g. "EB-2026-0001"
   date: string; // YYYY-MM-DD
   unitType?: 'NTP' | 'PTP'; // Unit / Plant selection
-  openingReading: number; // in kW
+  openingReading: number; // in kWh
   openingTime: string; // e.g. "06:00"
-  closingReading: number; // in kW
+  closingReading: number; // in kWh
   closingTime: string; // e.g. "22:00"
-  totalUnits: number; // closingReading - openingReading in kW
+  totalUnits: number; // (closingReading - openingReading) * 3 in kWh
   spendingAmountPerUnit: number; // Spending amount per unit in ₹
   totalCost: number; // totalUnits * spendingAmountPerUnit in ₹
   readingTakenBy: string; // Person name
@@ -40,7 +40,7 @@ export interface EBReadingFilterOptions {
 }
 
 export interface EBSettings {
-  unitPrice: number; // Spending amount per unit in ₹ / kW
+  unitPrice: number; // Spending amount per unit in ₹ / kWh
   updatedAt?: string;
   updatedBy?: string;
   updatedByName?: string;

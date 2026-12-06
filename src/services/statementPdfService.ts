@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { StatementInwardRow, StatementOutwardRow } from '../types/statement';
-import { formatDate } from '../utils/formatters';
+import { formatDate, formatQty2, round2 } from '../utils/formatters';
 
 export interface StatementPdfParams {
   companyName: string;
@@ -187,13 +187,13 @@ export class StatementPdfService {
           inw ? inw.dcNo || inw.inwardNo : '',
           inw ? inw.styleNo || params.styleNo || '' : '',
           inw ? inw.colour : '',
-          inw ? (Number(inw.qtyReceived) || 0).toLocaleString('en-IN') : '',
+          inw ? formatQty2(Number(inw.qtyReceived) || 0, true) : '',
 
           // Outward (4 columns)
           out ? formatDate(out.date) : '',
           out ? out.colour : '',
           out ? displayDc || out.dcNo : '',
-          out ? (Number(out.qtyDispatched) || 0).toLocaleString('en-IN') : ''
+          out ? formatQty2(Number(out.qtyDispatched) || 0, true) : ''
         ]);
       }
 
@@ -206,13 +206,13 @@ export class StatementPdfService {
         '',
         '',
         `${colName} TOTAL`,
-        groupInwardTotal.toLocaleString('en-IN'),
+        formatQty2(round2(groupInwardTotal), true),
 
         // Outward Subtotal
         '',
         `${colName} TOTAL`,
         '',
-        groupOutwardTotal.toLocaleString('en-IN')
+        formatQty2(round2(groupOutwardTotal), true)
       ]);
     });
 
@@ -224,11 +224,11 @@ export class StatementPdfService {
       '',
       'TOTAL',
       '',
-      grandTotalInward.toLocaleString('en-IN'),
+      formatQty2(round2(grandTotalInward), true),
       '',
       'TOTAL',
       '',
-      grandTotalOutward.toLocaleString('en-IN')
+      formatQty2(round2(grandTotalOutward), true)
     ]);
 
     // --- 5. Render AutoTable ---

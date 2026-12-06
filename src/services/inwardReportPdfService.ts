@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { InwardEntry } from '../types/inward';
-import { formatDate } from '../utils/formatters';
+import { formatDate, formatQty2, round2 } from '../utils/formatters';
 
 export interface InwardReportPdfParams {
   inwards: InwardEntry[];
@@ -139,7 +139,7 @@ export class InwardReportPdfService {
     doc.text('Total Received Qty:', pageWidth - margin - 48, currentY + 9.5);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(4, 120, 87); // Emerald
-    doc.text(totalInwardQty.toLocaleString('en-IN'), pageWidth - margin - 16, currentY + 9.5);
+    doc.text(formatQty2(round2(totalInwardQty), true), pageWidth - margin - 16, currentY + 9.5);
 
     currentY += 15;
 
@@ -185,7 +185,7 @@ export class InwardReportPdfService {
           '-',
           '-',
           '-',
-          (inward.totalQuantity || 0).toLocaleString('en-IN'),
+          formatQty2(inward.totalQuantity || 0, true),
           [
             inward.totalQtyByUnit?.piece ? 'PCS' : '',
             inward.totalQtyByUnit?.kg ? 'KG' : '',
@@ -209,10 +209,10 @@ export class InwardReportPdfService {
             idx === 0 ? stylePo : '',
             line.colourNameSnapshot || line.colour || '-',
             line.washTypeSnapshot || line.processType || '-',
-            lineOrderedQty > 0 ? lineOrderedQty.toLocaleString('en-IN') : '-',
-            lineInwQty.toLocaleString('en-IN'),
+            lineOrderedQty > 0 ? formatQty2(lineOrderedQty, true) : '-',
+            formatQty2(lineInwQty, true),
             (line.unit || 'piece').toUpperCase(),
-            lineBalQty > 0 ? lineBalQty.toLocaleString('en-IN') : '0',
+            lineBalQty > 0 ? formatQty2(lineBalQty, true) : '0',
             idx === 0 ? statusText : ''
           ]);
         });

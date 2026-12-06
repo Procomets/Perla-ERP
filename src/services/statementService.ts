@@ -28,6 +28,7 @@ import { InwardEntry } from '../types/inward';
 import { OutwardEntry } from '../types/outward';
 import { Invoice } from '../types/invoice';
 import { VendorService } from './vendorService';
+import { round2 } from '../utils/formatters';
 import { POService } from './poService';
 import { InwardService } from './inwardService';
 import { OutwardService } from './outwardService';
@@ -344,7 +345,10 @@ export class StatementService {
           }
         });
 
-        const balanceQty = cumulativeInward - cumulativeOutward;
+        cumulativeInward = round2(cumulativeInward);
+        cumulativeOutward = round2(cumulativeOutward);
+        const balanceQty = round2(cumulativeInward - cumulativeOutward);
+        const orderedQty = round2(Number(line.quantity) || 0);
         const approvalRecord =
           approvalMap.get(lineId) ||
           approvalMap.get(`${po.id}:::${lineColourName.trim().toLowerCase()}`) ||
@@ -356,7 +360,7 @@ export class StatementService {
         // cumulativeInward > 0 AND cumulativeInward === cumulativeOutward AND not already approved or invoiced
         const isReadyForInvoice =
           cumulativeInward > 0 &&
-          cumulativeInward === cumulativeOutward &&
+          Math.abs(cumulativeInward - cumulativeOutward) < 0.0001 &&
           !isApprovedForInvoice &&
           !isInvoiced;
 
@@ -370,11 +374,11 @@ export class StatementService {
           colourCode: line.colourCode || null,
           processType: line.processType || 'Standard Process',
           unit: line.unit || 'piece',
-          orderedQty: Number(line.quantity) || 0,
-          rate: Number(line.rate) || 0,
+          orderedQty,
+          rate: round2(Number(line.rate) || 0),
           hsnNo: (line as any).hsnNo || undefined,
           cumulativeInward,
-          orderedVsInwardDiff: (Number(line.quantity) || 0) - cumulativeInward,
+          orderedVsInwardDiff: round2(orderedQty - cumulativeInward),
           cumulativeOutward,
           balanceQty,
           isReadyForInvoice,
@@ -515,7 +519,7 @@ export class StatementService {
       throw new Error('Cannot approve for invoice: No inward receipts recorded.');
     }
 
-    if (line.cumulativeInward !== line.cumulativeOutward) {
+    if (Math.abs(line.cumulativeInward - line.cumulativeOutward) >= 0.0001) {
       throw new Error(
         `Cannot approve for invoice: Quantities do not match! Received: ${line.cumulativeInward} ${line.unit}, Dispatched: ${line.cumulativeOutward} ${line.unit}.`
       );
@@ -537,11 +541,13 @@ export class StatementService {
       throw new Error('This colour line already has a pending approval in Invoice Generation.');
     }
 
-    const previouslyInvoicedQty = lineApprovals
-      .filter((a) => a.status === 'invoiced' || Boolean(a.invoiceId))
-      .reduce((sum, a) => sum + (Number(a.approvedQuantity) || 0), 0);
+    const previouslyInvoicedQty = round2(
+      lineApprovals
+        .filter((a) => a.status === 'invoiced' || Boolean(a.invoiceId))
+        .reduce((sum, a) => sum + (Number(a.approvedQuantity) || 0), 0)
+    );
 
-    const incrementalReadyQty = Math.max(0, (Number(line.cumulativeOutward) || 0) - previouslyInvoicedQty);
+    const incrementalReadyQty = round2(Math.max(0, (Number(line.cumulativeOutward) || 0) - previouslyInvoicedQty));
     if (incrementalReadyQty <= 0) {
       const lastInv = lineApprovals.find((a) => a.status === 'invoiced' || Boolean(a.invoiceId));
       throw new Error(

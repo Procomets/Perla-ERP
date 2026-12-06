@@ -8,7 +8,7 @@ export const EB_SETTINGS_STORAGE_KEY = 'perla_eb_settings_cache_v1';
 export const EB_SETTINGS_EVENT = 'perla_eb_settings_updated';
 
 export const DEFAULT_EB_SETTINGS: EBSettings = {
-  unitPrice: 9.5, // Default ₹9.50 per kW
+  unitPrice: 9.5, // Default ₹9.50 per kWh
   updatedAt: new Date().toISOString(),
   updatedBy: 'system',
   updatedByName: 'System Default'

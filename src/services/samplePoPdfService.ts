@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { SamplePoInward, SamplePoOutward } from '../types/samplePo';
+import { formatQty2, round2 } from '../utils/formatters';
 
 function formatDisplayDate(dateStr?: string): string {
   if (!dateStr || dateStr === '-') return '—';
@@ -26,7 +27,7 @@ function formatSampleUnitTotals(entries: Array<{ qty: number; unit?: string }>):
   }
   if (byUnit.size === 0) return '0 PCS';
   return Array.from(byUnit.entries())
-    .map(([u, q]) => `${q.toLocaleString()} ${u}`)
+    .map(([u, q]) => `${formatQty2(round2(q), true)} ${u}`)
     .join(' / ');
 }
 
@@ -183,8 +184,9 @@ export class SamplePoPdfService {
 
     // --- 3. Items Table ---
     const tableRows = (po.items || []).map((it, idx) => {
-      const dispatched = Number(it.dispatchedQuantity || 0);
-      const balance = Math.max(0, Number(it.quantity || 0) - dispatched);
+      const qty = round2(Number(it.quantity || 0));
+      const dispatched = round2(Number(it.dispatchedQuantity || 0));
+      const balance = round2(Math.max(0, qty - dispatched));
       return [
         String(idx + 1),
         it.customerDcNumber || po.customerDcNumber || '—',
@@ -193,9 +195,9 @@ export class SamplePoPdfService {
         it.styleNo || '—',
         it.colour || '—',
         it.washType || '—',
-        `${it.quantity} ${it.unit || 'PCS'}`,
-        `${dispatched} ${it.unit || 'PCS'}`,
-        `${balance} ${it.unit || 'PCS'}`
+        `${formatQty2(qty, true)} ${it.unit || 'PCS'}`,
+        `${formatQty2(dispatched, true)} ${it.unit || 'PCS'}`,
+        `${formatQty2(balance, true)} ${it.unit || 'PCS'}`
       ];
     });
 
@@ -410,8 +412,8 @@ export class SamplePoPdfService {
           it?.styleNo || '—',
           it?.colour || '—',
           it?.washType || '—',
-          `${qty.toLocaleString()} ${unit}`,
-          `${disp.toLocaleString()} ${unit}`
+          `${formatQty2(qty, true)} ${unit}`,
+          `${formatQty2(disp, true)} ${unit}`
         ];
 
         if (isFirst) {
@@ -629,9 +631,9 @@ export class SamplePoPdfService {
           r.colour || '—',
           r.itemName || '—',
           r.washType || '—',
-          `${(r.quantity || 0).toLocaleString()} ${unit}`,
-          `${(r.dispatchedQuantity || 0).toLocaleString()} ${unit}`,
-          `${(r.balanceQuantity || 0).toLocaleString()} ${unit}`
+          `${formatQty2(r.quantity || 0, true)} ${unit}`,
+          `${formatQty2(r.dispatchedQuantity || 0, true)} ${unit}`,
+          `${formatQty2(r.balanceQuantity || 0, true)} ${unit}`
         ];
 
         if (isFirst) {
@@ -1062,7 +1064,7 @@ export class SamplePoPdfService {
           r.colour || '—',
           r.itemName || '—',
           r.washType || '—',
-          `${(r.quantity || 0).toLocaleString()} ${unit}`
+          `${formatQty2(r.quantity || 0, true)} ${unit}`
         ];
 
         if (isFirst) {

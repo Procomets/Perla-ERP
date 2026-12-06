@@ -305,6 +305,7 @@ export class ItemService {
       secondaryUnitId: itemData.secondaryUnitId,
       secondaryUnit: itemData.secondaryUnit,
       conversionFactor: itemData.conversionFactor,
+      initialPurchaseRate: itemData.initialPurchaseRate ?? itemData.defaultPurchaseRate,
       defaultPurchaseRate: itemData.defaultPurchaseRate,
       minimumStockLevel: itemData.minimumStockLevel || 0,
       reorderLevel: itemData.reorderLevel || 0,
@@ -421,6 +422,20 @@ export class ItemService {
         if (updated.chemicalDetails) {
           await setDoc(doc(db, 'chemical_details', itemId), updated.chemicalDetails, { merge: true });
         }
+        // Keep warehouse_stock baseUnit & minimumStockLevel aligned with Item Master edits
+        await setDoc(
+          doc(db, 'warehouse_stock', `stock_${itemId}`),
+          {
+            itemCode: updated.itemCode,
+            itemName: updated.itemName,
+            categoryId: updated.categoryId,
+            categoryName: updated.categoryName,
+            baseUnit: updated.baseUnit,
+            minimumStockLevel: Number(updated.minimumStockLevel || 0),
+            updatedAt: now
+          },
+          { merge: true }
+        );
       } catch (err) {
         console.warn('Failed to update item in Firestore:', err);
       }

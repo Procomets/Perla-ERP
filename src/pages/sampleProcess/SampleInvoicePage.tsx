@@ -81,6 +81,10 @@ function formatDisplayDate(dateStr?: string): string {
   return dateStr;
 }
 
+function qtyEqual(a: number, b: number): boolean {
+  return Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.0001;
+}
+
 function formatMoney(val: number): string {
   return (Number(val) || 0).toLocaleString('en-IN', {
     minimumFractionDigits: 2,
@@ -89,7 +93,8 @@ function formatMoney(val: number): string {
 }
 
 export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = [] }) => {
-  const { user, isDemoMode, isModuleDeleteLocked } = useAuth();
+  const { user, isDemoMode, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const isEditLocked = isModuleEditLocked('sample-invoice');
   const isDeleteLocked = isModuleDeleteLocked('sample-invoice');
 
   const [activeTab, setActiveTab] = useState<'generate' | 'history'>('generate');
@@ -150,8 +155,14 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
   >(null);
   const [histSortDir, setHistSortDir] = useState<'asc' | 'desc' | 'normal'>('normal');
 
-  // View & Cancel Modals
+  // View, Edit & Cancel Modals
   const [viewInvoice, setViewInvoice] = useState<SampleInvoice | null>(null);
+  const [editInvoiceTarget, setEditInvoiceTarget] = useState<SampleInvoice | null>(null);
+  const [editInvoiceNo, setEditInvoiceNo] = useState<string>('');
+  const [editInvoiceDate, setEditInvoiceDate] = useState<string>('');
+  const [editGstMode, setEditGstMode] = useState<SampleInvoiceGstMode>('cgst_sgst');
+  const [editWithGstType, setEditWithGstType] = useState<'cgst_sgst' | 'igst'>('cgst_sgst');
+  const [savingEdit, setSavingEdit] = useState<boolean>(false);
   const [cancelInvoiceTarget, setCancelInvoiceTarget] = useState<SampleInvoice | null>(null);
   const [cancelReason, setCancelReason] = useState<string>('');
   const [cancelling, setCancelling] = useState<boolean>(false);
@@ -214,10 +225,29 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
     return set;
   }, [sampleInvoices]);
 
+  const getInwardLineGroupKey = (l: {
+    inwardId?: string;
+    inwardItemId?: string;
+    custDcNo?: string;
+    styleNo?: string;
+    colour?: string;
+    itemName?: string;
+    washType?: string;
+  }) =>
+    `${l.inwardId || ''}__${
+      l.inwardItemId ||
+      `${(l.custDcNo || '').trim().toLowerCase()}||${(l.styleNo || '').trim().toLowerCase()}||${(l.colour || '').trim().toLowerCase()}||${(l.itemName || '').trim().toLowerCase()}||${(l.washType || '').trim().toLowerCase()}`
+    }`;
+
   // Build eligible unbilled outward lines reconciled with Sample Inwards
+  // Only include inward lines whose total inward quantity strictly equals outward quantity.
   const allEligibleLines = useMemo<EligibleSampleOutwardLine[]>(() => {
     const inwardMap = new Map<string, SamplePoInward>();
-    samplePos.forEach((p) => inwardMap.set(p.id, p));
+    samplePos.forEach((p) => {
+      if ((p.status || '').toLowerCase() !== 'cancelled') {
+        inwardMap.set(p.id, p);
+      }
+    });
 
     const vendorMap = new Map<string, Vendor>();
     vendors.forEach((v) => {
@@ -225,10 +255,15 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
       if (id) vendorMap.set(id, v);
     });
 
-    const lines: EligibleSampleOutwardLine[] = [];
+    // Track total dispatched outward quantity per inward line across all active outwards
+    // (to verify full reconciliation) and collect candidate unbilled outward lines.
+    const totalActiveOutwardByInwKey = new Map<string, number>();
+    const unbilledGroups = new Map<string, { inwQty: number; lines: EligibleSampleOutwardLine[] }>();
+
     sampleOutwards.forEach((out) => {
       if ((out.status || '').toLowerCase() === 'cancelled') return;
       const linkedInward = inwardMap.get(out.inwardId);
+      if (!linkedInward) return;
       const matchedVendor = vendorMap.get(out.vendorId);
 
       const vendorAddr =
@@ -262,41 +297,85 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
 
       (out.items || []).forEach((it) => {
         const key = `${out.id}__${it.id}`;
-        if (billedLineKeys.has(key)) return;
 
-        const matchingInwardItem = linkedInward?.items?.find(
-          (inwIt) =>
-            (it.inwardItemId && inwIt.id === it.inwardItemId) ||
-            (inwIt.styleNo === it.styleNo &&
+        const matchingInwardItem =
+          (it.inwardItemId
+            ? linkedInward.items?.find((inwIt) => inwIt.id === it.inwardItemId)
+            : undefined) ||
+          linkedInward.items?.find(
+            (inwIt) =>
+              inwIt.styleNo === it.styleNo &&
               inwIt.washType === it.washType &&
-              (inwIt.colour || '') === (it.colour || ''))
+              (inwIt.colour || '') === (it.colour || '')
+          );
+
+        const resolvedInwardItemId = it.inwardItemId || matchingInwardItem?.id || '';
+        const inwQty = Number(matchingInwardItem?.quantity ?? 0);
+        const outQty = Number(it.quantity || 0);
+        const custDcNo = it.customerDcNumber || out.customerDcNumber || '—';
+
+        const inwLineKey = getInwardLineGroupKey({
+          inwardId: out.inwardId,
+          inwardItemId: resolvedInwardItemId,
+          custDcNo,
+          styleNo: it.styleNo || '—',
+          colour: it.colour || matchingInwardItem?.colour || '—',
+          itemName: it.itemName || '—',
+          washType: it.washType || '—'
+        });
+
+        totalActiveOutwardByInwKey.set(
+          inwLineKey,
+          (totalActiveOutwardByInwKey.get(inwLineKey) || 0) + outQty
         );
 
-        lines.push({
+        if (billedLineKeys.has(key)) return;
+
+        const candidateLine: EligibleSampleOutwardLine = {
           key,
           outwardId: out.id,
           outwardEntryNumber: out.entryNumber,
           inwardId: out.inwardId,
           inwardEntryNumber: out.inwardEntryNumber,
-          inwardItemId: it.inwardItemId || '',
+          inwardItemId: resolvedInwardItemId,
           vendorId: out.vendorId,
           vendorName: out.vendorName,
           vendorAddress: vendorAddr,
           vendorPhone,
           vendorGst,
           custDcDate: it.customerDcDate || out.customerDcDate || '',
-          custDcNo: it.customerDcNumber || out.customerDcNumber || '—',
+          custDcNo,
           styleNo: it.styleNo || '—',
           colour: it.colour || matchingInwardItem?.colour || '—',
           itemName: it.itemName || '—',
           washType: it.washType || '—',
-          inwQty: Number(matchingInwardItem?.quantity ?? it.quantity ?? 0),
+          inwQty,
           unit: it.unit || 'PCS',
           outDcDate: it.outwardDcDate || out.outwardDcDate || '',
           outDcNo: it.outwardDcNumber || out.outwardDcNumber || '—',
-          qty: Number(it.quantity || 0)
-        });
+          qty: outQty
+        };
+
+        const existingGroup = unbilledGroups.get(inwLineKey);
+        if (existingGroup) {
+          existingGroup.lines.push(candidateLine);
+        } else {
+          unbilledGroups.set(inwLineKey, { inwQty, lines: [candidateLine] });
+        }
       });
+    });
+
+    const lines: EligibleSampleOutwardLine[] = [];
+    unbilledGroups.forEach((grp, inwLineKey) => {
+      const totalActiveOut = totalActiveOutwardByInwKey.get(inwLineKey) || 0;
+      const totalUnbilledOut = grp.lines.reduce((sum, l) => sum + l.qty, 0);
+      if (
+        grp.inwQty > 0 &&
+        qtyEqual(grp.inwQty, totalActiveOut) &&
+        qtyEqual(grp.inwQty, totalUnbilledOut)
+      ) {
+        lines.push(...grp.lines);
+      }
     });
 
     return lines;
@@ -323,7 +402,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
     return Array.from(map.entries()).map(([id, entryNo]) => ({ id, entryNo }));
   }, [allEligibleLines, selectedVendorId]);
 
-  // Filtered Eligible Lines
+  // Filtered Eligible Lines (re-verify inward == outward at inward-line level)
   const filteredEligibleLines = useMemo(() => {
     return allEligibleLines.filter((l) => {
       if (selectedVendorId !== 'all' && l.vendorId !== selectedVendorId) return false;
@@ -347,20 +426,6 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
       return true;
     });
   }, [allEligibleLines, selectedVendorId, selectedPoId, genStartDate, genEndDate, genSearch]);
-
-  const getInwardLineGroupKey = (l: {
-    inwardId?: string;
-    inwardItemId?: string;
-    custDcNo?: string;
-    styleNo?: string;
-    colour?: string;
-    itemName?: string;
-    washType?: string;
-  }) =>
-    `${l.inwardId || ''}__${
-      l.inwardItemId ||
-      `${(l.custDcNo || '').trim().toLowerCase()}||${(l.styleNo || '').trim().toLowerCase()}||${(l.colour || '').trim().toLowerCase()}||${(l.itemName || '').trim().toLowerCase()}||${(l.washType || '').trim().toLowerCase()}`
-    }`;
 
   // Group filtered eligible lines PO-wise -> Inward-line-wise (so multiple outwards for one inward colour/item span cleanly)
   const groupedEligiblePOs = useMemo(() => {
@@ -436,19 +501,27 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
     return filteredEligibleLines.filter((l) => selectedKeys.has(l.key));
   }, [filteredEligibleLines, selectedKeys]);
 
-  const activeSelectionVendorId = useMemo(() => {
-    return selectedLines.length > 0 ? selectedLines[0].vendorId : null;
+  const getLinePoKey = (l: EligibleSampleOutwardLine) =>
+    l.inwardId || l.inwardEntryNumber || 'unknown';
+
+  const activeSelectionPoKey = useMemo(() => {
+    return selectedLines.length > 0 ? getLinePoKey(selectedLines[0]) : null;
+  }, [selectedLines]);
+
+  const activeSelectionPoNumber = useMemo(() => {
+    return selectedLines.length > 0 ? selectedLines[0].inwardEntryNumber : null;
   }, [selectedLines]);
 
   const toggleSelectPoGroup = (group: {
-    vendorId: string;
+    poKey: string;
+    inwardEntryNumber: string;
     lines: EligibleSampleOutwardLine[];
   }) => {
     const allSelected = group.lines.every((l) => selectedKeys.has(l.key));
-    if (!allSelected && activeSelectionVendorId && group.vendorId !== activeSelectionVendorId) {
+    if (!allSelected && activeSelectionPoKey && group.poKey !== activeSelectionPoKey) {
       setNotice({
         type: 'error',
-        text: 'You can only combine outward lines from the same customer into one Sample Invoice.'
+        text: `Only one Sample PO can be selected at a time. Clear PO #${activeSelectionPoNumber || ''} selection first.`
       });
       return;
     }
@@ -464,45 +537,83 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
   };
 
   const toggleSelectLine = (line: EligibleSampleOutwardLine) => {
+    const targetInwKey = getInwardLineGroupKey(line);
+    const siblingLines = filteredEligibleLines.filter(
+      (l) => getInwardLineGroupKey(l) === targetInwKey
+    );
+
     setSelectedKeys((prev) => {
       const next = new Set(prev);
-      if (next.has(line.key)) {
-        next.delete(line.key);
+      const isCurrentlySelected = next.has(line.key);
+      if (isCurrentlySelected) {
+        siblingLines.forEach((l) => next.delete(l.key));
         return next;
       }
-      // Enforce single customer per invoice
-      if (activeSelectionVendorId && line.vendorId !== activeSelectionVendorId) {
+      // Enforce single Sample PO per invoice
+      if (activeSelectionPoKey && getLinePoKey(line) !== activeSelectionPoKey) {
         setNotice({
           type: 'error',
-          text: 'You can only combine outward lines from the same customer into one Sample Invoice.'
+          text: `Only one Sample PO can be selected at a time. Clear PO #${activeSelectionPoNumber || ''} selection first.`
         });
         return prev;
       }
-      next.add(line.key);
+      siblingLines.forEach((l) => next.add(l.key));
       return next;
     });
   };
 
+  const targetSelectAllPoGroup = useMemo(() => {
+    if (groupedEligiblePOs.length === 0) return null;
+    if (activeSelectionPoKey) {
+      return groupedEligiblePOs.find((g) => g.poKey === activeSelectionPoKey) || groupedEligiblePOs[0];
+    }
+    return groupedEligiblePOs[0];
+  }, [groupedEligiblePOs, activeSelectionPoKey]);
+
+  const isTargetPoAllSelected = Boolean(
+    targetSelectAllPoGroup &&
+      targetSelectAllPoGroup.lines.length > 0 &&
+      targetSelectAllPoGroup.lines.every((l) => selectedKeys.has(l.key))
+  );
+
   const handleToggleSelectAllVisible = () => {
-    if (filteredEligibleLines.length === 0) return;
-    const firstVendor = filteredEligibleLines[0].vendorId;
-    const sameVendorLines = filteredEligibleLines.filter((l) => l.vendorId === firstVendor);
-    const allSelected = sameVendorLines.every((l) => selectedKeys.has(l.key));
-    if (allSelected) {
+    if (!targetSelectAllPoGroup || targetSelectAllPoGroup.lines.length === 0) return;
+    if (isTargetPoAllSelected) {
       setSelectedKeys(new Set());
     } else {
-      setSelectedKeys(new Set(sameVendorLines.map((l) => l.key)));
-      if (sameVendorLines.length < filteredEligibleLines.length) {
+      setSelectedKeys(new Set(targetSelectAllPoGroup.lines.map((l) => l.key)));
+      if (groupedEligiblePOs.length > 1 && !activeSelectionPoKey) {
         setNotice({
           type: 'success',
-          text: `Selected all ${sameVendorLines.length} lines for ${filteredEligibleLines[0].vendorName}.`
+          text: `Selected all ${targetSelectAllPoGroup.lines.length} line(s) for PO #${targetSelectAllPoGroup.inwardEntryNumber}. Only one Sample PO can be selected at a time.`
         });
       }
     }
   };
 
+  const isSelectionReconciled = () => {
+    if (selectedLines.length === 0) return false;
+    const distinctPos = new Set(selectedLines.map(getLinePoKey));
+    if (distinctPos.size > 1) return false;
+    const allGroupsMatch = draftCalculations.inwardGroups.every(
+      (g) => g.inwQty > 0 && qtyEqual(g.inwQty, g.groupTotalOutQty)
+    );
+    return (
+      allGroupsMatch &&
+      draftCalculations.totalInwQty > 0 &&
+      qtyEqual(draftCalculations.totalInwQty, draftCalculations.totalOutQty)
+    );
+  };
+
   const handleOpenGenerateModal = async () => {
     if (selectedLines.length === 0) return;
+    if (!isSelectionReconciled()) {
+      setNotice({
+        type: 'error',
+        text: 'Sample Invoice can only be generated when Inward Qty and Outward Qty are strictly equal.'
+      });
+      return;
+    }
     const nextNo = await SampleInvoiceService.peekNextInvoiceNo();
     setDraftInvoiceNo(nextNo);
     setDraftInvoiceDate(new Date().toISOString().split('T')[0]);
@@ -661,6 +772,13 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
 
   const handleConfirmGenerate = async (alsoDownloadPdf: boolean) => {
     if (selectedLines.length === 0) return;
+    if (!isSelectionReconciled()) {
+      setNotice({
+        type: 'error',
+        text: 'Sample Invoice can only be generated when Inward Qty and Outward Qty are strictly equal.'
+      });
+      return;
+    }
     const first = selectedLines[0];
     try {
       setSavingInvoice(true);
@@ -816,6 +934,135 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
       { inw: 0, out: 0, amt: 0 }
     );
   }, [filteredAndSortedHistory]);
+
+  const handleOpenEditInvoice = (inv: SampleInvoice) => {
+    if (isEditLocked) {
+      setNotice({ type: 'error', text: 'Editing Sample Invoices is locked by Administrator.' });
+      return;
+    }
+    setEditInvoiceTarget(inv);
+    setEditInvoiceNo(inv.invoiceNo || '');
+    setEditInvoiceDate(inv.invoiceDate || new Date().toISOString().split('T')[0]);
+    const currentMode: SampleInvoiceGstMode =
+      inv.gstMode === 'without_gst'
+        ? 'without_gst'
+        : inv.gstMode === 'igst'
+        ? 'igst'
+        : 'cgst_sgst';
+    setEditGstMode(currentMode);
+    setEditWithGstType(currentMode === 'igst' ? 'igst' : 'cgst_sgst');
+  };
+
+  const editCalculations = useMemo(() => {
+    if (!editInvoiceTarget) return null;
+    const subtotal = Number(editInvoiceTarget.subtotal) || 0;
+    const discount = Number(editInvoiceTarget.discount) || 0;
+    const forwarding = Number(editInvoiceTarget.forwarding) || 0;
+    const taxableAfterDiscount = Math.max(0, subtotal - discount);
+
+    const effectiveCgstRate =
+      editInvoiceTarget.cgstRate > 0
+        ? editInvoiceTarget.cgstRate
+        : invoiceSettings.defaultCgstRate ?? 2.5;
+    const effectiveSgstRate =
+      editInvoiceTarget.sgstRate > 0
+        ? editInvoiceTarget.sgstRate
+        : invoiceSettings.defaultSgstRate ?? 2.5;
+    const effectiveIgstRate =
+      editInvoiceTarget.igstRate > 0
+        ? editInvoiceTarget.igstRate
+        : invoiceSettings.defaultIgstRate ?? 5.0;
+
+    let cgstRate = 0;
+    let sgstRate = 0;
+    let igstRate = 0;
+    let cgstAmount = 0;
+    let sgstAmount = 0;
+    let igstAmount = 0;
+
+    if (editGstMode === 'cgst_sgst') {
+      cgstRate = effectiveCgstRate;
+      sgstRate = effectiveSgstRate;
+      cgstAmount = Number(((taxableAfterDiscount * cgstRate) / 100).toFixed(2));
+      sgstAmount = Number(((taxableAfterDiscount * sgstRate) / 100).toFixed(2));
+    } else if (editGstMode === 'igst') {
+      igstRate = effectiveIgstRate;
+      igstAmount = Number(((taxableAfterDiscount * igstRate) / 100).toFixed(2));
+    }
+
+    const beforeRound = taxableAfterDiscount + cgstAmount + sgstAmount + igstAmount + forwarding;
+    const hasRoundOff = Math.abs(Number(editInvoiceTarget.roundOff) || 0) > 0;
+    const rounded = hasRoundOff ? Math.round(beforeRound) : beforeRound;
+    const roundOff = Number((rounded - beforeRound).toFixed(2));
+    const totalAmount = Number(rounded.toFixed(2));
+    const amountInWords = convertNumberToIndianWords(totalAmount);
+
+    return {
+      subtotal,
+      discount,
+      forwarding,
+      gstMode: editGstMode,
+      cgstRate,
+      sgstRate,
+      igstRate,
+      cgstAmount,
+      sgstAmount,
+      igstAmount,
+      roundOff,
+      totalAmount,
+      amountInWords
+    };
+  }, [editInvoiceTarget, editGstMode, invoiceSettings]);
+
+  const handleSaveEditInvoice = async (alsoDownloadPdf: boolean = false) => {
+    if (!editInvoiceTarget || !editCalculations || isEditLocked) return;
+    const trimmedNo = editInvoiceNo.trim();
+    if (!trimmedNo) {
+      setNotice({ type: 'error', text: 'Invoice No cannot be empty.' });
+      return;
+    }
+    if (!editInvoiceDate) {
+      setNotice({ type: 'error', text: 'Invoice Date is required.' });
+      return;
+    }
+
+    try {
+      setSavingEdit(true);
+      const updated = await SampleInvoiceService.updateSampleInvoice(
+        editInvoiceTarget.id,
+        {
+          invoiceNo: trimmedNo,
+          invoiceDate: editInvoiceDate,
+          gstMode: editCalculations.gstMode,
+          cgstRate: editCalculations.cgstRate,
+          sgstRate: editCalculations.sgstRate,
+          igstRate: editCalculations.igstRate,
+          cgstAmount: editCalculations.cgstAmount,
+          sgstAmount: editCalculations.sgstAmount,
+          igstAmount: editCalculations.igstAmount,
+          roundOff: editCalculations.roundOff,
+          totalAmount: editCalculations.totalAmount,
+          amountInWords: editCalculations.amountInWords
+        },
+        user as any,
+        isDemoMode
+      );
+
+      setSampleInvoices((prev) => prev.map((inv) => (inv.id === updated.id ? updated : inv)));
+      if (alsoDownloadPdf) {
+        SampleInvoicePdfService.downloadPdf(updated, invoiceSettings);
+      }
+      setNotice({
+        type: 'success',
+        text: `Sample Invoice ${updated.invoiceNo} updated successfully.`
+      });
+      setEditInvoiceTarget(null);
+    } catch (err: any) {
+      setNotice({ type: 'error', text: err?.message || 'Failed to update Sample Invoice.' });
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const handleConfirmCancel = async () => {
     if (!cancelInvoiceTarget || isDeleteLocked) return;
@@ -1024,25 +1271,61 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
             <div className="text-xs text-slate-600">
               {selectedLines.length > 0 ? (
                 <span>
-                  <strong className="text-[#1F4E79]">{selectedLines.length}</strong> lines selected for{' '}
-                  <strong className="text-slate-900">{selectedLines[0].vendorName}</strong>
+                  <strong className="text-[#1F4E79]">{selectedLines.length}</strong> line
+                  {selectedLines.length !== 1 ? 's' : ''} selected from{' '}
+                  <strong className="text-slate-900 font-mono">
+                    PO #{selectedLines[0].inwardEntryNumber}
+                  </strong>{' '}
+                  ({selectedLines[0].vendorName})
                 </span>
               ) : (
-                <span>Select dispatched sample lines (same customer) to generate an invoice.</span>
+                <span>
+                  Select lines from a single Sample PO to generate an invoice{' '}
+                  <span className="text-slate-400">(only one Sample PO can be selected at a time)</span>.
+                </span>
               )}
             </div>
 
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              disabled={selectedLines.length === 0}
-              onClick={handleOpenGenerateModal}
-              icon={<FileText className="w-4 h-4" />}
-              className="h-9 font-bold cursor-pointer"
-            >
-              Generate Sample Invoice ({selectedLines.length})
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {targetSelectAllPoGroup && (
+                <button
+                  type="button"
+                  onClick={handleToggleSelectAllVisible}
+                  className="h-9 px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold shadow-2xs transition cursor-pointer"
+                  title={
+                    isTargetPoAllSelected
+                      ? 'Deselect all lines'
+                      : `Select all ${targetSelectAllPoGroup.lines.length} line(s) for PO #${targetSelectAllPoGroup.inwardEntryNumber}`
+                  }
+                >
+                  {isTargetPoAllSelected
+                    ? `Deselect All (${targetSelectAllPoGroup.lines.length})`
+                    : `Select All Lines (${targetSelectAllPoGroup.lines.length})`}
+                </button>
+              )}
+
+              {selectedLines.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedKeys(new Set())}
+                  className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-semibold transition cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={selectedLines.length === 0}
+                onClick={handleOpenGenerateModal}
+                icon={<FileText className="w-4 h-4" />}
+                className="h-9 font-bold cursor-pointer"
+              >
+                Generate Sample Invoice ({selectedLines.length})
+              </Button>
+            </div>
           </div>
 
           {/* Eligible Lines Table */}
@@ -1082,15 +1365,15 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                         <th className="py-3 px-3 pr-12 w-16 text-center whitespace-nowrap">
                           <input
                             type="checkbox"
-                            checked={
-                              filteredEligibleLines.length > 0 &&
-                              filteredEligibleLines
-                                .filter((l) => l.vendorId === filteredEligibleLines[0].vendorId)
-                                .every((l) => selectedKeys.has(l.key))
-                            }
+                            checked={isTargetPoAllSelected}
+                            disabled={filteredEligibleLines.length === 0}
                             onChange={handleToggleSelectAllVisible}
-                            className="cursor-pointer"
-                            title="Select all lines for first visible customer"
+                            className="cursor-pointer disabled:opacity-40"
+                            title={
+                              targetSelectAllPoGroup
+                                ? `Select all lines for PO #${targetSelectAllPoGroup.inwardEntryNumber} (only one Sample PO at a time)`
+                                : 'Select all lines'
+                            }
                           />
                         </th>
                       </tr>
@@ -1100,7 +1383,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                       {groupedEligiblePOs.length === 0 ? (
                         <tr>
                           <td colSpan={15} className="py-12 text-center text-slate-400">
-                            No unbilled sample outward lines available.
+                            No reconciled sample lines available (inward and outward quantities must be equal to appear here).
                           </td>
                         </tr>
                       ) : (
@@ -1110,13 +1393,16 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                             const groupAllSelected = group.lines.every((l) =>
                               selectedKeys.has(l.key)
                             );
+                            const isOtherPoBlocked = Boolean(
+                              activeSelectionPoKey && group.poKey !== activeSelectionPoKey
+                            );
                             const poTotalRows = group.lines.length;
                             let poRowCursor = 0;
 
                             return (
                               <React.Fragment key={group.poKey}>
                                 {/* PO Header Strip (matching Invoice Generation table) */}
-                                <tr className="bg-[#EEF5FB]/70 border-t-2 border-b border-blue-200">
+                                <tr className={`border-t-2 border-b border-blue-200 ${isOtherPoBlocked ? 'bg-slate-100/80 opacity-60' : 'bg-[#EEF5FB]/70'}`}>
                                   <td colSpan={15} className="py-2 px-3 text-left">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <div className="flex flex-wrap items-center gap-2">
@@ -1145,13 +1431,24 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                                             {group.totalOutQty}
                                           </strong>
                                         </span>
-                                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1F4E79]">
+                                        <label
+                                          className={`inline-flex items-center gap-1.5 ${
+                                            isOtherPoBlocked
+                                              ? 'cursor-not-allowed text-slate-400'
+                                              : 'cursor-pointer text-[#1F4E79]'
+                                          }`}
+                                        >
                                           <input
                                             type="checkbox"
                                             checked={groupAllSelected}
+                                            disabled={isOtherPoBlocked}
                                             onChange={() => toggleSelectPoGroup(group)}
-                                            className="cursor-pointer"
-                                            title={`Select all lines for PO ${group.inwardEntryNumber}`}
+                                            className={isOtherPoBlocked ? 'cursor-not-allowed' : 'cursor-pointer'}
+                                            title={
+                                              isOtherPoBlocked
+                                                ? 'Only one Sample PO can be selected at a time'
+                                                : `Select all lines for PO ${group.inwardEntryNumber}`
+                                            }
                                           />
                                           <span className="text-[11px] font-bold">Select PO</span>
                                         </label>
@@ -1264,8 +1561,14 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                                           <input
                                             type="checkbox"
                                             checked={isSelected}
+                                            disabled={isOtherPoBlocked}
                                             onChange={() => toggleSelectLine(line)}
-                                            className="cursor-pointer"
+                                            title={
+                                              isOtherPoBlocked
+                                                ? 'Only one Sample PO can be selected at a time'
+                                                : `Select line for PO #${group.inwardEntryNumber}`
+                                            }
+                                            className={isOtherPoBlocked ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}
                                           />
                                         </td>
                                       </tr>
@@ -1646,6 +1949,15 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                                   >
                                     Download
                                   </button>
+                                  {!isCancelled && !isEditLocked && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenEditInvoice(inv)}
+                                      className="px-2.5 py-1 rounded bg-blue-50 text-[#1F4E79] hover:bg-blue-100 font-bold text-xs cursor-pointer"
+                                    >
+                                      Edit
+                                    </button>
+                                  )}
                                   {!isCancelled && !isDeleteLocked && (
                                     <button
                                       type="button"
@@ -2174,7 +2486,195 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
         </Modal>
       )}
 
-      {/* MODAL 3: CANCEL SAMPLE INVOICE */}
+      {/* MODAL 3: EDIT SAMPLE INVOICE (Only Invoice No, Invoice Date, With/Without GST) */}
+      {editInvoiceTarget && editCalculations && (
+        <Modal
+          isOpen={true}
+          onClose={() => !savingEdit && setEditInvoiceTarget(null)}
+          title={`Edit Sample Invoice: ${editInvoiceTarget.invoiceNo}`}
+          maxWidth="md"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
+              <div>
+                <span className="text-[10px] font-bold text-slate-400 uppercase block">Customer</span>
+                <span className="font-bold text-slate-900">{editInvoiceTarget.vendorName}</span>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] font-bold text-slate-400 uppercase block">Line Items</span>
+                <span className="font-mono font-semibold text-slate-700">
+                  {editInvoiceTarget.items?.length || 0} item(s) • Qty {editInvoiceTarget.totalOutQty}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Invoice No <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={editInvoiceNo}
+                  onChange={(e) => setEditInvoiceNo(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1F4E79]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Invoice Date <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={editInvoiceDate}
+                  onChange={(e) => setEditInvoiceDate(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1F4E79]"
+                />
+              </div>
+            </div>
+
+            {/* With / Without GST Switch */}
+            <div className="space-y-2">
+              <label className="block text-[11px] font-semibold text-slate-700">
+                GST Option
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditGstMode(editWithGstType)}
+                  className={`p-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    editGstMode !== 'without_gst'
+                      ? 'bg-[#1F4E79] text-white border-[#1F4E79] shadow-2xs'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  With GST
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditGstMode('without_gst')}
+                  className={`p-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    editGstMode === 'without_gst'
+                      ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  Without GST (0%)
+                </button>
+              </div>
+
+              {editGstMode !== 'without_gst' && (
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditWithGstType('cgst_sgst');
+                      setEditGstMode('cgst_sgst');
+                    }}
+                    className={`flex-1 py-1.5 px-2.5 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
+                      editGstMode === 'cgst_sgst'
+                        ? 'bg-blue-50 text-[#1F4E79] border-[#1F4E79]'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    CGST + SGST ({(editInvoiceTarget.cgstRate > 0 ? editInvoiceTarget.cgstRate : invoiceSettings.defaultCgstRate ?? 2.5).toFixed(2)}% + {(editInvoiceTarget.sgstRate > 0 ? editInvoiceTarget.sgstRate : invoiceSettings.defaultSgstRate ?? 2.5).toFixed(2)}%)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditWithGstType('igst');
+                      setEditGstMode('igst');
+                    }}
+                    className={`flex-1 py-1.5 px-2.5 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
+                      editGstMode === 'igst'
+                        ? 'bg-blue-50 text-[#1F4E79] border-[#1F4E79]'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    IGST ({(editInvoiceTarget.igstRate > 0 ? editInvoiceTarget.igstRate : invoiceSettings.defaultIgstRate ?? 5.0).toFixed(2)}%)
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Live Tax & Total Preview */}
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1.5">
+              <div className="flex justify-between text-slate-600">
+                <span>Subtotal</span>
+                <span className="font-mono font-semibold">₹{formatMoney(editCalculations.subtotal)}</span>
+              </div>
+              {editCalculations.discount > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>Discount</span>
+                  <span className="font-mono">-₹{formatMoney(editCalculations.discount)}</span>
+                </div>
+              )}
+              {editCalculations.gstMode === 'cgst_sgst' ? (
+                <>
+                  <div className="flex justify-between text-slate-600">
+                    <span>CGST ({editCalculations.cgstRate.toFixed(2)}%)</span>
+                    <span className="font-mono">₹{formatMoney(editCalculations.cgstAmount)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>SGST ({editCalculations.sgstRate.toFixed(2)}%)</span>
+                    <span className="font-mono">₹{formatMoney(editCalculations.sgstAmount)}</span>
+                  </div>
+                </>
+              ) : editCalculations.gstMode === 'igst' ? (
+                <div className="flex justify-between text-slate-600">
+                  <span>IGST ({editCalculations.igstRate.toFixed(2)}%)</span>
+                  <span className="font-mono">₹{formatMoney(editCalculations.igstAmount)}</span>
+                </div>
+              ) : (
+                <div className="flex justify-between text-slate-500">
+                  <span>GST (Exempt / Without GST)</span>
+                  <span className="font-mono">₹0.00</span>
+                </div>
+              )}
+              {editCalculations.forwarding > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>Forwarding</span>
+                  <span className="font-mono">₹{formatMoney(editCalculations.forwarding)}</span>
+                </div>
+              )}
+              <div className="pt-2 border-t border-slate-200 flex justify-between text-sm font-black text-[#1F4E79]">
+                <span>Updated Total Amt</span>
+                <span className="font-mono">₹{formatMoney(editCalculations.totalAmount)}</span>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex flex-wrap justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={savingEdit}
+                onClick={() => setEditInvoiceTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={savingEdit}
+                onClick={() => handleSaveEditInvoice(false)}
+              >
+                {savingEdit ? 'Saving...' : 'Save Changes'}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={savingEdit}
+                onClick={() => handleSaveEditInvoice(true)}
+                icon={<Printer className="w-3.5 h-3.5" />}
+              >
+                {savingEdit ? 'Saving...' : 'Save & Download PDF'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* MODAL 4: CANCEL SAMPLE INVOICE */}
       {cancelInvoiceTarget && (
         <Modal
           isOpen={true}

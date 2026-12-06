@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   ArrowRight
 } from 'lucide-react';
-import { formatCurrency } from '../../../utils/formatters';
+import { formatCurrency, formatQty2, round2 } from '../../../utils/formatters';
 
 interface InvoiceEligibleTableProps {
   mode?: 'eligible' | 'generation';
@@ -65,16 +65,17 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
     );
     if (existing) return existing;
 
-    const rate = Number(line.rate) || 0;
-    const qty =
+    const rate = round2(Number(line.rate) || 0);
+    const qty = round2(
       Number(
         line.pendingApprovedQty && line.pendingApprovedQty > 0
           ? line.pendingApprovedQty
           : line.readyForInvoiceQty && line.readyForInvoiceQty > 0
             ? line.readyForInvoiceQty
             : line.cumulativeOutward
-      ) || 0;
-    const estimatedTaxableAmount = rate * qty;
+      ) || 0
+    );
+    const estimatedTaxableAmount = round2(rate * qty);
 
     return {
       approvalId: line.approvalId || `appr_${line.poId}_${line.poLineId}`,
@@ -159,12 +160,13 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
   }, [filteredGroups]);
 
   // Pending PO groups (for Invoice-Eligible Items / Reconciliation section)
+  // Strictly display only lines where Inward Quantity equals Outward Quantity
   const pendingPOGroups = useMemo(() => {
     return filteredGroups
-      .filter((g) => g.lines.some((l) => !l.isApprovedForInvoice && !l.isInvoiced))
+      .filter((g) => g.eligibleLines.length > 0)
       .map((g) => ({
         ...g,
-        lines: g.lines.filter((l) => !l.isApprovedForInvoice && !l.isInvoiced)
+        lines: g.eligibleLines
       }));
   }, [filteredGroups]);
 
@@ -380,8 +382,8 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
                           group.poId !== activeSelectedPo.poId &&
                           group.poNumber !== activeSelectedPo.poNumber
                         );
-                        const lineRate = Number(line.rate) || 0;
-                        const lineEstTaxable = lineRate * (Number(line.cumulativeOutward) || 0);
+                        const lineRate = round2(Number(line.rate) || 0);
+                        const lineEstTaxable = round2(lineRate * (Number(line.cumulativeOutward) || 0));
 
                         return (
                           <tr
@@ -410,10 +412,10 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
                               </span>
                             </td>
                             <td className="py-2 px-3 border border-slate-200 text-center font-bold text-slate-800 whitespace-nowrap">
-                              {line.cumulativeInward.toLocaleString()}
+                              {formatQty2(line.cumulativeInward, true)}
                             </td>
                             <td className="py-2 px-3 border border-slate-200 text-center font-bold text-slate-900 whitespace-nowrap">
-                              {line.cumulativeOutward.toLocaleString()}
+                              {formatQty2(line.cumulativeOutward, true)}
                             </td>
                             <td className="py-2 px-3 border border-slate-200 text-center font-bold uppercase text-[10px] text-slate-600 whitespace-nowrap">
                               {line.unit}
@@ -670,8 +672,8 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
 
                     {/* Individual Colour Rows for this PO */}
                     {group.lines.map((line) => {
-                      const orderInwardDiff = line.orderedVsInwardDiff;
-                      const inwardOutwardDiff = line.balanceQty;
+                      const orderInwardDiff = round2(line.orderedVsInwardDiff);
+                      const inwardOutwardDiff = round2(line.balanceQty);
                       const rowKey = `${line.poId}:::${line.poLineId}`;
                       const isChecked = selectedEligibleKeys.has(rowKey);
 
@@ -706,10 +708,10 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
                             </span>
                           </td>
                           <td className="py-2.5 px-3 border border-slate-200 text-center font-medium text-slate-700 whitespace-nowrap">
-                            {line.orderedQty.toLocaleString()}
+                            {formatQty2(line.orderedQty, true)}
                           </td>
                           <td className="py-2.5 px-3 border border-slate-200 text-center font-bold text-slate-900 whitespace-nowrap">
-                            {line.cumulativeInward.toLocaleString()}
+                            {formatQty2(line.cumulativeInward, true)}
                           </td>
                           <td className="py-2.5 px-3 border border-slate-200 text-center font-semibold whitespace-nowrap">
                             <span
@@ -721,11 +723,11 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
                                   : 'text-blue-700'
                               }
                             >
-                              {orderInwardDiff}
+                              {formatQty2(orderInwardDiff, true)}
                             </span>
                           </td>
                           <td className="py-2.5 px-3 border border-slate-200 text-center font-bold text-blue-700 whitespace-nowrap">
-                            {line.cumulativeOutward.toLocaleString()}
+                            {formatQty2(line.cumulativeOutward, true)}
                           </td>
                           <td className="py-2.5 px-3 border border-slate-200 text-center font-semibold whitespace-nowrap">
                             <span
@@ -737,7 +739,7 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
                                   : 'text-purple-700 font-bold'
                               }
                             >
-                              {inwardOutwardDiff}
+                              {formatQty2(inwardOutwardDiff, true)}
                             </span>
                           </td>
                           <td className="py-2.5 px-3 border border-slate-200 text-center font-bold uppercase text-[10px] text-slate-600 whitespace-nowrap">
@@ -750,12 +752,12 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
                                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                                   Ready for Approval
                                   {line.previouslyInvoicedQty && line.previouslyInvoicedQty > 0
-                                    ? ` (+${line.readyForInvoiceQty ?? line.cumulativeOutward})`
+                                    ? ` (+${formatQty2(line.readyForInvoiceQty ?? line.cumulativeOutward, true)})`
                                     : ''}
                                 </span>
                                 {line.previouslyInvoicedQty && line.previouslyInvoicedQty > 0 ? (
                                   <span className="text-[10px] text-slate-500 font-medium">
-                                    {line.previouslyInvoicedQty} previously invoiced
+                                    {formatQty2(line.previouslyInvoicedQty, true)} previously invoiced
                                   </span>
                                 ) : null}
                               </div>
@@ -763,9 +765,9 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
                               <span className="px-2 py-0.5 bg-slate-100 text-slate-500 border border-slate-200 rounded-full font-medium text-[10px]">
                                 Pending Inward
                               </span>
-                            ) : line.balanceQty > 0 ? (
+                            ) : inwardOutwardDiff > 0 ? (
                               <span className="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full font-medium text-[10px]">
-                                Pending Outward ({line.balanceQty})
+                                Pending Outward ({formatQty2(inwardOutwardDiff, true)})
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 bg-slate-100 text-slate-600 border border-slate-200 rounded-full font-medium text-[10px]">
@@ -811,9 +813,9 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
           g.eligibleLines.filter((l) => selectedEligibleKeys.has(`${l.poId}:::${l.poLineId}`))
         );
         const selectedPoIds = Array.from(new Set(selectedLines.map((l) => l.poId)));
-        const affectedGroups = pendingPOGroups.filter((g) => selectedPoIds.includes(g.poId));
+        const affectedGroups = readinessGroups.filter((g) => selectedPoIds.includes(g.poId));
         const unbalancedLines = affectedGroups.flatMap((g) =>
-          g.lines.filter((l) => l.orderedQty !== l.cumulativeOutward)
+          g.lines.filter((l) => round2(l.orderedQty) !== round2(l.cumulativeOutward))
         );
         const hasUnbalancedPO = unbalancedLines.length > 0;
 
@@ -870,7 +872,7 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
                         {affectedGroups.flatMap((g) =>
                           g.lines.map((l) => {
                             const isSelected = selectedEligibleKeys.has(`${l.poId}:::${l.poLineId}`);
-                            const diff = l.orderedQty - l.cumulativeOutward;
+                            const diff = round2(l.orderedQty - l.cumulativeOutward);
                             const lineBalanced = diff === 0;
                             return (
                               <tr
@@ -886,23 +888,23 @@ export const InvoiceEligibleTable: React.FC<InvoiceEligibleTableProps> = ({
                                     <span className="font-semibold text-slate-800">{l.colour}</span>
                                     {isSelected && (
                                       <span className="px-2 py-0.5 bg-emerald-600 text-white rounded-full text-[10px] font-bold whitespace-nowrap">
-                                        Selected (+{l.readyForInvoiceQty ?? l.cumulativeOutward})
+                                        Selected (+{formatQty2(l.readyForInvoiceQty ?? l.cumulativeOutward, true)})
                                       </span>
                                     )}
                                   </div>
                                 </td>
                                 <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-700 whitespace-nowrap">
-                                  {l.orderedQty.toLocaleString()}
+                                  {formatQty2(l.orderedQty, true)}
                                 </td>
                                 <td className="py-2.5 px-3 text-right font-mono font-bold text-blue-700 whitespace-nowrap">
-                                  {l.cumulativeOutward.toLocaleString()}
+                                  {formatQty2(l.cumulativeOutward, true)}
                                 </td>
                                 <td className="py-2.5 px-4 text-right font-mono font-bold whitespace-nowrap">
                                   {lineBalanced ? (
                                     <span className="text-emerald-700">0 (Balanced)</span>
                                   ) : (
                                     <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-                                      Diff: {diff.toLocaleString()}
+                                      Diff: {formatQty2(diff, true)}
                                     </span>
                                   )}
                                 </td>

@@ -23,6 +23,7 @@ import {
   WeighbridgeDetails
 } from '../types/purchase';
 import { WarehouseService } from './warehouseService';
+import { convertQuantity } from '../utils/unitConversion';
 
 const PURCHASES_STORAGE_KEY = 'perla_raw_material_purchases';
 
@@ -350,42 +351,6 @@ export class RawMaterialPurchaseService {
       };
     });
 
-    // If this purchase was already received into warehouse stock, adjust warehouse stock for any quantity changes
-    if ((existing.stockInwardCompleted || existing.status === 'Received') && Array.isArray(lines)) {
-      const oldLineMap = new Map<string, number>();
-      (existing.lines || []).forEach((l) => oldLineMap.set(l.itemId, (oldLineMap.get(l.itemId) || 0) + (l.quantity || 0)));
-
-      const newLineMap = new Map<string, number>();
-      const newRateMap = new Map<string, number>();
-      lines.forEach((l) => {
-        newLineMap.set(l.itemId, (newLineMap.get(l.itemId) || 0) + (l.quantity || 0));
-        if (l.rate > 0) newRateMap.set(l.itemId, l.rate);
-      });
-
-      const allItemIds = Array.from(new Set([...oldLineMap.keys(), ...newLineMap.keys()]));
-      for (const itId of allItemIds) {
-        const oldQty = oldLineMap.get(itId) || 0;
-        const newQty = newLineMap.get(itId) || 0;
-        const diff = Math.round((newQty - oldQty) * 1000) / 1000;
-
-        if (diff !== 0) {
-          await WarehouseService.adjustStockForPurchaseChange(
-            {
-              itemId: itId,
-              qtyDelta: diff,
-              newRate: newRateMap.get(itId),
-              referenceNumber: existing.purchaseNumber,
-              referenceId: existing.id,
-              vendorName: updates.vendorName || existing.vendorName,
-              date: updates.purchaseDate || existing.purchaseDate || nowIso.split('T')[0],
-              remarks: `Purchase update adjustment (${diff > 0 ? '+' : ''}${diff}) for ${existing.purchaseNumber}`
-            },
-            user
-          );
-        }
-      }
-    }
-
     await updateDoc(doc(db, 'raw_material_purchases', purchaseId), {
       ...updates,
       lines,
@@ -395,6 +360,76 @@ export class RawMaterialPurchaseService {
       updatedByName: user.name,
       updatedAt: nowIso
     });
+
+    // If this purchase was already received into warehouse stock, adjust stock (in baseUnit) and resync average rates
+    if ((existing.stockInwardCompleted || existing.status === 'Received') && Array.isArray(lines)) {
+      const affectedIds = Array.from(
+        new Set(
+          [...(existing.lines || []), ...lines]
+            .map((l) => l.itemId)
+            .filter((id): id is string => Boolean(id))
+        )
+      );
+
+      const baseUnitByItem = new Map<string, string>();
+      await Promise.all(
+        affectedIds.map(async (itId) => {
+          try {
+            const snap = await getDoc(doc(db, 'items', itId));
+            if (snap.exists() && snap.data()?.baseUnit) {
+              baseUnitByItem.set(itId, String(snap.data().baseUnit).trim());
+            }
+          } catch {
+            // fallback handled below
+          }
+        })
+      );
+
+      const oldQtyBaseMap = new Map<string, number>();
+      (existing.lines || []).forEach((l) => {
+        if (!l.itemId) return;
+        const targetUnit = baseUnitByItem.get(l.itemId) || l.unit || 'kg';
+        const qBase = convertQuantity(Number(l.quantity) || 0, l.unit || targetUnit, targetUnit);
+        oldQtyBaseMap.set(l.itemId, (oldQtyBaseMap.get(l.itemId) || 0) + qBase);
+      });
+
+      const newQtyBaseMap = new Map<string, number>();
+      const newRateMap = new Map<string, { rate: number; unit: string }>();
+      lines.forEach((l) => {
+        if (!l.itemId) return;
+        const targetUnit = baseUnitByItem.get(l.itemId) || l.unit || 'kg';
+        const qBase = convertQuantity(Number(l.quantity) || 0, l.unit || targetUnit, targetUnit);
+        newQtyBaseMap.set(l.itemId, (newQtyBaseMap.get(l.itemId) || 0) + qBase);
+        if (l.rate > 0) newRateMap.set(l.itemId, { rate: l.rate, unit: l.unit || targetUnit });
+      });
+
+      for (const itId of affectedIds) {
+        const oldQty = oldQtyBaseMap.get(itId) || 0;
+        const newQty = newQtyBaseMap.get(itId) || 0;
+        const diff = Math.round((newQty - oldQty) * 1000) / 1000;
+        const itemUnit = baseUnitByItem.get(itId) || newRateMap.get(itId)?.unit || 'kg';
+
+        if (diff !== 0) {
+          const rateInfo = newRateMap.get(itId);
+          await WarehouseService.adjustStockForPurchaseChange(
+            {
+              itemId: itId,
+              qtyDelta: diff,
+              unit: itemUnit,
+              newRate: rateInfo?.rate,
+              referenceNumber: existing.purchaseNumber,
+              referenceId: existing.id,
+              vendorName: updates.vendorName || existing.vendorName,
+              date: updates.purchaseDate || existing.purchaseDate || nowIso.split('T')[0],
+              remarks: `Purchase update adjustment (${diff > 0 ? '+' : ''}${diff} ${itemUnit}) for ${existing.purchaseNumber}`
+            },
+            user
+          );
+        }
+
+        await WarehouseService.syncItemAverageRateFromPurchases(itId, user);
+      }
+    }
   }
 
   /**
@@ -408,6 +443,10 @@ export class RawMaterialPurchaseService {
     const existing = await this.getPurchaseById(purchaseId);
     if (!existing) throw new Error('Purchase record not found.');
 
+    const affectedItemIds = Array.from(
+      new Set((existing.lines || []).map((l) => l.itemId).filter((id): id is string => Boolean(id)))
+    );
+
     // If stock inward was completed, revert the stock in warehouse atomically
     if ((existing.stockInwardCompleted || existing.status === 'Received') && Array.isArray(existing.lines)) {
       for (const line of existing.lines) {
@@ -416,11 +455,12 @@ export class RawMaterialPurchaseService {
             {
               itemId: line.itemId,
               qtyDelta: -line.quantity,
+              unit: line.unit,
               referenceNumber: existing.purchaseNumber,
               referenceId: existing.id,
               vendorName: 'Warehouse Stock Reversal',
               date: new Date().toISOString().split('T')[0],
-              remarks: `Reverting stock (-${line.quantity}) due to deletion of purchase ${existing.purchaseNumber}`
+              remarks: `Reverting stock (-${line.quantity} ${line.unit}) due to deletion of purchase ${existing.purchaseNumber}`
             },
             user
           );
@@ -430,6 +470,11 @@ export class RawMaterialPurchaseService {
 
     // Delete purchase record from Firestore
     await deleteDoc(doc(db, 'raw_material_purchases', purchaseId));
+
+    // Recalculate purchase-based average rate (or fall back to initial avg cost if 0 purchases remain)
+    await Promise.all(
+      affectedItemIds.map((itId) => WarehouseService.syncItemAverageRateFromPurchases(itId, user))
+    );
 
     // Update local cache
     try {
@@ -493,6 +538,12 @@ export class RawMaterialPurchaseService {
         });
         if (res.data?.success) {
           const updated = await this.getPurchaseById(purchaseId);
+          const itemIds = Array.from(
+            new Set((existing.lines || []).map((l) => l.itemId).filter((id): id is string => Boolean(id)))
+          );
+          await Promise.all(
+            itemIds.map((itId) => WarehouseService.syncItemAverageRateFromPurchases(itId, user))
+          );
           return {
             inwardCount: res.data.inwardCount || existing.lines.length,
             purchase: updated || existing
@@ -514,6 +565,7 @@ export class RawMaterialPurchaseService {
           {
             itemId: line.itemId,
             quantity: line.quantity,
+            unit: line.unit,
             rate: line.rate,
             source: 'PURCHASE_RECEIPT',
             referenceNumber: existing.purchaseNumber,
@@ -543,6 +595,13 @@ export class RawMaterialPurchaseService {
     };
 
     await updateDoc(doc(db, 'raw_material_purchases', purchaseId), updatedFields);
+
+    const affectedItemIds = Array.from(
+      new Set((existing.lines || []).map((l) => l.itemId).filter((id): id is string => Boolean(id)))
+    );
+    await Promise.all(
+      affectedItemIds.map((itId) => WarehouseService.syncItemAverageRateFromPurchases(itId, user))
+    );
 
     return {
       inwardCount: inwardTransactionIds.length,

@@ -37,6 +37,7 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
+import { round2 } from '../../../utils/formatters';
 
 export interface StatementReportColourLine {
   id: string;
@@ -63,6 +64,7 @@ export interface StatementReportGroup {
   itemName: string;
   companyId: string;
   companyName: string;
+  subcontractorName: string;
   orderDate?: string;
   status: string;
   lines: StatementReportColourLine[];
@@ -83,6 +85,7 @@ export interface FlattenedStatementRow {
   styleNo: string;
   itemName: string;
   companyName: string;
+  subcontractorName: string;
   colourName: string;
   process: string;
   unit: string;
@@ -97,6 +100,7 @@ export interface FlattenedStatementRow {
 
 const STATEMENT_TABLE_COLUMNS: TableColumnConfig<FlattenedStatementRow>[] = [
   { key: 'companyName', label: 'Company Name', type: 'text', getValue: (r) => r.companyName },
+  { key: 'subcontractorName', label: 'Subcontractor', type: 'text', getValue: (r) => r.subcontractorName },
   { key: 'styleNo', label: 'Style No', type: 'text', getValue: (r) => r.styleNo },
   { key: 'poNumber', label: 'PO Number', type: 'text', getValue: (r) => r.poNumber },
   { key: 'colourName', label: 'Colour', type: 'text', getValue: (r) => r.colourName },
@@ -230,6 +234,33 @@ export const StatementReport: React.FC<StatementReportProps> = ({
         return (poKeyId && outPoId === poKeyId) || (poKeyNum && outPoNum === poKeyNum);
       });
 
+      // Resolve subcontractor company name(s) from PO first, then inward/outward entries
+      const subNamesSet = new Set<string>();
+      const poSubName =
+        (po.subcontractorName || (po.subcontractorId ? vendorMap.get(po.subcontractorId) : '') || '').trim();
+      if (poSubName) subNamesSet.add(poSubName);
+      matchingInwards.forEach((inw) => {
+        const n = (
+          inw.subcontractorNameSnapshot ||
+          inw.subContractorName ||
+          (inw.subcontractorVendorId ? vendorMap.get(inw.subcontractorVendorId) : '') ||
+          (inw.subContractorId ? vendorMap.get(inw.subContractorId) : '') ||
+          ''
+        ).trim();
+        if (n) subNamesSet.add(n);
+      });
+      matchingOutwards.forEach((out) => {
+        const n = (
+          out.subcontractorNameSnapshot ||
+          out.subContractorName ||
+          (out.subcontractorVendorId ? vendorMap.get(out.subcontractorVendorId) : '') ||
+          (out.subContractorId ? vendorMap.get(out.subContractorId) : '') ||
+          ''
+        ).trim();
+        if (n) subNamesSet.add(n);
+      });
+      const subcontractorName = Array.from(subNamesSet).join(', ');
+
       const lines: StatementReportColourLine[] = [];
       const poColours = po.colourLines || po.lines || (po as any).colourDetails || [];
 
@@ -274,9 +305,12 @@ export const StatementReport: React.FC<StatementReportProps> = ({
           }
         });
 
-        const dispatchBalance = receivedQty - dispatchQty; // Inward - Outward
-        const receiveBalance = orderQty - receivedQty; // Order - Inward
-        const isAllThreeEqual = orderQty === receivedQty && receivedQty === dispatchQty && orderQty > 0;
+        const roundedOrderQty = round2(orderQty);
+        const roundedReceivedQty = round2(receivedQty);
+        const roundedDispatchQty = round2(dispatchQty);
+        const dispatchBalance = round2(roundedReceivedQty - roundedDispatchQty); // Inward - Outward
+        const receiveBalance = round2(roundedOrderQty - roundedReceivedQty); // Order - Inward
+        const isAllThreeEqual = roundedOrderQty === roundedReceivedQty && roundedReceivedQty === roundedDispatchQty && roundedOrderQty > 0;
         const isReconciled = isAllThreeEqual;
 
         lines.push({
@@ -286,9 +320,9 @@ export const StatementReport: React.FC<StatementReportProps> = ({
           colourName: lineColour,
           process,
           unit,
-          orderQty,
-          receivedQty,
-          dispatchQty,
+          orderQty: roundedOrderQty,
+          receivedQty: roundedReceivedQty,
+          dispatchQty: roundedDispatchQty,
           dispatchBalance,
           receiveBalance,
           isAllThreeEqual,
@@ -296,11 +330,11 @@ export const StatementReport: React.FC<StatementReportProps> = ({
         });
       });
 
-      const totalOrderQty = lines.reduce((sum, l) => sum + l.orderQty, 0);
-      const totalReceivedQty = lines.reduce((sum, l) => sum + l.receivedQty, 0);
-      const totalDispatchQty = lines.reduce((sum, l) => sum + l.dispatchQty, 0);
-      const totalDispatchBalance = totalReceivedQty - totalDispatchQty;
-      const totalReceiveBalance = totalOrderQty - totalReceivedQty;
+      const totalOrderQty = round2(lines.reduce((sum, l) => sum + l.orderQty, 0));
+      const totalReceivedQty = round2(lines.reduce((sum, l) => sum + l.receivedQty, 0));
+      const totalDispatchQty = round2(lines.reduce((sum, l) => sum + l.dispatchQty, 0));
+      const totalDispatchBalance = round2(totalReceivedQty - totalDispatchQty);
+      const totalReceiveBalance = round2(totalOrderQty - totalReceivedQty);
       const isAllThreeEqual = totalOrderQty === totalReceivedQty && totalReceivedQty === totalDispatchQty && totalOrderQty > 0;
       const isReconciled = isAllThreeEqual;
 
@@ -313,6 +347,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
         itemName: po.itemName || (po as any).itemDescription || 'Garments',
         companyId: custId,
         companyName,
+        subcontractorName,
         orderDate: po.orderDate || (po as any).date || '',
         status: po.status || 'Active',
         lines,
@@ -405,6 +440,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
             styleNo: group.styleNo,
             itemName: group.itemName,
             companyName: group.companyName,
+            subcontractorName: group.subcontractorName,
             colourName: 'Standard',
             process: 'Standard Wash',
             unit: 'piece',
@@ -426,6 +462,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
         styleNo: group.styleNo,
         itemName: group.itemName,
         companyName: group.companyName,
+        subcontractorName: group.subcontractorName,
         colourName: l.colourName,
         process: l.process,
         unit: l.unit,
@@ -485,14 +522,17 @@ export const StatementReport: React.FC<StatementReportProps> = ({
       if (g.isAllThreeEqual) reconciledCount++;
     });
 
-    const dispatchBalance = totalInward - totalDispatched;
-    const receiveBalance = totalOrdered - totalInward;
+    const roundedTotalOrdered = round2(totalOrdered);
+    const roundedTotalInward = round2(totalInward);
+    const roundedTotalDispatched = round2(totalDispatched);
+    const dispatchBalance = round2(roundedTotalInward - roundedTotalDispatched);
+    const receiveBalance = round2(roundedTotalOrdered - roundedTotalInward);
 
     return {
       totalOrders,
-      totalOrdered,
-      totalInward,
-      totalDispatched,
+      totalOrdered: roundedTotalOrdered,
+      totalInward: roundedTotalInward,
+      totalDispatched: roundedTotalDispatched,
       dispatchBalance,
       receiveBalance,
       reconciledCount
@@ -570,6 +610,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
       StatementReportPdfService.downloadStatementReportPdf({
         items: effectiveGroups.map((g) => ({
           companyName: g.companyName,
+          subcontractorName: g.subcontractorName || undefined,
           poNumber: g.poNumber,
           styleNo: g.styleNo,
           itemName: g.itemName,
@@ -617,6 +658,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
       await StatementReportExcelService.exportToExcel({
         items: effectiveGroups.map((g) => ({
           companyName: g.companyName,
+          subcontractorName: g.subcontractorName || undefined,
           poNumber: g.poNumber,
           styleNo: g.styleNo,
           itemName: g.itemName,
@@ -1090,8 +1132,16 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                                 {group.lines.length} Colours
                               </span>
                             </div>
-                            <div className="text-xs text-slate-500 mt-0.5">
-                              Item: <span className="font-semibold text-slate-700">{group.itemName}</span>
+                            <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                              <span>
+                                Item: <span className="font-semibold text-slate-700">{group.itemName}</span>
+                              </span>
+                              {group.subcontractorName && (
+                                <span>
+                                  • Subcontractor:{' '}
+                                  <span className="font-semibold text-[#1F4E79]">{group.subcontractorName}</span>
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1220,6 +1270,17 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                   <div className="flex items-center justify-start gap-1.5">
                     <span>Company Name</span>
                     {tableControls.renderSortIcon('companyName')}
+                  </div>
+                </th>
+
+                <th
+                  style={{ backgroundColor: '#EEF5FB', color: '#1F4E79' }}
+                  onClick={() => tableControls.handleSort('subcontractorName')}
+                  className="p-2.5 border border-slate-300 text-left min-w-[155px] whitespace-nowrap cursor-pointer hover:bg-[#DCEBF8] transition sticky top-0 z-20 bg-[#EEF5FB]"
+                >
+                  <div className="flex items-center justify-start gap-1.5">
+                    <span>Subcontractor</span>
+                    {tableControls.renderSortIcon('subcontractorName')}
                   </div>
                 </th>
 
@@ -1355,6 +1416,40 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                             tableControls.setColumnFilters((prev) => {
                               const next = { ...prev };
                               delete next['companyName'];
+                              return next;
+                            })
+                          }
+                          className="absolute right-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                          title="Clear filter"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </th>
+
+                  {/* 1b. Subcontractor Filter */}
+                  <th className="p-1.5 border border-slate-300 bg-slate-100 font-normal sticky top-[41px] z-20">
+                    <div className="relative flex items-center">
+                      <input
+                        type="text"
+                        placeholder="Filter subcontractor..."
+                        value={tableControls.columnFilters['subcontractorName'] || ''}
+                        onChange={(e) =>
+                          tableControls.setColumnFilters((prev) => ({
+                            ...prev,
+                            subcontractorName: e.target.value
+                          }))
+                        }
+                        className="w-full h-7 px-2 text-[11px] font-normal bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-left"
+                      />
+                      {tableControls.columnFilters['subcontractorName'] && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            tableControls.setColumnFilters((prev) => {
+                              const next = { ...prev };
+                              delete next['subcontractorName'];
                               return next;
                             })
                           }
@@ -1714,6 +1809,9 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                           {row.companyName}
                         </td>
                         <td className="p-2.5 border border-slate-200 text-slate-700 font-medium text-left whitespace-nowrap">
+                          {row.subcontractorName || '—'}
+                        </td>
+                        <td className="p-2.5 border border-slate-200 text-slate-700 font-medium text-left whitespace-nowrap">
                           {row.styleNo}
                         </td>
                         <td className="p-2.5 border border-slate-200 text-center whitespace-nowrap">
@@ -1773,7 +1871,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                   >
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={6}
                         style={{ backgroundColor: '#EEF5FB', color: '#1F4E79' }}
                         className="p-2.5 border border-slate-300 text-center uppercase tracking-wider text-xs whitespace-nowrap sticky bottom-0 z-20 bg-[#EEF5FB]"
                       >
@@ -1783,31 +1881,31 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                         style={{ backgroundColor: '#EEF5FB' }}
                         className="p-2.5 border border-slate-300 text-right text-slate-900 tabular-nums whitespace-nowrap sticky bottom-0 z-20 bg-[#EEF5FB]"
                       >
-                        {tableControls.processedData.reduce((s, r) => s + r.orderQty, 0).toLocaleString()}
+                        {round2(tableControls.processedData.reduce((s, r) => s + r.orderQty, 0)).toLocaleString()}
                       </td>
                       <td
                         style={{ backgroundColor: '#EEF5FB' }}
                         className="p-2.5 border border-slate-300 text-right text-blue-700 tabular-nums whitespace-nowrap sticky bottom-0 z-20 bg-[#EEF5FB]"
                       >
-                        {tableControls.processedData.reduce((s, r) => s + r.receivedQty, 0).toLocaleString()}
+                        {round2(tableControls.processedData.reduce((s, r) => s + r.receivedQty, 0)).toLocaleString()}
                       </td>
                       <td
                         style={{ backgroundColor: '#EEF5FB' }}
                         className="p-2.5 border border-slate-300 text-right text-emerald-700 tabular-nums whitespace-nowrap sticky bottom-0 z-20 bg-[#EEF5FB]"
                       >
-                        {tableControls.processedData.reduce((s, r) => s + r.dispatchQty, 0).toLocaleString()}
+                        {round2(tableControls.processedData.reduce((s, r) => s + r.dispatchQty, 0)).toLocaleString()}
                       </td>
                       <td
                         style={{ backgroundColor: '#EEF5FB' }}
                         className="p-2.5 border border-slate-300 text-right text-amber-700 tabular-nums whitespace-nowrap sticky bottom-0 z-20 bg-[#EEF5FB]"
                       >
-                        {tableControls.processedData.reduce((s, r) => s + r.dispatchBalance, 0).toLocaleString()}
+                        {round2(tableControls.processedData.reduce((s, r) => s + r.dispatchBalance, 0)).toLocaleString()}
                       </td>
                       <td
                         style={{ backgroundColor: '#EEF5FB' }}
                         className="p-2.5 border border-slate-300 text-right text-orange-700 tabular-nums whitespace-nowrap sticky bottom-0 z-20 bg-[#EEF5FB]"
                       >
-                        {tableControls.processedData.reduce((s, r) => s + r.receiveBalance, 0).toLocaleString()}
+                        {round2(tableControls.processedData.reduce((s, r) => s + r.receiveBalance, 0)).toLocaleString()}
                       </td>
                       <td
                         style={{ backgroundColor: '#EEF5FB' }}

@@ -23,13 +23,14 @@ export function useEnterNavigation() {
         return;
       }
 
-      // Allow Enter inside multiline textareas to produce a new line
-      if (tagName === 'textarea') {
+      // Allow natural multiline Enter only when explicitly opted in via data-multiline="true"
+      // (Shift+Enter still produces a new line in any textarea via the modifier check above)
+      if (tagName === 'textarea' && activeEl.dataset.multiline === 'true') {
         return;
       }
 
-      // Only handle inputs and dropdown selects
-      if (tagName !== 'input' && tagName !== 'select') {
+      // Handle inputs, dropdown selects, and textareas
+      if (tagName !== 'input' && tagName !== 'select' && tagName !== 'textarea') {
         return;
       }
 
@@ -131,8 +132,12 @@ export function useEnterNavigation() {
 
         // If next element is an editable text or number input, auto-select its content for quick overwrite
         if (nextEl instanceof HTMLInputElement && typeof nextEl.select === 'function') {
-          if (!['checkbox', 'radio', 'button', 'submit', 'color', 'file'].includes(nextEl.type)) {
-            nextEl.select();
+          if (!['checkbox', 'radio', 'button', 'submit', 'color', 'file', 'date'].includes(nextEl.type)) {
+            try {
+              nextEl.select();
+            } catch {
+              // Ignore browsers/inputs that do not support selection
+            }
           }
         }
       }

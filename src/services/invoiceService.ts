@@ -33,7 +33,7 @@ import { POService } from './poService';
 import { InwardService } from './inwardService';
 import { OutwardService } from './outwardService';
 import { InvoiceSettingsService } from './invoiceSettingsService';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, round2 } from '../utils/formatters';
 import {
   calculateLineAmount,
   calculateInvoiceTaxes,
@@ -250,9 +250,11 @@ export class InvoiceService {
           }
         });
 
-        const orderedQty = Number(line.quantity) || 0;
-        const orderedVsInwardDiff = orderedQty - cumulativeInward;
-        const balanceQty = cumulativeInward - cumulativeOutward;
+        const orderedQty = round2(Number(line.quantity) || 0);
+        cumulativeInward = round2(cumulativeInward);
+        cumulativeOutward = round2(cumulativeOutward);
+        const orderedVsInwardDiff = round2(orderedQty - cumulativeInward);
+        const balanceQty = round2(cumulativeInward - cumulativeOutward);
 
         const candidateApprovals = [
           ...(approvalsByKey.get(lineId) || []),
@@ -267,12 +269,14 @@ export class InvoiceService {
 
         const pendingApproval = lineApprovals.find((a) => a.status === 'approved' && !a.invoiceId);
         const invoicedApprovals = lineApprovals.filter((a) => a.status === 'invoiced' || Boolean(a.invoiceId));
-        const previouslyInvoicedQty = invoicedApprovals.reduce(
-          (sum, a) => sum + (Number(a.approvedQuantity) || 0),
-          0
+        const previouslyInvoicedQty = round2(
+          invoicedApprovals.reduce(
+            (sum, a) => sum + (Number(a.approvedQuantity) || 0),
+            0
+          )
         );
-        const pendingApprovedQty = pendingApproval ? Number(pendingApproval.approvedQuantity) || 0 : 0;
-        const readyForInvoiceQty = Math.max(0, cumulativeOutward - previouslyInvoicedQty - pendingApprovedQty);
+        const pendingApprovedQty = round2(pendingApproval ? Number(pendingApproval.approvedQuantity) || 0 : 0);
+        const readyForInvoiceQty = round2(Math.max(0, cumulativeOutward - previouslyInvoicedQty - pendingApprovedQty));
 
         const approvalRecord = pendingApproval || invoicedApprovals[0];
 
@@ -281,7 +285,7 @@ export class InvoiceService {
 
         const isReadyForInvoice =
           cumulativeInward > 0 &&
-          cumulativeInward === cumulativeOutward &&
+          Math.abs(cumulativeInward - cumulativeOutward) < 0.0001 &&
           !isApprovedForInvoice &&
           readyForInvoiceQty > 0;
 
@@ -411,8 +415,8 @@ export class InvoiceService {
       const washType = (poLine as any)?.processType || (po as any)?.processType || 'Standard Wash';
       const processCategory = (po as any)?.processCategory || 'washing';
 
-      const rate = app.rate || poLine?.rate || 0;
-      const approvedQuantity = app.approvedQuantity || 0;
+      const rate = safeRound(Number(app.rate || poLine?.rate || 0), 2);
+      const approvedQuantity = round2(Number(app.approvedQuantity || 0));
       const previouslyInvoicedQty = 0; // Fresh approved lines
       const remainingApprovedQty = approvedQuantity;
 
@@ -533,11 +537,15 @@ export class InvoiceService {
     // 6. Build Invoice Lines
     let subtotal = 0;
     const lines: InvoiceLine[] = selectedItems.map((item, idx) => {
+      const cleanQty = round2(item.remainingApprovedQty);
+      const cleanRate = safeRound(item.rate, 2);
+      const cleanWeight =
+        item.billableWeightKg !== undefined ? round2(item.billableWeightKg) : undefined;
       const lineTaxable = calculateLineAmount(
-        item.remainingApprovedQty,
-        item.rate,
+        cleanQty,
+        cleanRate,
         item.rateBasis,
-        item.billableWeightKg
+        cleanWeight
       );
       subtotal = safeRound(subtotal + lineTaxable, 2);
 
@@ -575,12 +583,12 @@ export class InvoiceService {
         hsnSac: item.hsnSac || (item as any).hsnNo || settings.defaultHsnSacCode || '998821',
         colour: item.colour,
         process: item.washType,
-        qty: item.remainingApprovedQty,
-        quantity: item.remainingApprovedQty,
+        qty: round2(item.remainingApprovedQty),
+        quantity: round2(item.remainingApprovedQty),
         unit: item.unit,
         rateBasis: item.rateBasis,
-        rate: item.rate,
-        billableWeightKg: item.billableWeightKg,
+        rate: safeRound(item.rate, 2),
+        billableWeightKg: item.billableWeightKg !== undefined ? round2(item.billableWeightKg) : undefined,
         amount: lineTaxable,
         taxableAmount: lineTaxable,
         cgstRate,

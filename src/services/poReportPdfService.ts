@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { PurchaseOrder } from '../types/po';
-import { formatDate, formatCurrency } from '../utils/formatters';
+import { formatDate, formatCurrency, formatQty2, round2 } from '../utils/formatters';
 
 export interface POReportPdfParams {
   pos: PurchaseOrder[];
@@ -181,14 +181,14 @@ export class POReportPdfService {
           processCategory,
           '-',
           '-',
-          (po.totalQuantity || 0).toLocaleString('en-IN'),
+          formatQty2(po.totalQuantity || 0, true),
           [
             po.totalQtyByUnit?.piece ? 'PCS' : '',
             po.totalQtyByUnit?.kg ? 'KG' : '',
             po.totalQtyByUnit?.meter ? 'MTR' : ''
           ].filter(Boolean).join(' / ') || 'PCS',
           '-',
-          (po.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 }),
+          round2(po.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
           statusText
         ]);
       } else {
@@ -207,10 +207,10 @@ export class POReportPdfService {
             idx === 0 ? processCategory : '',
             line.colourName || '-',
             line.processType || '-',
-            lineQty.toLocaleString('en-IN'),
+            formatQty2(lineQty, true),
             (line.unit || 'PCS').toUpperCase(),
             lineRate > 0 ? lineRate.toFixed(2) : '-',
-            lineAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 }),
+            round2(lineAmt).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
             idx === 0 ? statusText : ''
           ]);
         });
@@ -220,7 +220,7 @@ export class POReportPdfService {
     // Grand Total Row
     tableBody.push([
       { content: 'GRAND TOTAL', colSpan: 9, styles: { halign: 'right', fontStyle: 'bold', fillColor: [241, 245, 249] } },
-      { content: totalQty.toLocaleString('en-IN'), styles: { halign: 'right', fontStyle: 'bold', fillColor: [241, 245, 249] } },
+      { content: formatQty2(totalQty, true), styles: { halign: 'right', fontStyle: 'bold', fillColor: [241, 245, 249] } },
       {
         content: Array.from(
           new Set(
@@ -235,7 +235,7 @@ export class POReportPdfService {
         styles: { halign: 'center', fontStyle: 'bold', fillColor: [241, 245, 249] }
       },
       { content: '', styles: { fillColor: [241, 245, 249] } },
-      { content: totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 }), styles: { halign: 'right', fontStyle: 'bold', fillColor: [241, 245, 249] } },
+      { content: round2(totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), styles: { halign: 'right', fontStyle: 'bold', fillColor: [241, 245, 249] } },
       { content: '', styles: { fillColor: [241, 245, 249] } }
     ]);
 

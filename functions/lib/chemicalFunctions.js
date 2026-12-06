@@ -55,7 +55,7 @@ exports.recordChemicalEntry = functions.https.onCall(async (data, context) => {
     ]);
     const { entryType, // 'Purchase' | 'Consumption'
     materialType, // 'chemical' | 'wood'
-    itemId, date = new Date().toISOString().split('T')[0], quantity, rate = 0, unit, supplierId, supplierName, supplierInvoiceNo, isReceived = true, // for purchases: default true or false
+    itemId, date = new Date().toISOString().split('T')[0], quantity, rate = 0, unit, baseQuantity, baseUnit, supplierId, supplierName, supplierInvoiceNo, isReceived = true, // for purchases: default true or false
     poId, poNumber, styleNo, batchNo, processType, machineNo, boilerNo, startTime, endTime, operatorName, remarks, idempotencyKey } = data;
     if (!itemId) {
         throw new functions.https.HttpsError('invalid-argument', 'Chemical item selection (itemId) is required.');
@@ -118,7 +118,11 @@ exports.recordChemicalEntry = functions.https.onCall(async (data, context) => {
             (isWood ? 'Raw Wood / Firewood' : 'Chemical Item');
         const itemCode = itemData.itemCode || '';
         const categoryName = itemData.categoryName || (isWood ? 'Firewood & Boiler Fuel' : 'Textile Processing Chemicals');
-        const effectiveUnit = unit || itemData.baseUnit || (isWood ? 't' : 'kg');
+        const warehouseBaseUnit = baseUnit || itemData.baseUnit || stockSnap.data()?.baseUnit || (isWood ? 't' : 'kg');
+        const effectiveUnit = unit || warehouseBaseUnit;
+        const quantityInBaseUnit = baseQuantity !== undefined && !isNaN(Number(baseQuantity)) && Number(baseQuantity) > 0
+            ? Number(baseQuantity)
+            : numericQty;
         // Stock balance
         let previousStock = 0;
         if (stockSnap.exists) {
@@ -134,14 +138,14 @@ exports.recordChemicalEntry = functions.https.onCall(async (data, context) => {
         let nextTxSeq = 1;
         if (shouldUpdateStock) {
             if (entryType === 'Consumption') {
-                if (previousStock < numericQty) {
-                    throw new functions.https.HttpsError('failed-precondition', `Insufficient stock for '${chemicalName}'. Available: ${previousStock} ${effectiveUnit}, Requested: ${numericQty} ${effectiveUnit}`);
+                if (previousStock < quantityInBaseUnit) {
+                    throw new functions.https.HttpsError('failed-precondition', `Insufficient stock for '${chemicalName}'. Available: ${previousStock} ${warehouseBaseUnit}, Requested: ${numericQty} ${effectiveUnit}${effectiveUnit !== warehouseBaseUnit ? ` (= ${quantityInBaseUnit} ${warehouseBaseUnit})` : ''}`);
                 }
-                newStock = Math.round((previousStock - numericQty) * 1000) / 1000;
+                newStock = Math.round((previousStock - quantityInBaseUnit) * 1000) / 1000;
             }
             else {
                 // Purchase received -> Increase stock
-                newStock = Math.round((previousStock + numericQty) * 1000) / 1000;
+                newStock = Math.round((previousStock + quantityInBaseUnit) * 1000) / 1000;
             }
             if (stockCounterSnap.exists) {
                 nextTxSeq = (stockCounterSnap.data()?.currentSeq || 0) + 1;
@@ -188,7 +192,7 @@ exports.recordChemicalEntry = functions.https.onCall(async (data, context) => {
                 itemName: itemData.itemName || chemicalName,
                 categoryId: itemData.categoryId || '',
                 categoryName,
-                baseUnit: effectiveUnit,
+                baseUnit: warehouseBaseUnit,
                 availableStock: newStock,
                 averageRate: warehouseAvgRate,
                 totalValue: warehouseTotalVal,
@@ -216,10 +220,12 @@ exports.recordChemicalEntry = functions.https.onCall(async (data, context) => {
                 itemCode,
                 itemName: chemicalName,
                 categoryName,
-                baseUnit: effectiveUnit,
+                baseUnit: warehouseBaseUnit,
                 type: isPurchase ? 'INWARD' : 'OUTWARD',
                 source: isPurchase ? 'PURCHASE_RECEIPT' : 'PRODUCTION_CONSUMPTION',
                 quantity: numericQty,
+                unit: effectiveUnit,
+                baseQuantity: quantityInBaseUnit,
                 previousStock,
                 newStock,
                 referenceNumber: entryNumber,
@@ -251,6 +257,8 @@ exports.recordChemicalEntry = functions.https.onCall(async (data, context) => {
             itemCode,
             chemicalName,
             unit: effectiveUnit,
+            baseQuantity: quantityInBaseUnit,
+            baseUnit: warehouseBaseUnit,
             quantity: numericQty,
             rate: effectiveRate,
             totalAmount: effectiveTotalAmount,

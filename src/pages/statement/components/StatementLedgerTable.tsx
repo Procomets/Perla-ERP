@@ -4,7 +4,7 @@ import {
   StatementOutwardRow,
   StatementUnitTotal
 } from '../../../types/statement';
-import { formatDate } from '../../../utils/formatters';
+import { formatDate, round2 } from '../../../utils/formatters';
 import { StatementPdfService } from '../../../services/statementPdfService';
 import { PdfExportButton, ExcelExportButton } from '../../../components/ui/ExportButtons';
 import {
@@ -17,11 +17,11 @@ import {
   Calendar,
   X,
   RotateCcw,
-  Download,
   ChevronDown,
   Check,
   Layers,
-  Clock
+  Clock,
+  FileDown
 } from 'lucide-react';
 
 interface StatementLedgerTableProps {
@@ -60,7 +60,17 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
     () => new Date().toISOString().split('T')[0]
   );
 
+  // Independent row selection for Inward (left) and Outward (right) ledger transactions
+  const [selectedInwardIds, setSelectedInwardIds] = useState<Set<string>>(new Set());
+  const [selectedOutwardIds, setSelectedOutwardIds] = useState<Set<string>>(new Set());
+
   const colourDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Reset selections when dataset or PO scope changes
+  useEffect(() => {
+    setSelectedInwardIds(new Set());
+    setSelectedOutwardIds(new Set());
+  }, [companyName, poNumber, styleNo, inwards, outwards]);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -357,9 +367,9 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
       list.push({
         isSubtotal: true,
         subtotalColour: colName,
-        inwardSubtotalQty: inwSubtotal,
+        inwardSubtotalQty: round2(inwSubtotal),
         inwardUnit: inwList[0]?.unit || 'piece',
-        outwardSubtotalQty: outSubtotal,
+        outwardSubtotalQty: round2(outSubtotal),
         outwardUnit: outList[0]?.unit || 'piece'
       });
     });
@@ -378,31 +388,89 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
       const filteredOutward = filteredOutwards
         .filter((r) => r.unit === tot.unit)
         .reduce((sum, r) => sum + r.qtyDispatched, 0);
-      const roundedInward = tot.unit === 'kg' || tot.unit === 'meter' ? Math.round(filteredInward * 100) / 100 : filteredInward;
-      const roundedOutward = tot.unit === 'kg' || tot.unit === 'meter' ? Math.round(filteredOutward * 100) / 100 : filteredOutward;
-      const balance = tot.unit === 'kg' || tot.unit === 'meter' ? Math.round((roundedInward - roundedOutward) * 100) / 100 : roundedInward - roundedOutward;
+      const roundedInward = round2(filteredInward);
+      const roundedOutward = round2(filteredOutward);
+      const balance = round2(roundedInward - roundedOutward);
 
       return {
         ...tot,
         totalInward: roundedInward,
         totalOutward: roundedOutward,
         balance,
-        orderVsInwardDiff: tot.totalOrdered - roundedInward
+        orderVsInwardDiff: round2(tot.totalOrdered - roundedInward)
       };
     });
   }, [unitTotals, filteredInwards, filteredOutwards]);
 
   // Grand totals across all filtered rows
   const grandTotalInward = useMemo(
-    () => filteredInwards.reduce((sum, r) => sum + r.qtyReceived, 0),
+    () => round2(filteredInwards.reduce((sum, r) => sum + r.qtyReceived, 0)),
     [filteredInwards]
   );
   const grandTotalOutward = useMemo(
-    () => filteredOutwards.reduce((sum, r) => sum + r.qtyDispatched, 0),
+    () => round2(filteredOutwards.reduce((sum, r) => sum + r.qtyDispatched, 0)),
     [filteredOutwards]
   );
 
-  // Download PDF Handler
+  // Selected Inward & Outward rows (for selective statement PDF generation)
+  const selectedInwards = useMemo(
+    () => filteredInwards.filter((r) => selectedInwardIds.has(r.id)),
+    [filteredInwards, selectedInwardIds]
+  );
+  const selectedOutwards = useMemo(
+    () => filteredOutwards.filter((r) => selectedOutwardIds.has(r.id)),
+    [filteredOutwards, selectedOutwardIds]
+  );
+  const totalSelectedCount = selectedInwards.length + selectedOutwards.length;
+
+  const allInwardsSelected =
+    filteredInwards.length > 0 && filteredInwards.every((r) => selectedInwardIds.has(r.id));
+  const allOutwardsSelected =
+    filteredOutwards.length > 0 && filteredOutwards.every((r) => selectedOutwardIds.has(r.id));
+
+  const toggleSelectInward = (id: string) => {
+    setSelectedInwardIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllInwards = () => {
+    setSelectedInwardIds((prev) => {
+      const next = new Set(prev);
+      if (allInwardsSelected) {
+        filteredInwards.forEach((r) => next.delete(r.id));
+      } else {
+        filteredInwards.forEach((r) => next.add(r.id));
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectOutward = (id: string) => {
+    setSelectedOutwardIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllOutwards = () => {
+    setSelectedOutwardIds((prev) => {
+      const next = new Set(prev);
+      if (allOutwardsSelected) {
+        filteredOutwards.forEach((r) => next.delete(r.id));
+      } else {
+        filteredOutwards.forEach((r) => next.add(r.id));
+      }
+      return next;
+    });
+  };
+
+  // Download PDF Handler (Full / Filtered view)
   const handleDownloadPdf = () => {
     StatementPdfService.downloadStatementPdf({
       companyName,
@@ -413,6 +481,28 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
       inwards: filteredInwards,
       outwards: filteredOutwards,
       selectedColours: selectedColours.length > 0 ? selectedColours : undefined
+    });
+  };
+
+  // Generate Statement PDF Handler (Strictly for selected Inward & Outward rows)
+  const handleDownloadSelectedPdf = () => {
+    if (selectedInwards.length === 0 && selectedOutwards.length === 0) return;
+    const derivedColours = Array.from(
+      new Set(
+        [...selectedInwards.map((r) => r.colour), ...selectedOutwards.map((r) => r.colour)]
+          .map((c) => (c || '').trim())
+          .filter((c) => c && c !== 'All Colours')
+      )
+    );
+    StatementPdfService.downloadStatementPdf({
+      companyName,
+      statementDate: statementDate ? formatDate(statementDate) : undefined,
+      styleNo,
+      poNumber,
+      itemName,
+      inwards: selectedInwards,
+      outwards: selectedOutwards,
+      selectedColours: derivedColours.length > 0 ? derivedColours : undefined
     });
   };
 
@@ -501,13 +591,47 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
             />
           </div>
 
-          {/* PDF Download Button & Excel Export Button (Red & Green) */}
+          {/* PDF Download Button, Selected Statement PDF Button & Excel Export Button */}
+          <button
+            type="button"
+            onClick={handleDownloadSelectedPdf}
+            disabled={totalSelectedCount === 0}
+            title={
+              totalSelectedCount > 0
+                ? `Generate statement PDF with ${selectedInwards.length} selected Inward(s) and ${selectedOutwards.length} selected Outward(s)`
+                : 'Select one or more Inward / Outward rows in the table below to export a custom PDF statement'
+            }
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-white bg-[#1F4E79] hover:bg-[#163a5c] active:bg-[#0f2b46] border border-[#163a5c]/60 shadow-2xs transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed select-none"
+          >
+            <FileDown className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {totalSelectedCount > 0
+                ? `Generate Selected Statement (${selectedInwards.length} Inw / ${selectedOutwards.length} Out)`
+                : 'Generate Selected Statement (PDF)'}
+            </span>
+          </button>
+
+          {totalSelectedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedInwardIds(new Set());
+                setSelectedOutwardIds(new Set());
+              }}
+              title="Clear selected inward & outward rows"
+              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 shadow-2xs transition cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Clear</span>
+            </button>
+          )}
+
           <PdfExportButton
             size="sm"
             onClick={handleDownloadPdf}
             disabled={filteredInwards.length === 0 && filteredOutwards.length === 0}
             label="Download Statement (PDF)"
-            title="Download reconciliation statement PDF matching delivery statement format"
+            title="Download full reconciliation statement PDF matching delivery statement format"
           />
 
           <ExcelExportButton
@@ -755,7 +879,7 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
             <tr className="border-b border-slate-300 text-xs font-bold uppercase tracking-wider">
               {/* Left Section Heading */}
               <th
-                colSpan={5}
+                colSpan={6}
                 className="py-3 px-4 bg-emerald-50 text-emerald-950 border border-slate-300 border-r-4 border-r-slate-400"
               >
                 <div className="flex items-center justify-between">
@@ -765,6 +889,7 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
                   </span>
                   <span className="text-[11px] text-emerald-700 font-semibold lowercase">
                     {filteredInwards.length} transaction(s){hasActiveFilters && ` (of ${inwards.length})`}
+                    {selectedInwards.length > 0 && ` • ${selectedInwards.length} selected`}
                     {viewMode === 'colour-breakdown' && ' • Grouped by Colour'}
                   </span>
                 </div>
@@ -772,7 +897,7 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
 
               {/* Right Section Heading */}
               <th
-                colSpan={5}
+                colSpan={6}
                 className="py-3 px-4 bg-blue-50 text-blue-950 border border-slate-300"
               >
                 <div className="flex items-center justify-between">
@@ -782,6 +907,7 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
                   </span>
                   <span className="text-[11px] text-blue-700 font-semibold lowercase">
                     {filteredOutwards.length} transaction(s){hasActiveFilters && ` (of ${outwards.length})`}
+                    {selectedOutwards.length > 0 && ` • ${selectedOutwards.length} selected`}
                     {viewMode === 'colour-breakdown' && ' • Grouped by Colour'}
                   </span>
                 </div>
@@ -791,6 +917,16 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
             {/* Column Headers */}
             <tr className="bg-slate-100 text-slate-700 font-semibold text-[11px] uppercase border-b border-slate-300">
               {/* Inward Columns */}
+              <th className="py-2.5 px-2 border border-slate-300 text-center w-10 whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={allInwardsSelected}
+                  disabled={filteredInwards.length === 0}
+                  onChange={toggleSelectAllInwards}
+                  className="w-3.5 h-3.5 rounded border-slate-400 accent-emerald-700 cursor-pointer"
+                  title="Select / deselect all Inward transactions"
+                />
+              </th>
               <th className="py-2.5 px-3 border border-slate-300 text-center w-28 whitespace-nowrap">Date</th>
               <th className="py-2.5 px-3 border border-slate-300 text-center w-36 whitespace-nowrap">DC No.</th>
               <th className="py-2.5 px-3 border border-slate-300 text-center whitespace-nowrap">Colour</th>
@@ -798,6 +934,16 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
               <th className="py-2.5 px-3 border border-slate-300 border-r-4 border-r-slate-400 text-center w-16 whitespace-nowrap">Unit</th>
 
               {/* Outward Columns */}
+              <th className="py-2.5 px-2 border border-slate-300 text-center w-10 whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={allOutwardsSelected}
+                  disabled={filteredOutwards.length === 0}
+                  onChange={toggleSelectAllOutwards}
+                  className="w-3.5 h-3.5 rounded border-slate-400 accent-[#1F4E79] cursor-pointer"
+                  title="Select / deselect all Outward transactions"
+                />
+              </th>
               <th className="py-2.5 px-3 border border-slate-300 text-center w-28 whitespace-nowrap">Date</th>
               <th className="py-2.5 px-3 border border-slate-300 text-center w-36 whitespace-nowrap">DC No.</th>
               <th className="py-2.5 px-3 border border-slate-300 text-center whitespace-nowrap">Colour</th>
@@ -810,7 +956,7 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
             {maxRows === 0 ? (
               <tr>
                 <td
-                  colSpan={10}
+                  colSpan={12}
                   className="py-12 text-center text-xs text-slate-400 bg-slate-50/30 border border-slate-200"
                 >
                   <PackageCheck className="w-8 h-8 text-slate-300 mx-auto mb-2" />
@@ -852,6 +998,9 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
                     {/* --- LEFT SECTION: INWARD --- */}
                     {rowItem.isSubtotal ? (
                       <>
+                        <td className="py-2 px-2 border border-slate-200 text-center text-slate-400 italic text-[11px] whitespace-nowrap">
+                          —
+                        </td>
                         <td className="py-2 px-3 border border-slate-200 text-center text-slate-400 italic text-[11px] whitespace-nowrap">
                           —
                         </td>
@@ -869,27 +1018,63 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
                         </td>
                       </>
                     ) : rowItem.inwardRow ? (
-                      <>
-                        <td className="py-2 px-3 border border-slate-200 text-center text-slate-600 whitespace-nowrap">
-                          {formatDate(rowItem.inwardRow.date)}
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 text-center font-semibold text-slate-800 whitespace-nowrap">
-                          <span className="font-mono text-slate-900 bg-slate-100 px-1.5 py-0.5 rounded text-[11px]">
-                            {rowItem.inwardRow.dcNo}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 text-center font-medium text-slate-900 whitespace-nowrap">
-                          {rowItem.inwardRow.colour}
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 text-center font-bold text-emerald-700 whitespace-nowrap">
-                          {rowItem.inwardRow.qtyReceived.toLocaleString('en-IN')}
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 border-r-4 border-r-slate-400 text-center text-slate-500 uppercase font-semibold text-[10px] whitespace-nowrap">
-                          {rowItem.inwardRow.unit}
-                        </td>
-                      </>
+                      (() => {
+                        const inw = rowItem.inwardRow!;
+                        const isInwSelected = selectedInwardIds.has(inw.id);
+                        const inwBg = isInwSelected ? 'bg-emerald-50/80' : '';
+                        return (
+                          <>
+                            <td
+                              onClick={() => toggleSelectInward(inw.id)}
+                              className={`py-2 px-2 border border-slate-200 text-center cursor-pointer ${inwBg}`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isInwSelected}
+                                onChange={() => toggleSelectInward(inw.id)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-3.5 h-3.5 rounded border-slate-300 accent-emerald-700 cursor-pointer"
+                                title={`Select Inward DC ${inw.dcNo}`}
+                              />
+                            </td>
+                            <td
+                              onClick={() => toggleSelectInward(inw.id)}
+                              className={`py-2 px-3 border border-slate-200 text-center text-slate-600 whitespace-nowrap cursor-pointer ${inwBg}`}
+                            >
+                              {formatDate(inw.date)}
+                            </td>
+                            <td
+                              onClick={() => toggleSelectInward(inw.id)}
+                              className={`py-2 px-3 border border-slate-200 text-center font-semibold text-slate-800 whitespace-nowrap cursor-pointer ${inwBg}`}
+                            >
+                              <span className="font-mono text-slate-900 bg-slate-100 px-1.5 py-0.5 rounded text-[11px]">
+                                {inw.dcNo}
+                              </span>
+                            </td>
+                            <td
+                              onClick={() => toggleSelectInward(inw.id)}
+                              className={`py-2 px-3 border border-slate-200 text-center font-medium text-slate-900 whitespace-nowrap cursor-pointer ${inwBg}`}
+                            >
+                              {inw.colour}
+                            </td>
+                            <td
+                              onClick={() => toggleSelectInward(inw.id)}
+                              className={`py-2 px-3 border border-slate-200 text-center font-bold text-emerald-700 whitespace-nowrap cursor-pointer ${inwBg}`}
+                            >
+                              {inw.qtyReceived.toLocaleString('en-IN')}
+                            </td>
+                            <td
+                              onClick={() => toggleSelectInward(inw.id)}
+                              className={`py-2 px-3 border border-slate-200 border-r-4 border-r-slate-400 text-center text-slate-500 uppercase font-semibold text-[10px] whitespace-nowrap cursor-pointer ${inwBg}`}
+                            >
+                              {inw.unit}
+                            </td>
+                          </>
+                        );
+                      })()
                     ) : (
                       <>
+                        <td className="py-2 px-2 border border-slate-200 text-slate-300 italic text-[11px] text-center whitespace-nowrap">—</td>
                         <td className="py-2 px-3 border border-slate-200 text-slate-300 italic text-[11px] text-center whitespace-nowrap">—</td>
                         <td className="py-2 px-3 border border-slate-200 text-slate-300 italic text-[11px] text-center whitespace-nowrap">—</td>
                         <td className="py-2 px-3 border border-slate-200 text-slate-300 italic text-[11px] text-center whitespace-nowrap">—</td>
@@ -901,6 +1086,9 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
                     {/* --- RIGHT SECTION: OUTWARD --- */}
                     {rowItem.isSubtotal ? (
                       <>
+                        <td className="py-2 px-2 border border-slate-200 text-center text-slate-400 italic text-[11px] whitespace-nowrap">
+                          —
+                        </td>
                         <td className="py-2 px-3 border border-slate-200 text-center text-slate-400 italic text-[11px] whitespace-nowrap">
                           —
                         </td>
@@ -918,27 +1106,63 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
                         </td>
                       </>
                     ) : rowItem.outwardRow ? (
-                      <>
-                        <td className="py-2 px-3 border border-slate-200 text-center text-slate-600 whitespace-nowrap">
-                          {formatDate(rowItem.outwardRow.date)}
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 text-center font-semibold text-slate-800 whitespace-nowrap">
-                          <span className="font-mono text-[#1F4E79] bg-blue-50 px-1.5 py-0.5 rounded text-[11px] font-bold">
-                            {rowItem.outwardRow.dcNo}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 text-center font-medium text-slate-900 whitespace-nowrap">
-                          {rowItem.outwardRow.colour}
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 text-center font-bold text-blue-700 whitespace-nowrap">
-                          {rowItem.outwardRow.qtyDispatched.toLocaleString('en-IN')}
-                        </td>
-                        <td className="py-2 px-3 border border-slate-200 text-center text-slate-500 uppercase font-semibold text-[10px] whitespace-nowrap">
-                          {rowItem.outwardRow.unit}
-                        </td>
-                      </>
+                      (() => {
+                        const out = rowItem.outwardRow!;
+                        const isOutSelected = selectedOutwardIds.has(out.id);
+                        const outBg = isOutSelected ? 'bg-blue-50/80' : '';
+                        return (
+                          <>
+                            <td
+                              onClick={() => toggleSelectOutward(out.id)}
+                              className={`py-2 px-2 border border-slate-200 text-center cursor-pointer ${outBg}`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isOutSelected}
+                                onChange={() => toggleSelectOutward(out.id)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-3.5 h-3.5 rounded border-slate-300 accent-[#1F4E79] cursor-pointer"
+                                title={`Select Outward DC ${out.dcNo}`}
+                              />
+                            </td>
+                            <td
+                              onClick={() => toggleSelectOutward(out.id)}
+                              className={`py-2 px-3 border border-slate-200 text-center text-slate-600 whitespace-nowrap cursor-pointer ${outBg}`}
+                            >
+                              {formatDate(out.date)}
+                            </td>
+                            <td
+                              onClick={() => toggleSelectOutward(out.id)}
+                              className={`py-2 px-3 border border-slate-200 text-center font-semibold text-slate-800 whitespace-nowrap cursor-pointer ${outBg}`}
+                            >
+                              <span className="font-mono text-[#1F4E79] bg-blue-50 px-1.5 py-0.5 rounded text-[11px] font-bold">
+                                {out.dcNo}
+                              </span>
+                            </td>
+                            <td
+                              onClick={() => toggleSelectOutward(out.id)}
+                              className={`py-2 px-3 border border-slate-200 text-center font-medium text-slate-900 whitespace-nowrap cursor-pointer ${outBg}`}
+                            >
+                              {out.colour}
+                            </td>
+                            <td
+                              onClick={() => toggleSelectOutward(out.id)}
+                              className={`py-2 px-3 border border-slate-200 text-center font-bold text-blue-700 whitespace-nowrap cursor-pointer ${outBg}`}
+                            >
+                              {out.qtyDispatched.toLocaleString('en-IN')}
+                            </td>
+                            <td
+                              onClick={() => toggleSelectOutward(out.id)}
+                              className={`py-2 px-3 border border-slate-200 text-center text-slate-500 uppercase font-semibold text-[10px] whitespace-nowrap cursor-pointer ${outBg}`}
+                            >
+                              {out.unit}
+                            </td>
+                          </>
+                        );
+                      })()
                     ) : (
                       <>
+                        <td className="py-2 px-2 border border-slate-200 text-slate-300 italic text-[11px] text-center whitespace-nowrap">—</td>
                         <td className="py-2 px-3 border border-slate-200 text-slate-300 italic text-[11px] text-center whitespace-nowrap">—</td>
                         <td className="py-2 px-3 border border-slate-200 text-slate-300 italic text-[11px] text-center whitespace-nowrap">—</td>
                         <td className="py-2 px-3 border border-slate-200 text-slate-300 italic text-[11px] text-center whitespace-nowrap">—</td>
@@ -955,7 +1179,7 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
             {maxRows > 0 && (
               <tr className="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-400">
                 {/* Inward Total */}
-                <td colSpan={3} className="py-2.5 px-3 border border-slate-300 text-right uppercase tracking-wider text-[11px]">
+                <td colSpan={4} className="py-2.5 px-3 border border-slate-300 text-right uppercase tracking-wider text-[11px]">
                   Total Inward Receipts:
                 </td>
                 <td className="py-2.5 px-3 border border-slate-300 text-center font-black text-emerald-800 text-sm">
@@ -966,7 +1190,7 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
                 </td>
 
                 {/* Outward Total */}
-                <td colSpan={3} className="py-2.5 px-3 border border-slate-300 text-right uppercase tracking-wider text-[11px]">
+                <td colSpan={4} className="py-2.5 px-3 border border-slate-300 text-right uppercase tracking-wider text-[11px]">
                   Total Outward Dispatches:
                 </td>
                 <td className="py-2.5 px-3 border border-slate-300 text-center font-black text-blue-800 text-sm">

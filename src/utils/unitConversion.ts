@@ -102,3 +102,58 @@ export function getCompatibleUnits(baseUnit: string): UnitOption[] {
     { value: defaultUnit, label: defaultUnit, symbol: defaultUnit }
   ];
 }
+
+export interface PurchaseRateSample {
+  quantity?: number;
+  rate: number;
+  unit?: string;
+}
+
+/**
+ * Computes an item's average cost per base unit:
+ * - Before any purchases exist (0 purchase lines with positive rate): uses the item's initial average cost.
+ * - Once 1+ purchases exist: converts every purchase's quantity and rate into `itemBaseUnit`
+ *   and returns the weighted average cost per base unit across those purchases.
+ */
+export function computePurchaseAverageRate({
+  itemBaseUnit,
+  initialAvgCost = 0,
+  purchaseLines
+}: {
+  itemBaseUnit: string;
+  initialAvgCost?: number;
+  purchaseLines: PurchaseRateSample[];
+}): number {
+  const baseUnit = (itemBaseUnit || 'kg').trim();
+  const validLines = (purchaseLines || []).filter((l) => Number(l.rate) > 0);
+
+  if (validLines.length === 0) {
+    const fallback = Number(initialAvgCost || 0);
+    return fallback > 0 ? Math.round(fallback * 100) / 100 : 0;
+  }
+
+  let totalQtyBase = 0;
+  let totalValue = 0;
+  let rateSumBase = 0;
+
+  for (const line of validLines) {
+    const lineUnit = (line.unit || baseUnit).trim();
+    const rawRate = Number(line.rate) || 0;
+    const rawQty = Number(line.quantity) || 0;
+
+    const rateInBase = convertRate(rawRate, lineUnit, baseUnit);
+    const qtyInBase = rawQty > 0 ? convertQuantity(rawQty, lineUnit, baseUnit) : 0;
+
+    rateSumBase += rateInBase;
+    if (qtyInBase > 0) {
+      totalQtyBase += qtyInBase;
+      totalValue += qtyInBase * rateInBase;
+    }
+  }
+
+  const avg = totalQtyBase > 0
+    ? totalValue / totalQtyBase
+    : rateSumBase / validLines.length;
+
+  return Math.round(avg * 100) / 100;
+}

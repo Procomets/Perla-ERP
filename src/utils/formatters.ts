@@ -93,6 +93,23 @@ export function roundQty(value: number): number {
   return Math.round(num * 10000) / 10000;
 }
 
+/**
+ * Rounds a number to at most 2 decimal places and eliminates -0.
+ */
+export function round2(value: number): number {
+  const num = Number(value) || 0;
+  const rounded = Math.round(num * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+/**
+ * Formats a number with at most 2 digits after the decimal point.
+ */
+export function formatQty2(value: number, useGrouping: boolean = false): string {
+  const val = round2(value);
+  return useGrouping ? val.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : String(val);
+}
+
 export function numberToWordsIndian(num: number): string {
   const a = ['', 'One ', 'Two ', 'Three ', 'Four ', 'Five ', 'Six ', 'Seven ', 'Eight ', 'Nine ', 'Ten ', 'Eleven ', 'Twelve ', 'Thirteen ', 'Fourteen ', 'Fifteen ', 'Sixteen ', 'Seventeen ', 'Eighteen ', 'Nineteen '];
   const b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];

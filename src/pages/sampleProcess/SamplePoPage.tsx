@@ -155,6 +155,11 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
     customerDcNumber: string;
     customerDcDate: string;
     vendorName: string;
+    styleNo: string;
+    colour: string;
+    itemName: string;
+    washType: string;
+    orderQty: string;
     itemSummary: string;
     totalQuantity: string;
     dispatchStatus: string;
@@ -164,6 +169,11 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
     customerDcNumber: '',
     customerDcDate: '',
     vendorName: '',
+    styleNo: '',
+    colour: '',
+    itemName: '',
+    washType: '',
+    orderQty: '',
     itemSummary: '',
     totalQuantity: '',
     dispatchStatus: '',
@@ -507,6 +517,11 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
       customerDcNumber: '',
       customerDcDate: '',
       vendorName: '',
+      styleNo: '',
+      colour: '',
+      itemName: '',
+      washType: '',
+      orderQty: '',
       itemSummary: '',
       totalQuantity: '',
       dispatchStatus: '',
@@ -587,6 +602,36 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
     if (columnFilters.vendorName.trim()) {
       const val = columnFilters.vendorName.trim().toLowerCase();
       result = result.filter((po) => (po.vendorName || '').toLowerCase().includes(val));
+    }
+    if (columnFilters.styleNo.trim()) {
+      const val = columnFilters.styleNo.trim().toLowerCase();
+      result = result.filter((po) =>
+        (po.items || []).some((i) => (i.styleNo || '').toLowerCase().includes(val))
+      );
+    }
+    if (columnFilters.colour.trim()) {
+      const val = columnFilters.colour.trim().toLowerCase();
+      result = result.filter((po) =>
+        (po.items || []).some((i) => (i.colour || '').toLowerCase().includes(val))
+      );
+    }
+    if (columnFilters.itemName.trim()) {
+      const val = columnFilters.itemName.trim().toLowerCase();
+      result = result.filter((po) =>
+        (po.items || []).some((i) => (i.itemName || '').toLowerCase().includes(val))
+      );
+    }
+    if (columnFilters.washType.trim()) {
+      const val = columnFilters.washType.trim().toLowerCase();
+      result = result.filter((po) =>
+        (po.items || []).some((i) => (i.washType || '').toLowerCase().includes(val))
+      );
+    }
+    if (columnFilters.orderQty.trim()) {
+      const val = columnFilters.orderQty.trim().toLowerCase();
+      result = result.filter((po) =>
+        (po.items || []).some((i) => `${i.quantity ?? ''} ${i.unit || ''}`.toLowerCase().includes(val))
+      );
     }
     if (columnFilters.itemSummary.trim()) {
       const val = columnFilters.itemSummary.trim().toLowerCase();
@@ -1498,7 +1543,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
               data-table-scroll="true"
               className={`overflow-x-auto relative ${isMaximized ? 'flex-1 max-h-none' : 'max-h-[620px]'} overflow-y-auto`}
             >
-              <table className="w-full text-left text-xs border-collapse min-w-[1100px]">
+              <table className="w-full text-left text-xs border-collapse min-w-[1650px]">
                 <thead className="sticky top-0 z-20 shadow-[0_1px_3px_rgba(0,0,0,0.06)] bg-[#EEF5FB] text-[#1F4E79] font-bold uppercase tracking-wider text-[11px] border-b-2 border-slate-300">
                   <tr className="bg-[#EEF5FB] text-[#1F4E79] border-b border-slate-300 font-bold uppercase text-[11px] tracking-wider select-none">
                     <th className="py-3 px-3 w-12 text-center whitespace-nowrap">S.No</th>
@@ -1513,7 +1558,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                     </th>
                     <th
                       onClick={() => handleSort('customerDcNumber')}
-                      className="py-3 px-3 cursor-pointer group hover:bg-[#DCE9F5] transition-colors min-w-[130px] whitespace-nowrap"
+                      className="py-3 px-3 cursor-pointer group hover:bg-[#DCE9F5] transition-colors min-w-[125px] whitespace-nowrap"
                     >
                       <div className="flex items-center justify-between">
                         <span>Customer DC No</span>
@@ -1531,16 +1576,21 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                     </th>
                     <th
                       onClick={() => handleSort('vendorName')}
-                      className="py-3 px-3 cursor-pointer group hover:bg-[#DCE9F5] transition-colors min-w-[220px]"
+                      className="py-3 px-3 cursor-pointer group hover:bg-[#DCE9F5] transition-colors min-w-[200px]"
                     >
                       <div className="flex items-center justify-between">
                         <span>Customer / Vendor</span>
                         {renderSortIcon('vendorName')}
                       </div>
                     </th>
+                    <th className="py-3 px-3 min-w-[120px] whitespace-nowrap">Style No</th>
+                    <th className="py-3 px-3 min-w-[130px] whitespace-nowrap">Colour</th>
+                    <th className="py-3 px-3 min-w-[150px] whitespace-nowrap">Item</th>
+                    <th className="py-3 px-3 min-w-[170px] whitespace-nowrap">Wash</th>
+                    <th className="py-3 px-3 text-right min-w-[115px] whitespace-nowrap">Order Qty</th>
                     <th
                       onClick={() => handleSort('totalQuantity')}
-                      className="py-3 px-3 text-right cursor-pointer group hover:bg-[#DCE9F5] transition-colors min-w-[100px] whitespace-nowrap"
+                      className="py-3 px-3 text-right cursor-pointer group hover:bg-[#DCE9F5] transition-colors min-w-[105px] whitespace-nowrap"
                     >
                       <div className="flex items-center justify-end">
                         <span>Total Qty</span>
@@ -1611,6 +1661,61 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                       </th>
                       <th className="p-1.5">
                         <input
+                          type="text"
+                          placeholder="Filter Style..."
+                          value={columnFilters.styleNo}
+                          onChange={(e) =>
+                            setColumnFilters((prev) => ({ ...prev, styleNo: e.target.value }))
+                          }
+                          className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
+                        />
+                      </th>
+                      <th className="p-1.5">
+                        <input
+                          type="text"
+                          placeholder="Filter Colour..."
+                          value={columnFilters.colour}
+                          onChange={(e) =>
+                            setColumnFilters((prev) => ({ ...prev, colour: e.target.value }))
+                          }
+                          className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
+                        />
+                      </th>
+                      <th className="p-1.5">
+                        <input
+                          type="text"
+                          placeholder="Filter Item..."
+                          value={columnFilters.itemName}
+                          onChange={(e) =>
+                            setColumnFilters((prev) => ({ ...prev, itemName: e.target.value }))
+                          }
+                          className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
+                        />
+                      </th>
+                      <th className="p-1.5">
+                        <input
+                          type="text"
+                          placeholder="Filter Wash..."
+                          value={columnFilters.washType}
+                          onChange={(e) =>
+                            setColumnFilters((prev) => ({ ...prev, washType: e.target.value }))
+                          }
+                          className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
+                        />
+                      </th>
+                      <th className="p-1.5">
+                        <input
+                          type="text"
+                          placeholder="Filter Qty..."
+                          value={columnFilters.orderQty}
+                          onChange={(e) =>
+                            setColumnFilters((prev) => ({ ...prev, orderQty: e.target.value }))
+                          }
+                          className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 placeholder-slate-400 text-right focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
+                        />
+                      </th>
+                      <th className="p-1.5">
+                        <input
                           type="number"
                           step="any"
                           placeholder="Min Qty"
@@ -1641,6 +1746,11 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                               customerDcNumber: '',
                               customerDcDate: '',
                               vendorName: '',
+                              styleNo: '',
+                              colour: '',
+                              itemName: '',
+                              washType: '',
+                              orderQty: '',
                               itemSummary: '',
                               totalQuantity: '',
                               dispatchStatus: '',
@@ -1658,7 +1768,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                 <tbody className="divide-y divide-slate-100">
                   {loading ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-slate-400">
+                      <td colSpan={13} className="py-12 text-center text-slate-400">
                         <div className="flex items-center justify-center gap-2">
                           <RefreshCw className="w-4 h-4 animate-spin text-[#1F4E79]" />
                           <span>Loading Sample POs...</span>
@@ -1667,7 +1777,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                     </tr>
                   ) : paginatedPos.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-slate-500">
+                      <td colSpan={13} className="py-12 text-center text-slate-500">
                         <div className="max-w-xs mx-auto space-y-2">
                           <Package className="w-8 h-8 text-slate-300 mx-auto" />
                           <p className="font-bold text-slate-700">No Sample POs Found</p>
@@ -1736,13 +1846,38 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                                 {isFirst && (
                                   <td
                                     rowSpan={rowSpan}
-                                    className="py-3 px-3 align-middle border-l border-slate-100"
+                                    className="py-3 px-3 align-middle border-l border-r border-slate-100"
                                   >
-                                    <div className="font-bold text-slate-900 leading-snug line-clamp-1 max-w-[240px]" title={po.vendorName}>
+                                    <div className="font-bold text-slate-900 leading-snug line-clamp-1 max-w-[220px]" title={po.vendorName}>
                                       {po.vendorName || '—'}
                                     </div>
                                   </td>
                                 )}
+                                {/* Individual Line Columns: Style No, Colour, Item, Wash, Order Qty */}
+                                <td className="py-2.5 px-3 align-middle whitespace-nowrap font-mono font-semibold text-slate-800 border-r border-slate-100">
+                                  {item?.styleNo || '—'}
+                                </td>
+                                <td className="py-2.5 px-3 align-middle whitespace-nowrap font-medium text-slate-800 border-r border-slate-100">
+                                  {item?.colour || '—'}
+                                </td>
+                                <td className="py-2.5 px-3 align-middle whitespace-nowrap text-slate-800 border-r border-slate-100">
+                                  {item?.itemName || '—'}
+                                </td>
+                                <td className="py-2.5 px-3 align-middle whitespace-nowrap text-slate-700 border-r border-slate-100">
+                                  {item?.washType || '—'}
+                                </td>
+                                <td className="py-2.5 px-3 align-middle text-right whitespace-nowrap font-mono font-bold text-slate-900">
+                                  {item ? (
+                                    <>
+                                      <span>{Number(item.quantity || 0).toLocaleString()}</span>{' '}
+                                      <span className="text-[10px] font-bold uppercase text-slate-500">
+                                        {item.unit || 'PCS'}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </td>
                                 {isFirst && (
                                   <td
                                     rowSpan={rowSpan}
@@ -1875,7 +2010,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                 </tbody>
                 <TableTotalsFooter
                   cells={[
-                    { colSpan: 5, label: `Total (${filteredAndSortedPos.length} Sample Orders)`, isTotal: true },
+                    { colSpan: 10, label: `Total (${filteredAndSortedPos.length} Sample Orders)`, isTotal: true },
                     {
                       content: (
                         <span className="font-extrabold text-[#1F4E79] whitespace-nowrap font-mono">

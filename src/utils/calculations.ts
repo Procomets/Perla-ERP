@@ -53,7 +53,7 @@ export function calculateStatementSummaries(
       });
 
       const difference = totalInward - totalOutward;
-      const isReadyForInvoice = totalInward > 0 && totalInward === totalOutward;
+      const isReadyForInvoice = totalInward > 0 && Math.abs(totalInward - totalOutward) < 0.0001;
       const isApprovedForInvoice = approvedPoLineIds.includes(line.lineId);
       const isInvoiced = invoicedPoLineIds.includes(line.lineId);
 

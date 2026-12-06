@@ -1,9 +1,10 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { formatDate } from '../utils/formatters';
+import { formatDate, formatQty2, round2 } from '../utils/formatters';
 
 export interface StatementReportPdfItem {
   companyName: string;
+  subcontractorName?: string;
   poNumber: string;
   styleNo: string;
   itemName: string;
@@ -120,9 +121,9 @@ export class StatementReportPdfService {
 
     const totalOrders = params.items.length;
     const totalLines = params.items.reduce((sum, it) => sum + it.lines.length, 0);
-    const grandOrderQty = params.items.reduce((sum, it) => sum + it.totalOrderQty, 0);
-    const grandInwardQty = params.items.reduce((sum, it) => sum + it.totalReceivedQty, 0);
-    const grandDispatchQty = params.items.reduce((sum, it) => sum + it.totalDispatchQty, 0);
+    const grandOrderQty = round2(params.items.reduce((sum, it) => sum + (Number(it.totalOrderQty) || 0), 0));
+    const grandInwardQty = round2(params.items.reduce((sum, it) => sum + (Number(it.totalReceivedQty) || 0), 0));
+    const grandDispatchQty = round2(params.items.reduce((sum, it) => sum + (Number(it.totalDispatchQty) || 0), 0));
 
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(50, 50, 50);
@@ -130,7 +131,7 @@ export class StatementReportPdfService {
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(15, 23, 42);
     doc.text(
-      `Total Orders: ${totalOrders} | Colour Lines: ${totalLines} | Ordered: ${grandOrderQty} | Inward: ${grandInwardQty} | Dispatched: ${grandDispatchQty}`,
+      `Total Orders: ${totalOrders} | Colour Lines: ${totalLines} | Ordered: ${formatQty2(grandOrderQty)} | Inward: ${formatQty2(grandInwardQty)} | Dispatched: ${formatQty2(grandDispatchQty)}`,
       margin + 112,
       currentY + 9
     );
@@ -141,15 +142,25 @@ export class StatementReportPdfService {
     const tableBody: any[] = [];
 
     params.items.forEach((item, itemIdx) => {
+      const poOrd = round2(item.totalOrderQty);
+      const poRec = round2(item.totalReceivedQty);
+      const poDisp = round2(item.totalDispatchQty);
+      const poDispBal = round2(item.totalDispatchBalance);
+      const poRecBal = round2(item.totalReceiveBalance);
+
       // Parent PO Summary Row
       const poEqualNote = item.isAllThreeEqual
-        ? ` (Reconciled: ${item.totalOrderQty} / ${item.totalReceivedQty} / ${item.totalDispatchQty})`
+        ? ` (Reconciled: ${formatQty2(poOrd)} / ${formatQty2(poRec)} / ${formatQty2(poDisp)})`
         : '';
 
       tableBody.push([
         {
           content: `${itemIdx + 1}. ${item.companyName}`,
           styles: { fontStyle: 'bold', fillColor: [241, 245, 249], textColor: [15, 23, 42] }
+        },
+        {
+          content: item.subcontractorName || '—',
+          styles: { fontStyle: 'bold', fillColor: [241, 245, 249], textColor: [51, 65, 85] }
         },
         {
           content: `PO: ${item.poNumber}\nStyle: ${item.styleNo}`,
@@ -160,33 +171,33 @@ export class StatementReportPdfService {
           styles: { fontStyle: 'bold', fillColor: [241, 245, 249], textColor: [31, 78, 121] }
         },
         {
-          content: `${item.totalOrderQty}`,
+          content: formatQty2(poOrd),
           styles: { fontStyle: 'bold', fillColor: [241, 245, 249], halign: 'right', textColor: [15, 23, 42] }
         },
         {
-          content: `${item.totalReceivedQty}`,
+          content: formatQty2(poRec),
           styles: { fontStyle: 'bold', fillColor: [241, 245, 249], halign: 'right', textColor: [15, 23, 42] }
         },
         {
-          content: `${item.totalDispatchQty}`,
+          content: formatQty2(poDisp),
           styles: { fontStyle: 'bold', fillColor: [241, 245, 249], halign: 'right', textColor: [15, 23, 42] }
         },
         {
-          content: `${item.totalDispatchBalance}`,
+          content: formatQty2(poDispBal),
           styles: {
             fontStyle: 'bold',
             fillColor: [241, 245, 249],
             halign: 'right',
-            textColor: item.totalDispatchBalance === 0 ? [22, 101, 52] : [180, 83, 9]
+            textColor: poDispBal === 0 ? [22, 101, 52] : [180, 83, 9]
           }
         },
         {
-          content: `${item.totalReceiveBalance}`,
+          content: formatQty2(poRecBal),
           styles: {
             fontStyle: 'bold',
             fillColor: [241, 245, 249],
             halign: 'right',
-            textColor: item.totalReceiveBalance === 0 ? [22, 101, 52] : [194, 65, 12]
+            textColor: poRecBal === 0 ? [22, 101, 52] : [194, 65, 12]
           }
         },
         {
@@ -202,35 +213,43 @@ export class StatementReportPdfService {
 
       // Subrows: Each Colour Line under this PO
       item.lines.forEach((line) => {
-        const lineEqualNote = line.isAllThreeEqual
-          ? `Equal (${line.orderQty} / ${line.receivedQty} / ${line.dispatchQty})`
-          : line.dispatchBalance === 0 && line.receiveBalance === 0
+        const lineOrd = round2(line.orderQty);
+        const lineRec = round2(line.receivedQty);
+        const lineDisp = round2(line.dispatchQty);
+        const lineDispBal = round2(line.dispatchBalance);
+        const lineRecBal = round2(line.receiveBalance);
+        const lineEqual = line.isAllThreeEqual || (lineOrd === lineRec && lineRec === lineDisp && lineOrd > 0);
+
+        const lineEqualNote = lineEqual
+          ? `Equal (${formatQty2(lineOrd)} / ${formatQty2(lineRec)} / ${formatQty2(lineDisp)})`
+          : lineDispBal === 0 && lineRecBal === 0
           ? 'Completed'
-          : line.dispatchBalance > 0
-          ? `Pending Dispatch (${line.dispatchBalance})`
+          : lineDispBal > 0
+          ? `Pending Dispatch (${formatQty2(lineDispBal)})`
           : 'Pending Inward';
 
         tableBody.push([
           { content: '', styles: { fillColor: [255, 255, 255] } }, // Indented Company
+          { content: '', styles: { fillColor: [255, 255, 255] } }, // Subcontractor
           { content: `— ${line.process}`, styles: { textColor: [100, 116, 139], fontSize: 7.5 } },
           { content: `• ${line.colourName} (${line.unit})`, styles: { fontStyle: 'bold', textColor: [30, 41, 59] } },
-          { content: `${line.orderQty}`, styles: { halign: 'right' } },
-          { content: `${line.receivedQty}`, styles: { halign: 'right', textColor: [31, 78, 121], fontStyle: 'bold' } },
-          { content: `${line.dispatchQty}`, styles: { halign: 'right', textColor: [5, 150, 105], fontStyle: 'bold' } },
+          { content: formatQty2(lineOrd), styles: { halign: 'right' } },
+          { content: formatQty2(lineRec), styles: { halign: 'right', textColor: [31, 78, 121], fontStyle: 'bold' } },
+          { content: formatQty2(lineDisp), styles: { halign: 'right', textColor: [5, 150, 105], fontStyle: 'bold' } },
           {
-            content: `${line.dispatchBalance}`,
+            content: formatQty2(lineDispBal),
             styles: {
               halign: 'right',
               fontStyle: 'bold',
-              textColor: line.dispatchBalance === 0 ? [22, 101, 52] : [180, 83, 9]
+              textColor: lineDispBal === 0 ? [22, 101, 52] : [180, 83, 9]
             }
           },
           {
-            content: `${line.receiveBalance}`,
+            content: formatQty2(lineRecBal),
             styles: {
               halign: 'right',
               fontStyle: 'bold',
-              textColor: line.receiveBalance === 0 ? [22, 101, 52] : [194, 65, 12]
+              textColor: lineRecBal === 0 ? [22, 101, 52] : [194, 65, 12]
             }
           },
           {
@@ -238,7 +257,7 @@ export class StatementReportPdfService {
             styles: {
               halign: 'center',
               fontSize: 7.5,
-              textColor: line.isAllThreeEqual ? [22, 101, 52] : [100, 116, 139]
+              textColor: lineEqual ? [22, 101, 52] : [100, 116, 139]
             }
           }
         ]);
@@ -246,16 +265,16 @@ export class StatementReportPdfService {
     });
 
     // Grand Totals Summary Row
-    const grandDispatchBal = grandInwardQty - grandDispatchQty;
-    const grandReceiveBal = grandOrderQty - grandInwardQty;
+    const grandDispatchBal = round2(grandInwardQty - grandDispatchQty);
+    const grandReceiveBal = round2(grandOrderQty - grandInwardQty);
 
     tableBody.push([
-      { content: 'GRAND TOTALS', colSpan: 3, styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'center' } },
-      { content: `${grandOrderQty}`, styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
-      { content: `${grandInwardQty}`, styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
-      { content: `${grandDispatchQty}`, styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
-      { content: `${grandDispatchBal}`, styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
-      { content: `${grandReceiveBal}`, styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
+      { content: 'GRAND TOTALS', colSpan: 4, styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'center' } },
+      { content: formatQty2(grandOrderQty), styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
+      { content: formatQty2(grandInwardQty), styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
+      { content: formatQty2(grandDispatchQty), styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
+      { content: formatQty2(grandDispatchBal), styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
+      { content: formatQty2(grandReceiveBal), styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
       { content: grandDispatchBal === 0 && grandReceiveBal === 0 ? 'Fully Reconciled' : 'Open Balance', styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'center' } }
     ]);
 
@@ -264,6 +283,7 @@ export class StatementReportPdfService {
       head: [
         [
           'Company Name',
+          'Subcontractor',
           'Style No / PO No',
           'Colours (Lines)',
           'Order Qty',
@@ -289,15 +309,16 @@ export class StatementReportPdfService {
         halign: 'center'
       },
       columnStyles: {
-        0: { cellWidth: 42 },
-        1: { cellWidth: 38 },
-        2: { cellWidth: 45 },
-        3: { cellWidth: 20, halign: 'right' },
-        4: { cellWidth: 24, halign: 'right' },
+        0: { cellWidth: 36 },
+        1: { cellWidth: 32 },
+        2: { cellWidth: 34 },
+        3: { cellWidth: 39 },
+        4: { cellWidth: 19, halign: 'right' },
         5: { cellWidth: 22, halign: 'right' },
-        6: { cellWidth: 26, halign: 'right' },
-        7: { cellWidth: 26, halign: 'right' },
-        8: { cellWidth: 34, halign: 'center' }
+        6: { cellWidth: 20, halign: 'right' },
+        7: { cellWidth: 22, halign: 'right' },
+        8: { cellWidth: 22, halign: 'right' },
+        9: { cellWidth: 31, halign: 'center' }
       },
       margin: { left: margin, right: margin, bottom: margin },
       didDrawPage: (data: any) => {

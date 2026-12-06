@@ -6,7 +6,7 @@ import {
   Percent,
   Ban
 } from 'lucide-react';
-import { formatCurrency } from '../../../utils/formatters';
+import { formatCurrency, formatQty2 } from '../../../utils/formatters';
 
 interface InvoiceTaxChoiceModalProps {
   isOpen: boolean;
@@ -67,7 +67,7 @@ export const InvoiceTaxChoiceModal: React.FC<InvoiceTaxChoiceModalProps> = ({
 
           <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-200/80">
             <span className="text-slate-600">
-              {items.length} Colour Line{items.length > 1 ? 's' : ''} ({totalQuantity.toLocaleString()} {items[0]?.unit || 'pcs'})
+              {items.length} Colour Line{items.length > 1 ? 's' : ''} ({formatQty2(totalQuantity, true)} {items[0]?.unit || 'pcs'})
             </span>
             <span className="font-bold text-slate-800">
               Taxable Subtotal: <span className="font-mono text-[#1F4E79]">{formatCurrency(subtotal)}</span>
