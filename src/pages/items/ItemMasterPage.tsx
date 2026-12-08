@@ -6,7 +6,9 @@ import {
   ItemType
 } from '../../types/item';
 import { ItemService } from '../../services/itemService';
+import { WarehouseService } from '../../services/warehouseService';
 import { ItemCategoryMasterService } from '../../services/itemCategoryMasterService';
+import { formatQty2 } from '../../utils/formatters';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { StatusChip } from '../../components/ui/StatusChip';
@@ -62,8 +64,10 @@ export const ItemMasterPage: React.FC = () => {
   const [columnFilters, setColumnFilters] = useState<{
     itemCode?: string;
     itemName?: string;
+    companyName?: string;
     categoryName?: string;
     baseUnit?: string;
+    currentStock?: string;
     minStock?: string;
     status?: string;
   }>({});
@@ -154,12 +158,24 @@ export const ItemMasterPage: React.FC = () => {
   const loadMasterData = useCallback(async () => {
     try {
       setLoading(true);
-      const [itemsRes, unitRes, catsRes] = await Promise.all([
+      const [itemsRes, unitRes, catsRes, stockList] = await Promise.all([
         ItemService.getItems({}, { page: 1, pageSize: 1000 }, isDemoMode),
         ItemService.getUnitsOfMeasure(isDemoMode),
-        ItemCategoryMasterService.getCategories()
+        ItemCategoryMasterService.getCategories(),
+        WarehouseService.getStockItems().catch(() => [])
       ]);
-      setItems(itemsRes.items || []);
+      const stockMap = new Map(stockList.map((s) => [s.itemId, s]));
+      const mergedItems = (itemsRes.items || []).map((it) => {
+        const ws = stockMap.get(it.id) || stockMap.get(it.itemId);
+        return ws
+          ? {
+              ...it,
+              currentStock: ws.availableStock,
+              defaultPurchaseRate: ws.averageRate ?? it.defaultPurchaseRate
+            }
+          : it;
+      });
+      setItems(mergedItems);
       setUnits(unitRes || []);
       if (catsRes && catsRes.length > 0) {
         setCategories(
@@ -255,6 +271,7 @@ export const ItemMasterPage: React.FC = () => {
         list = list.filter(
           (it) =>
             it.itemName?.toLowerCase().includes(q) ||
+            it.companyName?.toLowerCase().includes(q) ||
             it.itemCode?.toLowerCase().includes(q) ||
             it.categoryName?.toLowerCase().includes(q) ||
             it.description?.toLowerCase().includes(q) ||
@@ -280,6 +297,10 @@ export const ItemMasterPage: React.FC = () => {
         (i.description || '').toLowerCase().includes(q)
       );
     }
+    if (columnFilters.companyName) {
+      const q = columnFilters.companyName.toLowerCase();
+      list = list.filter((i) => (i.companyName || '').toLowerCase().includes(q));
+    }
     if (columnFilters.categoryName) {
       const q = columnFilters.categoryName.toLowerCase();
       list = list.filter((i) => (i.categoryName || '').toLowerCase().includes(q));
@@ -287,6 +308,10 @@ export const ItemMasterPage: React.FC = () => {
     if (columnFilters.baseUnit) {
       const q = columnFilters.baseUnit.toLowerCase();
       list = list.filter((i) => (i.baseUnit || '').toLowerCase().includes(q));
+    }
+    if (columnFilters.currentStock) {
+      const q = columnFilters.currentStock.toLowerCase();
+      list = list.filter((i) => String(i.currentStock ?? 0).toLowerCase().includes(q));
     }
     if (columnFilters.minStock) {
       const q = columnFilters.minStock.toLowerCase();
@@ -300,9 +325,9 @@ export const ItemMasterPage: React.FC = () => {
     // 3-state Sorting
     if (sortField && sortDirection !== 'normal') {
       list.sort((a, b) => {
-        if (sortField === 'minimumStockLevel') {
-          const numA = Number(a.minimumStockLevel ?? 0);
-          const numB = Number(b.minimumStockLevel ?? 0);
+        if (sortField === 'minimumStockLevel' || sortField === 'currentStock') {
+          const numA = Number((a as any)[sortField] ?? 0);
+          const numB = Number((b as any)[sortField] ?? 0);
           return sortDirection === 'asc' ? numA - numB : numB - numA;
         }
         const strA = String((a as any)[sortField] || '').toLowerCase();
@@ -489,6 +514,7 @@ export const ItemMasterPage: React.FC = () => {
               <option value="ALL">All Columns</option>
               <option value="itemCode">Item Code</option>
               <option value="itemName">Item Name</option>
+              <option value="companyName">Company Name</option>
               <option value="categoryName">Category</option>
               <option value="baseUnit">Base UOM</option>
               <option value="description">Description</option>
@@ -615,6 +641,17 @@ export const ItemMasterPage: React.FC = () => {
                         </div>
                       </th>
 
+                      {/* Company Name */}
+                      <th
+                        onClick={() => handleSort('companyName')}
+                        className="p-3.5 whitespace-nowrap cursor-pointer select-none hover:bg-slate-100 transition bg-slate-50"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span>Company Name</span>
+                          {renderSortIcon('companyName')}
+                        </div>
+                      </th>
+
                       {/* Category */}
                       <th
                         onClick={() => handleSort('categoryName')}
@@ -634,6 +671,17 @@ export const ItemMasterPage: React.FC = () => {
                         <div className="flex items-center justify-between gap-1.5">
                           <span>Base UOM</span>
                           {renderSortIcon('baseUnit')}
+                        </div>
+                      </th>
+
+                      {/* Current Stock */}
+                      <th
+                        onClick={() => handleSort('currentStock', true)}
+                        className="p-3.5 whitespace-nowrap cursor-pointer select-none hover:bg-slate-100 transition bg-slate-50"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span>Current Qty</span>
+                          {renderSortIcon('currentStock')}
                         </div>
                       </th>
 
@@ -688,6 +736,17 @@ export const ItemMasterPage: React.FC = () => {
                           />
                         </th>
 
+                        {/* Company Name */}
+                        <th className="p-1.5">
+                          <input
+                            type="text"
+                            placeholder="Filter company..."
+                            value={columnFilters.companyName || ''}
+                            onChange={(e) => handleColumnFilterChange('companyName', e.target.value)}
+                            className="w-full px-2 py-1 text-[11px] bg-white border border-slate-200 rounded font-normal text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                          />
+                        </th>
+
                         {/* Category */}
                         <th className="p-1.5">
                           <input
@@ -706,6 +765,17 @@ export const ItemMasterPage: React.FC = () => {
                             placeholder="Filter UOM..."
                             value={columnFilters.baseUnit || ''}
                             onChange={(e) => handleColumnFilterChange('baseUnit', e.target.value)}
+                            className="w-full px-2 py-1 text-[11px] bg-white border border-slate-200 rounded font-normal text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                          />
+                        </th>
+
+                        {/* Current Stock */}
+                        <th className="p-1.5">
+                          <input
+                            type="text"
+                            placeholder="Filter current..."
+                            value={columnFilters.currentStock || ''}
+                            onChange={(e) => handleColumnFilterChange('currentStock', e.target.value)}
                             className="w-full px-2 py-1 text-[11px] bg-white border border-slate-200 rounded font-normal text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
                           />
                         </th>
@@ -751,14 +821,14 @@ export const ItemMasterPage: React.FC = () => {
                   <tbody className="divide-y divide-slate-200">
                     {loading ? (
                       <tr>
-                        <td colSpan={7} className="py-16 text-center text-xs text-slate-400">
+                        <td colSpan={9} className="py-16 text-center text-xs text-slate-400">
                           <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-400" />
                           Loading master catalogue items...
                         </td>
                       </tr>
                     ) : filteredItems.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-16 text-center text-xs text-slate-500">
+                        <td colSpan={9} className="py-16 text-center text-xs text-slate-500">
                           <div className="max-w-xs mx-auto space-y-2">
                             <Package className="w-10 h-10 text-slate-300 mx-auto mb-2" />
                             <p className="font-semibold text-slate-700">No master items found</p>
@@ -794,6 +864,13 @@ export const ItemMasterPage: React.FC = () => {
                             )}
                           </td>
 
+                          {/* Company Name */}
+                          <td className="p-3.5 whitespace-nowrap">
+                            <span className="text-xs text-slate-700 font-medium">
+                              {item.companyName || '—'}
+                            </span>
+                          </td>
+
                           {/* Category */}
                           <td className="p-3.5 whitespace-nowrap">
                             <span className="text-xs text-slate-700 font-medium">
@@ -805,6 +882,19 @@ export const ItemMasterPage: React.FC = () => {
                           <td className="p-3.5 whitespace-nowrap">
                             <span className="font-mono font-bold text-slate-800 text-xs uppercase">
                               {item.baseUnit}
+                            </span>
+                          </td>
+
+                          {/* Current Qty */}
+                          <td className="p-3.5 whitespace-nowrap">
+                            <span
+                              className={`text-xs font-mono font-bold ${
+                                (item.currentStock || 0) <= (item.minimumStockLevel || 0) && (item.minimumStockLevel || 0) > 0
+                                  ? 'text-rose-600'
+                                  : 'text-emerald-700'
+                              }`}
+                            >
+                              {formatQty2(item.currentStock ?? 0, true)} {item.baseUnit}
                             </span>
                           </td>
 
@@ -879,7 +969,7 @@ export const ItemMasterPage: React.FC = () => {
                   </tbody>
                   <TableTotalsFooter
                     cells={[
-                      { colSpan: 6, label: `Total (${filteredItems.length} Items)`, isTotal: true },
+                      { colSpan: 8, label: `Total (${filteredItems.length} Items)`, isTotal: true },
                       { content: '—', align: 'right', className: 'pr-12' }
                     ]}
                   />

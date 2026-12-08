@@ -100,6 +100,12 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                 <span className="font-bold text-[#1F4E79] tracking-wider font-mono">{item.itemCode}</span>
                 <span>•</span>
                 <span>{item.categoryName}</span>
+                {item.companyName && (
+                  <>
+                    <span>•</span>
+                    <span className="text-slate-700 font-semibold">{item.companyName}</span>
+                  </>
+                )}
                 {item.storageLocation && (
                   <>
                     <span>•</span>

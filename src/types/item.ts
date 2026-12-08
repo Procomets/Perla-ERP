@@ -100,6 +100,7 @@ export interface MasterItem {
   itemId: string;
   itemCode: string;
   itemName: string;
+  companyName?: string;
   categoryId: string;
   categoryName: string;
   subcategoryId?: string;

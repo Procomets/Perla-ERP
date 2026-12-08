@@ -99,8 +99,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const [categoryId, setCategoryId] = useState<string>('');
   const [itemCode, setItemCode] = useState<string>('');
   const [itemName, setItemName] = useState<string>('');
+  const [companyName, setCompanyName] = useState<string>('');
   const [baseUnit, setBaseUnit] = useState<string>('kg');
   // Number field rule: no default 0 in place, keep it empty!
+  const [currentStock, setCurrentStock] = useState<string>('');
   const [minimumStockLevel, setMinimumStockLevel] = useState<string>('');
   const [avgCost, setAvgCost] = useState<string>('');
   const [status, setStatus] = useState<'active' | 'inactive'>('active');
@@ -212,7 +214,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       setCategoryId(initialItem.categoryId || '');
       setItemCode(initialItem.itemCode || '');
       setItemName(initialItem.itemName || '');
+      setCompanyName(initialItem.companyName || '');
       setBaseUnit(initialItem.baseUnit || 'kg');
+      setCurrentStock(initialItem.currentStock !== undefined && initialItem.currentStock !== null ? String(initialItem.currentStock) : '');
       setMinimumStockLevel(initialItem.minimumStockLevel !== undefined ? String(initialItem.minimumStockLevel) : '');
       setAvgCost(initialItem.defaultPurchaseRate !== undefined && initialItem.defaultPurchaseRate !== null ? String(initialItem.defaultPurchaseRate) : '');
       setStatus(initialItem.status || 'active');
@@ -221,7 +225,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     } else {
       // Create Mode
       setItemName('');
+      setCompanyName('');
       setDescription('');
+      setCurrentStock('');
       setMinimumStockLevel(''); // Keep empty, no default 0!
       setAvgCost('');
       setStatus('active');
@@ -360,6 +366,8 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
       const targetCat = selectedCategory || selectableCategories[0];
       const derivedType = inferItemType(targetCat?.categoryName || '', targetCat?.categoryCode || '');
+      const parsedCurrentStock = currentStock.trim() === '' ? 0 : Number(currentStock);
+      const safeCurrentStock = isNaN(parsedCurrentStock) || parsedCurrentStock < 0 ? 0 : parsedCurrentStock;
       const parsedMinStock = minimumStockLevel.trim() === '' ? 0 : Number(minimumStockLevel);
       const parsedAvgCost = avgCost.trim() === '' ? 0 : Number(avgCost);
       const safeAvgCost = isNaN(parsedAvgCost) ? 0 : parsedAvgCost;
@@ -367,6 +375,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       const payload: Partial<MasterItem> = {
         itemCode: itemCode.trim().toUpperCase(),
         itemName: itemName.trim(),
+        companyName: companyName.trim(),
         categoryId: targetCat ? (targetCat.categoryId || targetCat.id) : categoryId,
         categoryName: targetCat ? targetCat.categoryName : 'General',
         itemType: derivedType,
@@ -375,6 +384,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         baseUnitId: `uom_${baseUnit.toLowerCase().trim()}`,
         baseUnit: baseUnit.trim(),
         baseUnitSymbol: baseUnit.trim(),
+        currentStock: safeCurrentStock,
         defaultPurchaseRate: safeAvgCost,
         ...(!isEditing || safeAvgCost !== Number(initialItem?.defaultPurchaseRate ?? 0)
           ? { initialPurchaseRate: safeAvgCost }
@@ -617,23 +627,59 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           </div>
         </div>
 
-        {/* 3. Full Item / Material Name */}
-        <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-            Full Item / Material Name <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="text"
-            value={itemName}
-            onChange={(e) => setItemName(e.target.value)}
-            placeholder={getPlaceholderForCategory(selectedCategory?.categoryName || '', selectedCategory?.categoryCode || '')}
-            required
-            className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1F4E79] focus:border-[#1F4E79] transition shadow-2xs"
-          />
+        {/* 3. Full Item / Material Name & Company Name */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+              Full Item / Material Name <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              value={itemName}
+              onChange={(e) => setItemName(e.target.value)}
+              placeholder={getPlaceholderForCategory(selectedCategory?.categoryName || '', selectedCategory?.categoryCode || '')}
+              required
+              className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1F4E79] focus:border-[#1F4E79] transition shadow-2xs"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+              Company Name
+            </label>
+            <input
+              type="text"
+              value={companyName}
+              onChange={(e) => setCompanyName(e.target.value)}
+              placeholder="e.g. Brand / Manufacturer / Company name"
+              className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1F4E79] focus:border-[#1F4E79] transition shadow-2xs"
+            />
+          </div>
         </div>
 
-        {/* 4. Min Stock (Alert Level) & Avg Cost */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* 4. Current Material Quantity, Min Stock (Alert Level) & Avg Cost */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+              Current Material Qty ({baseUnit || 'unit'})
+            </label>
+            <div className="flex items-center">
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={currentStock}
+                onChange={(e) => setCurrentStock(e.target.value)}
+                placeholder="0"
+                className="w-full h-11 bg-white border border-slate-300 rounded-l-xl px-3 text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1F4E79] focus:border-[#1F4E79] transition shadow-2xs"
+              />
+              <span className="h-11 px-2.5 flex items-center bg-slate-100 border border-l-0 border-slate-300 rounded-r-xl text-[11px] font-bold uppercase text-slate-600 shrink-0">
+                {baseUnit || 'kg'}
+              </span>
+            </div>
+            <div className="text-[10px] text-slate-400">Available quantity synced with warehouse stock.</div>
+          </div>
+
           <div className="space-y-1.5">
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
               Min Stock (Alert Level)
@@ -655,7 +701,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               Avg Cost (₹ / {baseUnit || 'unit'})
             </label>
             <div className="flex items-center">
-              <span className="h-11 px-3.5 flex items-center bg-slate-100 border border-r-0 border-slate-300 rounded-l-xl text-xs font-bold text-slate-500">
+              <span className="h-11 px-3 flex items-center bg-slate-100 border border-r-0 border-slate-300 rounded-l-xl text-xs font-bold text-slate-500">
                 ₹
               </span>
               <input
@@ -665,7 +711,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 value={avgCost}
                 onChange={(e) => setAvgCost(e.target.value)}
                 placeholder="0.00"
-                className="w-full h-11 bg-white border border-slate-300 rounded-r-xl px-3.5 text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1F4E79] focus:border-[#1F4E79] transition shadow-2xs"
+                className="w-full h-11 bg-white border border-slate-300 rounded-r-xl px-3 text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1F4E79] focus:border-[#1F4E79] transition shadow-2xs"
               />
             </div>
             <div className="text-[10px] text-slate-400">Default warehouse average cost per {baseUnit || 'unit'}.</div>

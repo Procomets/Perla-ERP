@@ -288,11 +288,13 @@ export class ItemService {
       throw new Error(`Item Code '${itemCode}' already exists. Please choose a unique code.`);
     }
 
+    const trimmedCompanyName = itemData.companyName?.trim() || '';
     const newItem: MasterItem = {
       id: itemId,
       itemId,
       itemCode,
       itemName: itemData.itemName.trim(),
+      ...(trimmedCompanyName ? { companyName: trimmedCompanyName } : {}),
       categoryId: itemData.categoryId,
       categoryName: itemData.categoryName || 'General',
       subcategoryId: itemData.subcategoryId || undefined,
@@ -335,6 +337,9 @@ export class ItemService {
         chemicalCode: itemCode,
         chemicalName: newItem.itemName,
         chemicalDisplayName: itemData.chemicalDetails.chemicalDisplayName || newItem.itemName,
+        ...(trimmedCompanyName && !itemData.chemicalDetails.manufacturer
+          ? { manufacturer: trimmedCompanyName }
+          : {}),
         active: itemData.status !== 'inactive',
         createdAt: now,
         updatedAt: now
@@ -347,8 +352,38 @@ export class ItemService {
         if (newItem.chemicalDetails) {
           await setDoc(doc(db, 'chemical_details', itemId), newItem.chemicalDetails);
         }
+        const initialQty = Number(newItem.currentStock || 0);
+        const initialRate = Number(newItem.defaultPurchaseRate || 0);
+        await setDoc(
+          doc(db, 'warehouse_stock', `stock_${itemId}`),
+          {
+            id: `stock_${itemId}`,
+            itemId,
+            itemCode: newItem.itemCode,
+            itemName: newItem.itemName,
+            companyName: newItem.companyName || '',
+            categoryId: newItem.categoryId,
+            categoryName: newItem.categoryName,
+            baseUnit: newItem.baseUnit,
+            availableStock: initialQty,
+            averageRate: initialRate,
+            totalValue: Math.round(initialQty * initialRate * 100) / 100,
+            minimumStockLevel: Number(newItem.minimumStockLevel || 0),
+            reorderLevel: Number(newItem.reorderLevel || newItem.minimumStockLevel || 0),
+            updatedAt: now,
+            updatedBy: user.displayName || 'Authorized User'
+          },
+          { merge: true }
+        );
       } catch (err) {
         console.warn('Failed to save item to Firestore:', err);
+      }
+    }
+    if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+      try {
+        window.localStorage.removeItem('perla_warehouse_stock');
+      } catch {
+        // ignore
       }
     }
 
@@ -402,6 +437,7 @@ export class ItemService {
     const updated: MasterItem = {
       ...existing,
       ...updates,
+      ...(updates.companyName !== undefined ? { companyName: updates.companyName.trim() } : {}),
       updatedBy: user.uid,
       updatedByName: user.displayName || 'Authorized User',
       updatedAt: now
@@ -422,22 +458,40 @@ export class ItemService {
         if (updated.chemicalDetails) {
           await setDoc(doc(db, 'chemical_details', itemId), updated.chemicalDetails, { merge: true });
         }
-        // Keep warehouse_stock baseUnit & minimumStockLevel aligned with Item Master edits
-        await setDoc(
-          doc(db, 'warehouse_stock', `stock_${itemId}`),
-          {
-            itemCode: updated.itemCode,
-            itemName: updated.itemName,
-            categoryId: updated.categoryId,
-            categoryName: updated.categoryName,
-            baseUnit: updated.baseUnit,
-            minimumStockLevel: Number(updated.minimumStockLevel || 0),
-            updatedAt: now
-          },
-          { merge: true }
-        );
+        // Keep warehouse_stock aligned with Item Master edits
+        const stockRef = doc(db, 'warehouse_stock', `stock_${itemId}`);
+        const stockPayload: Record<string, any> = {
+          id: `stock_${itemId}`,
+          itemId,
+          itemCode: updated.itemCode,
+          itemName: updated.itemName,
+          companyName: updated.companyName || '',
+          categoryId: updated.categoryId,
+          categoryName: updated.categoryName,
+          baseUnit: updated.baseUnit,
+          minimumStockLevel: Number(updated.minimumStockLevel || 0),
+          updatedAt: now
+        };
+        if (updates.currentStock !== undefined) {
+          const nextStock = Math.max(0, Number(updated.currentStock || 0));
+          const existingStockSnap = await getDoc(stockRef);
+          const effectiveAvgRate = existingStockSnap.exists() && existingStockSnap.data()?.averageRate !== undefined
+            ? Number(existingStockSnap.data()?.averageRate || 0)
+            : Number(updated.defaultPurchaseRate || 0);
+          stockPayload.availableStock = nextStock;
+          stockPayload.totalValue = Math.round(nextStock * effectiveAvgRate * 100) / 100;
+          stockPayload.updatedBy = user.displayName || 'Authorized User';
+        }
+        await setDoc(stockRef, stockPayload, { merge: true });
       } catch (err) {
         console.warn('Failed to update item in Firestore:', err);
+      }
+    }
+    if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+      try {
+        window.localStorage.removeItem('perla_warehouse_stock');
+      } catch {
+        // ignore
       }
     }
 
