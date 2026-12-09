@@ -17,6 +17,11 @@ import { OutwardService } from '../../services/outwardService';
 import { InvoiceService } from '../../services/invoiceService';
 import { MachineMasterService } from '../../services/machineMasterService';
 import { MachineItem } from '../../types/machineMaster';
+import { OperatorMasterService } from '../../services/operatorMasterService';
+import { OperatorMasterEntry } from '../../types/operatorMaster';
+import { ChemicalRecipeService } from '../../services/chemicalRecipeService';
+import { ChemicalRecipe } from '../../types/chemicalRecipe';
+import { ProcessEntryPdfService } from '../../services/processEntryPdfService';
 import {
   convertQuantity,
   convertRate,
@@ -25,7 +30,10 @@ import {
   UnitOption
 } from '../../utils/unitConversion';
 import { Modal } from '../../components/ui/Modal';
+import { ValidationToast } from '../../components/ui/ValidationToast';
+import { SearchableSelect, SelectOption, SelectOptionGroup } from '../inward/components/SearchableSelect';
 import { ProcessEntryReport } from './components/ProcessEntryReport';
+import { RawWoodReport } from '../rawWood/components/RawWoodReport';
 import { LoadingOverlay } from '../../components/ui/LoadingOverlay';
 import {
   TableMaximizeWrapper,
@@ -60,9 +68,57 @@ import {
   Check,
   Calendar,
   Layers,
-  Factory
+  Factory,
+  Droplets,
+  AlertTriangle,
+  Timer,
+  Download,
+  Pencil
 } from 'lucide-react';
 import ExcelJS from 'exceljs';
+
+const calculateMachineRunDuration = (
+  startTime: string,
+  endTime: string
+): { hours: number; label: string } | null => {
+  if (!startTime || !endTime) return null;
+  const [sh, sm] = startTime.split(':').map(Number);
+  const [eh, em] = endTime.split(':').map(Number);
+  if ([sh, sm, eh, em].some((n) => Number.isNaN(n))) return null;
+  let diffMinutes = eh * 60 + em - (sh * 60 + sm);
+  if (diffMinutes < 0) {
+    diffMinutes += 24 * 60;
+  }
+  const hrs = Math.floor(diffMinutes / 60);
+  const mins = diffMinutes % 60;
+  const decimalHrs = Math.round((diffMinutes / 60) * 100) / 100;
+  const label = `${hrs} hr${hrs !== 1 ? 's' : ''} ${mins} min${mins !== 1 ? 's' : ''} (${decimalHrs.toFixed(2)} hrs)`;
+  return { hours: decimalHrs, label };
+};
+
+const generateNextProcessId = (dateStr: string, existingEntries: ChemicalEntryRecord[]): string => {
+  const parsed = dateStr ? new Date(dateStr) : new Date();
+  const validDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const month = validDate.getMonth() + 1;
+  const year = validDate.getFullYear();
+  const fyStart = month >= 4 ? year : year - 1;
+  const fyEnd = (fyStart + 1) % 100;
+  const fyLabel = `${fyStart}-${String(fyEnd).padStart(2, '0')}`;
+  const prefix = `LOT/${fyLabel}/`;
+
+  let maxSeq = 0;
+  existingEntries.forEach((entry) => {
+    const pid = (entry.processId || '').trim();
+    if (pid.startsWith(prefix)) {
+      const seqPart = parseInt(pid.slice(prefix.length), 10);
+      if (!Number.isNaN(seqPart) && seqPart > maxSeq) {
+        maxSeq = seqPart;
+      }
+    }
+  });
+
+  return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
+};
 
 interface SearchableChemicalSelectProps {
   value: string;
@@ -425,13 +481,18 @@ export type ProcessEntrySearchColumn =
   | 'process'
   | 'status';
 
-const ChemicalEntryContent: React.FC = () => {
+const ChemicalEntryContent: React.FC<{ moduleMode?: 'chemical' | 'wood' }> = ({
+  moduleMode = 'chemical'
+}) => {
   const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
-  const isEditLocked = isModuleEditLocked('chemical');
-  const isDeleteLocked = isModuleDeleteLocked('chemical');
+  const permId = moduleMode === 'wood' ? 'raw-wood' : 'chemical';
+  const isEditLocked = isModuleEditLocked(permId);
+  const isDeleteLocked = isModuleDeleteLocked(permId);
 
-  // Active section: 'chemical' for Chemical Process Entry, 'wood' for Raw Wood Usage, 'report' for Process Report
-  const [activeSection, setActiveSection] = useState<'chemical' | 'wood' | 'report'>('chemical');
+  // Active view: 'records' (for current moduleMode) or 'report' (dedicated report generation)
+  const [activeView, setActiveView] = useState<'records' | 'report'>('records');
+  const activeSection: 'chemical' | 'wood' | 'report' =
+    activeView === 'report' ? 'report' : moduleMode;
 
   // Live Data State
   const [entries, setEntries] = useState<ChemicalEntryRecord[]>([]);
@@ -485,30 +546,40 @@ const ChemicalEntryContent: React.FC = () => {
   const [consumptionQuantity, setConsumptionQuantity] = useState<number | ''>('');
   const [consumptionRate, setConsumptionRate] = useState<number | ''>('');
   const [consumptionUnit, setConsumptionUnit] = useState('kg');
-  const [consumptionProcessType, setConsumptionProcessType] = useState('Dyeing');
+  const [consumptionProcessType, setConsumptionProcessType] = useState('Washing');
   const [consumptionMachineNo, setConsumptionMachineNo] = useState('');
-  const [consumptionStartTime, setConsumptionStartTime] = useState('09:00');
-  const [consumptionEndTime, setConsumptionEndTime] = useState('11:00');
+  const [consumptionStartTime, setConsumptionStartTime] = useState('');
+  const [consumptionEndTime, setConsumptionEndTime] = useState('');
   const [consumptionOperatorName, setConsumptionOperatorName] = useState('');
   const [consumptionRemarks, setConsumptionRemarks] = useState('');
+  const [consumptionCompanyName, setConsumptionCompanyName] = useState('');
   const [consumptionPoId, setConsumptionPoId] = useState('');
   const [consumptionColourBlocks, setConsumptionColourBlocks] = useState<
     {
       id: string;
       poLineId: string;
+      processQty: number | '';
+      waterLines?: {
+        id: string;
+        stage: string;
+        quantity: number | '';
+        unit: string;
+        litres: number;
+      }[];
       chemicalLines: {
         id: string;
         itemId: string;
         quantity: number | '';
         unit: string;
         rate: number | '';
+        isTaken?: boolean;
       }[];
     }[]
   >([]);
   const [consumptionSubmitting, setConsumptionSubmitting] = useState(false);
   const [consumptionError, setConsumptionError] = useState<string | null>(null);
 
-  // Process Entry Drafts (persisted in localStorage so operator can edit End Time & add chemicals before finalizing)
+  // Process Entry Drafts (persisted in localStorage so operator enters Closing Time once batch finishes)
   interface ChemicalProcessDraft {
     id: string;
     date: string;
@@ -517,17 +588,27 @@ const ChemicalEntryContent: React.FC = () => {
     operatorName: string;
     startTime: string;
     endTime: string;
+    companyName?: string;
     poId: string;
     remarks: string;
     colourBlocks: {
       id: string;
       poLineId: string;
+      processQty?: number | '';
+      waterLines?: {
+        id: string;
+        stage: string;
+        quantity: number | '';
+        unit: string;
+        litres: number;
+      }[];
       chemicalLines: {
         id: string;
         itemId: string;
         quantity: number | '';
         unit: string;
         rate: number | '';
+        isTaken?: boolean;
       }[];
     }[];
     updatedAt: string;
@@ -545,6 +626,7 @@ const ChemicalEntryContent: React.FC = () => {
     return [];
   });
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [draftModalMode, setDraftModalMode] = useState<'closing' | 'edit'>('closing');
 
   const saveProcessDrafts = (next: ChemicalProcessDraft[]) => {
     setProcessDrafts(next);
@@ -605,9 +687,24 @@ const ChemicalEntryContent: React.FC = () => {
   const [woodRemarks, setWoodRemarks] = useState('');
   const [woodSubmitting, setWoodSubmitting] = useState(false);
   const [woodError, setWoodError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  // Machine Master State
+  const activeToastErrors = useMemo(() => {
+    const list: string[] = [];
+    if (consumptionError) list.push(consumptionError);
+    if (woodError) list.push(woodError);
+    if (purchaseError) list.push(purchaseError);
+    if (actionError) list.push(actionError);
+    return list;
+  }, [consumptionError, woodError, purchaseError, actionError]);
+
+  // Machine Master, Operator Master & Recipe State
   const [machines, setMachines] = useState<MachineItem[]>([]);
+  const [operators, setOperators] = useState<OperatorMasterEntry[]>([]);
+  const [inlineOperatorTarget, setInlineOperatorTarget] = useState<'consumption' | 'wood' | null>(null);
+  const [newOperatorInlineName, setNewOperatorInlineName] = useState('');
+  const [savingOperatorInline, setSavingOperatorInline] = useState(false);
+  const [recipes, setRecipes] = useState<ChemicalRecipe[]>([]);
   const [isCustomConsumptionMachine, setIsCustomConsumptionMachine] = useState(false);
   const [isCustomWoodBoiler, setIsCustomWoodBoiler] = useState(false);
 
@@ -642,29 +739,16 @@ const ChemicalEntryContent: React.FC = () => {
     );
   }, [activeMachines, woodBoilerNo]);
 
-  // Matching process machines for Chemical Consumption
+  // Matching process machines for Chemical Consumption (Washing / Drying)
   const matchingProcessMachines = useMemo(() => {
     const stage = (consumptionProcessType || '').toLowerCase();
     return activeMachines.filter((m) => {
       const pType = (m.processType || '').toLowerCase();
       const mName = (m.name || '').toLowerCase();
-      if (stage.includes('dye')) return pType === 'dyeing' || mName.includes('dye');
-      if (
-        stage.includes('wash') ||
-        stage.includes('enzyme') ||
-        stage.includes('scour') ||
-        stage.includes('bleach') ||
-        stage.includes('soften')
-      ) {
-        return pType === 'washing' || mName.includes('wash') || mName.includes('hydro');
+      if (stage.includes('dry')) {
+        return pType === 'drying' || mName.includes('dry') || mName.includes('tumbler') || mName.includes('hydro');
       }
-      if (stage.includes('boiler') || stage.includes('utility')) {
-        return pType === 'boiler' || mName.includes('boiler');
-      }
-      if (stage.includes('finish')) {
-        return pType === 'finishing' || mName.includes('finish') || mName.includes('stenter');
-      }
-      return pType === stage;
+      return pType === 'washing' || mName.includes('wash') || mName.includes('hydro');
     });
   }, [activeMachines, consumptionProcessType]);
 
@@ -702,7 +786,9 @@ const ChemicalEntryContent: React.FC = () => {
         fetchedInwardsRes,
         fetchedOutwards,
         fetchedInvoicesRes,
-        fetchedMachines
+        fetchedMachines,
+        fetchedOperators,
+        fetchedRecipes
       ] = await Promise.all([
         ChemicalEntryService.getChemicalEntries(),
         ChemicalEntryService.getChemicalItems(),
@@ -712,7 +798,9 @@ const ChemicalEntryContent: React.FC = () => {
         InwardService.getInwardEntries({}, { page: 1, pageSize: 1000 }, false).catch(() => ({ inwards: [] as InwardEntry[] })),
         OutwardService.getAllPostedOutwards(false).catch(() => [] as OutwardEntry[]),
         InvoiceService.getInvoices({}, { page: 1, pageSize: 1000 }, false).catch(() => ({ invoices: [] as Invoice[] })),
-        MachineMasterService.getMachines().catch(() => [])
+        MachineMasterService.getMachines().catch(() => []),
+        OperatorMasterService.getOperators().catch(() => []),
+        ChemicalRecipeService.getRecipes().catch(() => [] as ChemicalRecipe[])
       ]);
 
       setEntries(fetchedEntries);
@@ -724,6 +812,8 @@ const ChemicalEntryContent: React.FC = () => {
       setOutwardEntries(fetchedOutwards || []);
       setInvoices(fetchedInvoicesRes.invoices || []);
       setMachines(fetchedMachines);
+      setOperators(fetchedOperators);
+      setRecipes(fetchedRecipes);
     } catch (err) {
       console.error('Failed to load process entries data:', err);
     } finally {
@@ -739,8 +829,12 @@ const ChemicalEntryContent: React.FC = () => {
         setMachines(list);
       }
     });
+    const unsubOperators = OperatorMasterService.subscribeOperators((list) => {
+      setOperators(list);
+    });
     return () => {
       unsubMachines();
+      unsubOperators();
     };
   }, []);
 
@@ -1068,11 +1162,23 @@ const ChemicalEntryContent: React.FC = () => {
 
     const woodPrimaryUnit = woodItems.length > 0 ? woodItems[0].baseUnit || 't' : 't';
 
+    const purchaseProcessKeys = new Set<string>();
+    const consumptionProcessKeys = new Set<string>();
+    chemicalEntries.forEach((e) => {
+      const key = e.processId || e.processBatchId || e.entryNumber || e.id;
+      if (e.entryType === 'Purchase') {
+        purchaseProcessKeys.add(key);
+      } else if (e.entryType === 'Consumption') {
+        consumptionProcessKeys.add(key);
+      }
+    });
+    const allProcessKeys = new Set([...purchaseProcessKeys, ...consumptionProcessKeys]);
+
     return {
-      // Chemical tab stats
-      chemicalTotalEntries: chemicalEntries.length,
-      chemicalPurchasesCount: chemicalEntries.filter((e) => e.entryType === 'Purchase').length,
-      chemicalConsumptionsCount: chemicalEntries.filter((e) => e.entryType === 'Consumption').length,
+      // Chemical tab stats (counted by unique Process ID / Lot)
+      chemicalTotalEntries: allProcessKeys.size,
+      chemicalPurchasesCount: purchaseProcessKeys.size,
+      chemicalConsumptionsCount: consumptionProcessKeys.size,
       chemicalConsumedQty,
       chemicalConsumedAmount,
       activeChemicalsCount: chemicals.length,
@@ -1176,28 +1282,32 @@ const ChemicalEntryContent: React.FC = () => {
       itemId: firstChem?.id || firstChem?.itemId || '',
       quantity: '' as number | '',
       unit: firstChem?.baseUnit || 'kg',
-      rate: (initRate > 0 ? initRate : '') as number | ''
+      rate: (initRate > 0 ? initRate : '') as number | '',
+      isTaken: false
     };
   };
 
-  const createEmptyColourBlock = (poLineId: string = '') => ({
+  const createEmptyColourBlock = (poLineId: string = '', processQty: number | '' = '') => ({
     id: `cb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     poLineId,
+    processQty,
     chemicalLines: [createEmptyChemLine()]
   });
 
-  // Silently refresh PO / Inward / Outward / Invoice lists so dropdown reflects latest dispatches & billing
+  // Silently refresh PO / Inward / Outward / Invoice / Recipe lists so dropdown reflects latest state
   const refreshConsumptionContextData = () => {
     Promise.all([
       ChemicalEntryService.getPurchaseOrders().catch(() => null),
       InwardService.getInwardEntries({}, { page: 1, pageSize: 1000 }, false).catch(() => null),
       OutwardService.getAllPostedOutwards(false).catch(() => null),
-      InvoiceService.getInvoices({}, { page: 1, pageSize: 1000 }, false).catch(() => null)
-    ]).then(([posRes, inwRes, outRes, invRes]) => {
+      InvoiceService.getInvoices({}, { page: 1, pageSize: 1000 }, false).catch(() => null),
+      ChemicalRecipeService.getRecipes().catch(() => null)
+    ]).then(([posRes, inwRes, outRes, invRes, recipesRes]) => {
       if (posRes) setPurchaseOrders(posRes);
       if (inwRes?.inwards) setInwardEntries(inwRes.inwards);
       if (outRes) setOutwardEntries(outRes);
       if (invRes?.invoices) setInvoices(invRes.invoices);
+      if (recipesRes) setRecipes(recipesRes);
     });
   };
 
@@ -1209,44 +1319,104 @@ const ChemicalEntryContent: React.FC = () => {
     const initRate = firstChem?.defaultPurchaseRate || 0;
     setConsumptionRate(initRate > 0 ? initRate : '');
     setConsumptionQuantity('');
-    setConsumptionProcessType('Dyeing');
-    const initialMach = activeMachines.find((m) => (m.processType || '').toLowerCase() === 'dyeing') || activeMachines[0];
+    setConsumptionProcessType('Washing');
+    const initialMach =
+      activeMachines.find(
+        (m) =>
+          (m.processType || '').toLowerCase() === 'washing' ||
+          (m.name || '').toLowerCase().includes('wash')
+      ) || activeMachines[0];
     setConsumptionMachineNo(initialMach ? `${initialMach.machineId} - ${initialMach.name}` : '');
     setIsCustomConsumptionMachine(false);
-    setConsumptionStartTime('');
+    const now = new Date();
+    const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    setConsumptionStartTime(currentHHMM);
     setConsumptionEndTime('');
     setConsumptionOperatorName('');
+    setInlineOperatorTarget(null);
+    setNewOperatorInlineName('');
     setConsumptionRemarks('');
+    setConsumptionCompanyName('');
     setConsumptionPoId('');
-    setConsumptionColourBlocks([createEmptyColourBlock('')]);
+    setConsumptionColourBlocks([]);
     setEditingDraftId(null);
+    setDraftModalMode('closing');
     setConsumptionError(null);
     setIsConsumptionModalOpen(true);
     refreshConsumptionContextData();
   };
 
-  const handleOpenDraft = (draft: ChemicalProcessDraft) => {
+  const handleOpenDraft = (draft: ChemicalProcessDraft, mode: 'closing' | 'edit' = 'closing') => {
     setConsumptionDate(draft.date || new Date().toISOString().split('T')[0]);
-    setConsumptionProcessType(draft.processType || 'Dyeing');
+    const stageNorm = (draft.processType || '').toLowerCase().includes('dry') ? 'Drying' : 'Washing';
+    setConsumptionProcessType(stageNorm);
     setConsumptionMachineNo(draft.machineNo || '');
     setIsCustomConsumptionMachine(false);
     setConsumptionOperatorName(draft.operatorName || '');
+    setInlineOperatorTarget(null);
+    setNewOperatorInlineName('');
     setConsumptionStartTime(draft.startTime || '');
     setConsumptionEndTime(draft.endTime || '');
+    const draftPo = purchaseOrders.find((p) => p.id === draft.poId || p.poId === draft.poId);
+    setConsumptionCompanyName(
+      draft.companyName || draftPo?.customerName || draftPo?.customerCompanyNameSnapshot || ''
+    );
     setConsumptionPoId(draft.poId || '');
     setConsumptionRemarks(draft.remarks || '');
     setConsumptionColourBlocks(
       draft.colourBlocks && draft.colourBlocks.length > 0
-        ? draft.colourBlocks
-        : [createEmptyColourBlock('')]
+        ? draft.colourBlocks.map((cb) => ({
+            ...cb,
+            processQty: cb.processQty ?? '',
+            chemicalLines: (cb.chemicalLines || []).map((cl) => ({
+              ...cl,
+              isTaken: cl.isTaken ?? true
+            }))
+          }))
+        : []
     );
     setEditingDraftId(draft.id);
+    setDraftModalMode(mode);
     setConsumptionError(null);
     setIsConsumptionModalOpen(true);
     refreshConsumptionContextData();
   };
 
   const handleSaveAsDraft = () => {
+    if (!consumptionDate) {
+      setConsumptionError('Process Date is required.');
+      return;
+    }
+    if (!consumptionMachineNo.trim()) {
+      setConsumptionError('Machine / Washer No is required.');
+      return;
+    }
+    if (!consumptionOperatorName.trim()) {
+      setConsumptionError('Operator Name is required.');
+      return;
+    }
+    if (!consumptionStartTime) {
+      setConsumptionError('Start Time is required before saving draft.');
+      return;
+    }
+    if (!consumptionPoId) {
+      setConsumptionError('Please select a Style No. / PO.');
+      return;
+    }
+    const activeBlocks = consumptionColourBlocks.filter((b) => b.poLineId && Number(b.processQty) > 0);
+    if (activeBlocks.length === 0) {
+      setConsumptionError('Please enter Current Lot Quantity for at least one colour line with a recipe.');
+      return;
+    }
+    const ready = activeBlocks.every(
+      (b) => b.chemicalLines.length > 0 && b.chemicalLines.every((cl) => Boolean(cl.isTaken))
+    );
+    if (!ready) {
+      setConsumptionError('Please confirm that all chemical quantities have been taken before saving as draft.');
+      return;
+    }
+
+    setConsumptionError(null);
     const draftId = editingDraftId || `draft_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const draft: ChemicalProcessDraft = {
       id: draftId,
@@ -1256,9 +1426,10 @@ const ChemicalEntryContent: React.FC = () => {
       operatorName: consumptionOperatorName,
       startTime: consumptionStartTime,
       endTime: consumptionEndTime,
+      companyName: consumptionCompanyName,
       poId: consumptionPoId,
       remarks: consumptionRemarks,
-      colourBlocks: consumptionColourBlocks,
+      colourBlocks: activeBlocks,
       updatedAt: new Date().toISOString()
     };
     const next = [draft, ...processDrafts.filter((d) => d.id !== draftId)];
@@ -1360,6 +1531,208 @@ const ChemicalEntryContent: React.FC = () => {
     return purchaseOrders.find((p) => p.id === consumptionPoId || p.poId === consumptionPoId);
   }, [purchaseOrders, consumptionPoId]);
 
+  const eligibleConsumptionCompanies = useMemo(() => {
+    const set = new Set<string>();
+    eligibleConsumptionPos.forEach((po) => {
+      const name = (po.customerName || po.customerCompanyNameSnapshot || '').trim();
+      if (name) set.add(name);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  }, [eligibleConsumptionPos]);
+
+  const filteredConsumptionPos = useMemo(() => {
+    if (!consumptionCompanyName) return eligibleConsumptionPos;
+    const target = consumptionCompanyName.trim().toLowerCase();
+    return eligibleConsumptionPos.filter(
+      (po) => (po.customerName || po.customerCompanyNameSnapshot || '').trim().toLowerCase() === target
+    );
+  }, [eligibleConsumptionPos, consumptionCompanyName]);
+
+  const consumptionCompanySelectGroups = useMemo<SelectOptionGroup[]>(() => {
+    const options: SelectOption[] = eligibleConsumptionCompanies.map((comp) => {
+      const target = comp.trim().toLowerCase();
+      const poCount = eligibleConsumptionPos.filter(
+        (po) => (po.customerName || po.customerCompanyNameSnapshot || '').trim().toLowerCase() === target
+      ).length;
+      return {
+        id: comp,
+        primaryText: comp,
+        badge: `${poCount} PO${poCount !== 1 ? 's' : ''}`,
+        badgeVariant: 'slate'
+      };
+    });
+    return [{ title: 'Companies with Active Eligible POs', options }];
+  }, [eligibleConsumptionCompanies, eligibleConsumptionPos]);
+
+  const consumptionPoSelectGroups = useMemo<SelectOptionGroup[]>(() => {
+    const options: SelectOption[] = filteredConsumptionPos.map((po) => {
+      const poId = po.id || po.poId;
+      const styleLabel = po.styleNo || po.styleNumber || 'N/A';
+      const compLabel = po.customerName || po.customerCompanyNameSnapshot || 'Customer';
+      const totalColours = (po.colourLines || po.lines || []).length;
+      const poNumLower = (po.poNumber || '').trim().toLowerCase();
+      const poRecipes = recipes.filter(
+        (r) =>
+          (r.poId && r.poId === poId) ||
+          (poNumLower && (r.poNumber || '').trim().toLowerCase() === poNumLower)
+      );
+      const recipeCount = poRecipes.length;
+      const primaryLabel = `Style: ${styleLabel} — ${po.poNumber}`;
+
+      return {
+        id: poId,
+        primaryText: primaryLabel,
+        primaryNode:
+          recipeCount > 0 ? (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-semibold text-slate-900 whitespace-nowrap">{primaryLabel}</span>
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-100 text-blue-800 whitespace-nowrap">
+                {recipeCount >= totalColours && totalColours > 0
+                  ? `Recipe Created (${recipeCount}/${totalColours})`
+                  : `Recipe: ${recipeCount}/${totalColours}`}
+              </span>
+            </div>
+          ) : undefined,
+        secondaryText: `${compLabel}${po.itemName ? ` • ${po.itemName}` : ''}`,
+        badge: `${totalColours} Colour${totalColours !== 1 ? 's' : ''}`,
+        badgeVariant: 'emerald',
+        meta: { po, recipeCount, totalColours }
+      };
+    });
+    return [
+      {
+        title: consumptionCompanyName
+          ? `Eligible POs for ${consumptionCompanyName}`
+          : 'All Eligible Style / POs',
+        options
+      }
+    ];
+  }, [filteredConsumptionPos, consumptionCompanyName, recipes]);
+
+  const consumptionRunDuration = useMemo(() => {
+    return calculateMachineRunDuration(consumptionStartTime, consumptionEndTime);
+  }, [consumptionStartTime, consumptionEndTime]);
+
+  const recipesForSelectedPo = useMemo(() => {
+    if (!selectedConsumptionPo) return [];
+    const poIds = new Set([selectedConsumptionPo.id, selectedConsumptionPo.poId].filter(Boolean));
+    const poNum = (selectedConsumptionPo.poNumber || '').trim().toLowerCase();
+    return recipes.filter(
+      (r) =>
+        (r.poId && poIds.has(r.poId)) ||
+        (poNum && (r.poNumber || '').trim().toLowerCase() === poNum)
+    );
+  }, [selectedConsumptionPo, recipes]);
+
+  const getRecipeForColourLine = (
+    po: PurchaseOrder | undefined,
+    poLineId: string,
+    colourName?: string
+  ): ChemicalRecipe | undefined => {
+    if (!po || !poLineId) return undefined;
+    const poIds = new Set([po.id, po.poId].filter(Boolean));
+    const poNum = (po.poNumber || '').trim().toLowerCase();
+    const cNameLower = (colourName || '').trim().toLowerCase();
+    return recipes.find((r) => {
+      const matchesPo =
+        (r.poId && poIds.has(r.poId)) ||
+        (poNum && (r.poNumber || '').trim().toLowerCase() === poNum);
+      if (!matchesPo) return false;
+      if (r.poLineId === poLineId) return true;
+      return Boolean(cNameLower && (r.colourName || '').trim().toLowerCase() === cNameLower);
+    });
+  };
+
+  const buildScaledChemicalLinesFromRecipe = (recipe: ChemicalRecipe, qty: number) => {
+    const safeQty = qty > 0 ? qty : 0;
+    return (recipe.chemicals || []).map((rc) => {
+      const chemObj = chemicals.find(
+        (c) => c.id === rc.itemId || c.itemId === rc.itemId || c.itemCode === rc.itemCode
+      );
+      const itemId = chemObj?.id || chemObj?.itemId || rc.itemId;
+      const sourceUnit = rc.unit || chemObj?.baseUnit || 'kg';
+      const compat = getCompatibleUnits(sourceUnit);
+      // Default to Grams ('g') for weight units or Litres ('l') for volume units
+      const hasGrams = compat.some((u) => u.value === 'g');
+      const hasLitres = compat.some((u) => u.value === 'l');
+      const defaultUnit = hasGrams ? 'g' : hasLitres ? 'l' : sourceUnit;
+
+      const rawScaledInSource = (Number(rc.perOneQty) || 0) * safeQty;
+      const scaledQty =
+        safeQty > 0
+          ? convertQuantity(rawScaledInSource, sourceUnit, defaultUnit)
+          : '';
+      const baseUnit = chemObj?.baseUnit || sourceUnit;
+      const baseRate = chemObj?.defaultPurchaseRate || rc.rate || 0;
+      const rateInDefaultUnit = convertRate(baseRate, baseUnit, defaultUnit);
+      return {
+        id: `cl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        itemId,
+        quantity: scaledQty as number | '',
+        unit: defaultUnit,
+        rate: (rateInDefaultUnit > 0 ? rateInDefaultUnit : '') as number | '',
+        isTaken: false
+      };
+    });
+  };
+
+  const buildScaledWaterLinesFromRecipe = (recipe: ChemicalRecipe, qty: number) => {
+    const safeQty = qty > 0 ? qty : 0;
+    return (recipe.waterEntries || []).map((w, idx) => {
+      const litres =
+        safeQty > 0 ? Math.round((Number(w.perOneLitres) || 0) * safeQty * 10000) / 10000 : 0;
+      return {
+        id: w.lineId || `wl_${Date.now()}_${idx}`,
+        stage: w.stage || `Water #${idx + 1}`,
+        quantity: (safeQty > 0 ? litres : '') as number | '',
+        unit: 'l',
+        litres
+      };
+    });
+  };
+
+  const handleAddOperatorInline = async (target: 'consumption' | 'wood') => {
+    const trimmed = newOperatorInlineName.trim();
+    if (!trimmed) return;
+    setSavingOperatorInline(true);
+    try {
+      const added = await OperatorMasterService.addOperator(
+        trimmed,
+        '',
+        user?.uid || 'system'
+      );
+      if (target === 'wood') {
+        setWoodOperatorName(added.name);
+      } else {
+        setConsumptionOperatorName(added.name);
+      }
+      setInlineOperatorTarget(null);
+      setNewOperatorInlineName('');
+    } catch (err: any) {
+      if (target === 'wood') {
+        setWoodError(err?.message || 'Failed to add operator to master.');
+      } else {
+        setConsumptionError(err?.message || 'Failed to add operator to master.');
+      }
+    } finally {
+      setSavingOperatorInline(false);
+    }
+  };
+
+  const activeColourBlocks = useMemo(
+    () => consumptionColourBlocks.filter((b) => b.poLineId && Number(b.processQty) > 0),
+    [consumptionColourBlocks]
+  );
+
+  const allChemicalsTaken = useMemo(
+    () =>
+      activeColourBlocks.length > 0 &&
+      activeColourBlocks.every(
+        (b) => b.chemicalLines.length > 0 && b.chemicalLines.every((cl) => Boolean(cl.isTaken))
+      ),
+    [activeColourBlocks]
+  );
+
   const matchingPoInwards = useMemo(() => {
     if (!selectedConsumptionPo) return [];
     return inwardEntries.filter((inw) => {
@@ -1426,6 +1799,28 @@ const ChemicalEntryContent: React.FC = () => {
       });
     });
 
+    // Calculate already-processed quantity from finalized Process Entries (deduplicated per batch)
+    const processedByBatch = new Map<string, number>();
+    const poIds = new Set([selectedConsumptionPo.id, selectedConsumptionPo.poId].filter(Boolean));
+    const poNumLower = (selectedConsumptionPo.poNumber || '').trim().toLowerCase();
+    entries.forEach((e) => {
+      if (e.entryType !== 'Consumption' || (e.materialType || 'chemical') !== 'chemical') return;
+      const matchesPo =
+        (e.poId && poIds.has(e.poId)) ||
+        (poNumLower && (e.poNumber || '').trim().toLowerCase() === poNumLower);
+      if (!matchesPo) return;
+      if ((e.batchNo || '').trim().toLowerCase() !== colourLower) return;
+      const pQty = Number(e.processedQty) || 0;
+      if (pQty <= 0) return;
+      const bKey =
+        e.processBatchId ||
+        `${e.date}|${e.machineNo || ''}|${e.startTime || ''}|${e.endTime || ''}|${colourLower}|${pQty}`;
+      if (!processedByBatch.has(bKey)) {
+        processedByBatch.set(bKey, pQty);
+      }
+    });
+    const processedQty = Array.from(processedByBatch.values()).reduce((sum, q) => sum + q, 0);
+
     return {
       line,
       colourName: line.colourName || 'Standard',
@@ -1435,9 +1830,49 @@ const ChemicalEntryContent: React.FC = () => {
       rate: Number(line.rate) || 0,
       inwardQty,
       outwardQty,
+      processedQty,
       balanceQty: inwardQty - outwardQty,
+      remainingToProcessQty: Math.max(0, inwardQty - Math.max(processedQty, outwardQty)),
       dcDetails
     };
+  };
+
+  const handleCurrentLotQtyChange = (poLineId: string, rawVal: string) => {
+    const colourInfo = getColourLineInwardInfo(poLineId);
+    const matchedRecipe = getRecipeForColourLine(selectedConsumptionPo, poLineId, colourInfo?.colourName);
+    const nextQty = rawVal === '' ? '' : parseFloat(rawVal);
+    const numericQty = typeof nextQty === 'number' && !isNaN(nextQty) ? nextQty : 0;
+
+    setConsumptionColourBlocks((prev) => {
+      const existing = prev.find((b) => b.poLineId === poLineId);
+      if (rawVal === '' || numericQty <= 0) {
+        if (!existing) return prev;
+        return prev.filter((b) => b.poLineId !== poLineId);
+      }
+      const scaledChems = matchedRecipe
+        ? buildScaledChemicalLinesFromRecipe(matchedRecipe, numericQty)
+        : [createEmptyChemLine()];
+      const scaledWater = matchedRecipe
+        ? buildScaledWaterLinesFromRecipe(matchedRecipe, numericQty)
+        : [];
+      if (existing) {
+        return prev.map((b) =>
+          b.poLineId === poLineId
+            ? { ...b, processQty: nextQty, waterLines: scaledWater, chemicalLines: scaledChems }
+            : b
+        );
+      }
+      return [
+        ...prev.filter((b) => b.poLineId !== ''),
+        {
+          id: `cb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          poLineId,
+          processQty: nextQty,
+          waterLines: scaledWater,
+          chemicalLines: scaledChems
+        }
+      ];
+    });
   };
 
   const handleSelectConsumptionChemical = (item: MasterItem) => {
@@ -1493,23 +1928,10 @@ const ChemicalEntryContent: React.FC = () => {
       const match = activeMachines.find((m) => {
         const pType = (m.processType || '').toLowerCase();
         const mName = (m.name || '').toLowerCase();
-        if (stageLower.includes('dye')) return pType === 'dyeing' || mName.includes('dye');
-        if (
-          stageLower.includes('wash') ||
-          stageLower.includes('enzyme') ||
-          stageLower.includes('scour') ||
-          stageLower.includes('bleach') ||
-          stageLower.includes('soften')
-        ) {
-          return pType === 'washing' || mName.includes('wash') || mName.includes('hydro');
+        if (stageLower.includes('dry')) {
+          return pType === 'drying' || mName.includes('dry') || mName.includes('tumbler') || mName.includes('hydro');
         }
-        if (stageLower.includes('boiler') || stageLower.includes('utility')) {
-          return pType === 'boiler' || mName.includes('boiler');
-        }
-        if (stageLower.includes('finish')) {
-          return pType === 'finishing' || mName.includes('finish') || mName.includes('stenter');
-        }
-        return pType === stageLower;
+        return pType === 'washing' || mName.includes('wash') || mName.includes('hydro');
       });
       if (match) {
         setConsumptionMachineNo(`${match.machineId} - ${match.name}`);
@@ -1536,8 +1958,12 @@ const ChemicalEntryContent: React.FC = () => {
       setConsumptionError('Operator Name is required.');
       return;
     }
-    if (!consumptionStartTime || !consumptionEndTime) {
-      setConsumptionError('Both Start Time and End Time are required.');
+    if (!consumptionStartTime) {
+      setConsumptionError('Start Time is required.');
+      return;
+    }
+    if (!consumptionEndTime) {
+      setConsumptionError('Closing Time (End Time) is required to complete the Process Entry.');
       return;
     }
     if (!consumptionPoId) {
@@ -1545,12 +1971,17 @@ const ChemicalEntryContent: React.FC = () => {
       return;
     }
 
-    if (consumptionColourBlocks.length === 0) {
-      setConsumptionError('Please add at least one colour / chemical line.');
+    const activeBlocks = consumptionColourBlocks.filter((b) => b.poLineId && Number(b.processQty) > 0);
+    if (activeBlocks.length === 0) {
+      setConsumptionError('Please enter Current Lot Quantity for at least one colour line with a recipe.');
+      return;
+    }
+    if (!allChemicalsTaken) {
+      setConsumptionError('Please confirm that all required chemicals have been taken before completing.');
       return;
     }
 
-    // Flatten and validate all chemical lines across all colour blocks
+    // Flatten and validate all chemical lines across all active colour blocks
     const flattenedLines: {
       colourName: string;
       processType: string;
@@ -1561,19 +1992,71 @@ const ChemicalEntryContent: React.FC = () => {
       baseUnit: string;
       rateVal: number;
       totalAmt: number;
+      recipeId?: string;
+      recipeNumber?: string;
+      processBatchId: string;
+      processedQty?: number;
+      processedUnit?: string;
+      waterTotalLitres?: number;
+      waterBreakdown?: { stage?: string; quantity: number; unit: string; litres: number }[];
     }[] = [];
 
     const requestedBaseByChem = new Map<string, number>();
 
-    for (let bIdx = 0; bIdx < consumptionColourBlocks.length; bIdx++) {
-      const block = consumptionColourBlocks[bIdx];
+    for (let bIdx = 0; bIdx < activeBlocks.length; bIdx++) {
+      const block = activeBlocks[bIdx];
+      const batchId = `batch_${Date.now()}_${bIdx}_${Math.random().toString(36).slice(2, 6)}`;
       if (selectedConsumptionPo && !block.poLineId) {
         setConsumptionError(`Please select a Colour Line for Colour Block #${bIdx + 1}.`);
         return;
       }
       const colourInfo = getColourLineInwardInfo(block.poLineId);
       const colourLabel = colourInfo?.colourName || 'General';
-      const stageLabel = colourInfo?.processType || consumptionProcessType;
+      const stageLabel = consumptionProcessType || colourInfo?.processType || 'Washing';
+
+      const matchedRecipe = selectedConsumptionPo
+        ? getRecipeForColourLine(selectedConsumptionPo, block.poLineId, colourInfo?.colourName)
+        : undefined;
+
+      if (selectedConsumptionPo && !matchedRecipe) {
+        setConsumptionError(
+          `Chemical Recipe must be created first for "${colourLabel}" (Style: ${selectedConsumptionPo.styleNo || selectedConsumptionPo.styleNumber || selectedConsumptionPo.poNumber}) before logging a Process Entry.`
+        );
+        return;
+      }
+
+      const enteredProcessQty = parseFloat(String(block.processQty));
+      if (isNaN(enteredProcessQty) || enteredProcessQty <= 0) {
+        setConsumptionError(`Please enter a valid Current Lot Quantity (> 0) for ${colourLabel}.`);
+        return;
+      }
+      const maxAllowed = colourInfo ? Math.max(colourInfo.balanceQty, colourInfo.remainingToProcessQty) : 0;
+      if (colourInfo && maxAllowed > 0 && enteredProcessQty > maxAllowed + 0.0001) {
+        setConsumptionError(
+          `Current Lot Quantity (${enteredProcessQty}) exceeds available balance (${maxAllowed} ${colourInfo.unit}) for ${colourLabel}.`
+        );
+        return;
+      }
+
+      const waterBreakdown =
+        block.waterLines && block.waterLines.length > 0
+          ? block.waterLines.map((w) => ({
+              stage: w.stage || 'Process Water',
+              quantity: Number(w.quantity) || 0,
+              unit: w.unit || 'l',
+              litres: Number(w.litres) || convertQuantity(Number(w.quantity) || 0, w.unit || 'l', 'l')
+            }))
+          : (matchedRecipe?.waterEntries || []).map((w) => {
+              const litres = Math.round((Number(w.perOneLitres) || 0) * enteredProcessQty * 10000) / 10000;
+              return {
+                stage: w.stage || 'Process Water',
+                quantity: litres,
+                unit: 'l',
+                litres
+              };
+            });
+      const waterTotalLitres =
+        Math.round(waterBreakdown.reduce((sum, w) => sum + (Number(w.litres) || 0), 0) * 10000) / 10000;
 
       for (let cIdx = 0; cIdx < block.chemicalLines.length; cIdx++) {
         const cl = block.chemicalLines[cIdx];
@@ -1606,7 +2089,14 @@ const ChemicalEntryContent: React.FC = () => {
           baseQty: qtyInBaseUnit,
           baseUnit,
           rateVal,
-          totalAmt
+          totalAmt,
+          recipeId: matchedRecipe?.id,
+          recipeNumber: matchedRecipe?.recipeNumber,
+          processBatchId: batchId,
+          processedQty: enteredProcessQty,
+          processedUnit: colourInfo?.unit || matchedRecipe?.poUnit || 'piece',
+          waterTotalLitres: waterBreakdown.length > 0 ? waterTotalLitres : undefined,
+          waterBreakdown: waterBreakdown.length > 0 ? waterBreakdown : undefined
         });
       }
     }
@@ -1628,6 +2118,7 @@ const ChemicalEntryContent: React.FC = () => {
 
     try {
       const createdEntries: ChemicalEntryRecord[] = [];
+      const nextProcessId = generateNextProcessId(consumptionDate, entries);
       const companyLabel =
         selectedConsumptionPo?.customerName ||
         selectedConsumptionPo?.customerCompanyNameSnapshot ||
@@ -1659,7 +2150,17 @@ const ChemicalEntryContent: React.FC = () => {
           machineNo: consumptionMachineNo.trim() || undefined,
           startTime: consumptionStartTime || undefined,
           endTime: consumptionEndTime || undefined,
+          machineRunHours: consumptionRunDuration?.hours,
+          machineRunDuration: consumptionRunDuration?.label,
           operatorName: consumptionOperatorName.trim() || undefined,
+          recipeId: line.recipeId,
+          recipeNumber: line.recipeNumber,
+          processId: nextProcessId,
+          processBatchId: line.processBatchId,
+          processedQty: line.processedQty,
+          processedUnit: line.processedUnit,
+          waterTotalLitres: line.waterTotalLitres,
+          waterBreakdown: line.waterBreakdown,
           remarks: remarkParts.join(' | ') || undefined
         };
 
@@ -1685,6 +2186,81 @@ const ChemicalEntryContent: React.FC = () => {
     }
   };
 
+  const handleDownloadCurrentBatchPdf = () => {
+    const blocksForPdf = activeColourBlocks.map((block) => {
+      const colourInfo = getColourLineInwardInfo(block.poLineId);
+      const matchedRecipe = getRecipeForColourLine(
+        selectedConsumptionPo,
+        block.poLineId,
+        colourInfo?.colourName
+      );
+      const enteredQty = Number(block.processQty) || 0;
+      const waterList =
+        block.waterLines && block.waterLines.length > 0
+          ? block.waterLines.map((w) => ({
+              stage: w.stage || 'Process Water',
+              quantity: Number(w.quantity) || 0,
+              unit: w.unit || 'l',
+              litres: Number(w.litres) || convertQuantity(Number(w.quantity) || 0, w.unit || 'l', 'l')
+            }))
+          : (matchedRecipe?.waterEntries || []).map((w, idx) => {
+              const litres = Math.round((Number(w.perOneLitres) || 0) * enteredQty * 10000) / 10000;
+              return {
+                stage: w.stage || `Water #${idx + 1}`,
+                quantity: litres,
+                unit: 'l',
+                litres
+              };
+            });
+
+      const chemList = block.chemicalLines.map((cl) => {
+        const chemObj = chemicals.find((c) => c.id === cl.itemId || c.itemId === cl.itemId);
+        return {
+          itemName: chemObj?.chemicalDetails?.chemicalDisplayName || chemObj?.itemName || 'Chemical',
+          itemCode: chemObj?.itemCode || '',
+          quantity: Number(cl.quantity) || 0,
+          unit: cl.unit || 'g',
+          isTaken: Boolean(cl.isTaken)
+        };
+      });
+
+      return {
+        colourName: colourInfo?.colourName || 'Colour',
+        washProcess: colourInfo?.processType || consumptionProcessType,
+        lotQty: enteredQty,
+        unit: colourInfo?.unit || 'piece',
+        recipeNumber: matchedRecipe?.recipeNumber,
+        waterLines: waterList,
+        chemicalLines: chemList
+      };
+    });
+
+    ProcessEntryPdfService.downloadProcessEntryPdf({
+      title: editingDraftId ? 'PROCESS ENTRY DRAFT / LOT SHEET' : 'PROCESS ENTRY LOT SHEET',
+      statusLabel: editingDraftId
+        ? 'Draft — Pending Closing Time'
+        : allChemicalsTaken
+          ? 'Chemicals Confirmed Taken (Ready for Draft)'
+          : 'In Preparation',
+      date: consumptionDate,
+      processType: consumptionProcessType,
+      machineNo: consumptionMachineNo || '—',
+      operatorName: consumptionOperatorName || '—',
+      startTime: consumptionStartTime || '',
+      endTime: consumptionEndTime || '',
+      runDurationLabel: consumptionRunDuration?.label,
+      companyName:
+        consumptionCompanyName ||
+        selectedConsumptionPo?.customerName ||
+        selectedConsumptionPo?.customerCompanyNameSnapshot ||
+        '—',
+      poNumber: selectedConsumptionPo?.poNumber || '—',
+      styleNo: selectedConsumptionPo?.styleNo || selectedConsumptionPo?.styleNumber || '—',
+      remarks: consumptionRemarks || '',
+      colourBlocks: blocksForPdf
+    });
+  };
+
   // Handlers for Raw Wood Usage Modal
   const openWoodModal = () => {
     setWoodDate(new Date().toISOString().split('T')[0]);
@@ -1702,6 +2278,8 @@ const ChemicalEntryContent: React.FC = () => {
     setWoodStartTime('');
     setWoodEndTime('');
     setWoodOperatorName(''); // NO DEFAULT VALUE
+    setInlineOperatorTarget(null);
+    setNewOperatorInlineName('');
     setWoodRemarks('');
     setEditingWoodDraftId(null);
     setWoodError(null);
@@ -1719,6 +2297,8 @@ const ChemicalEntryContent: React.FC = () => {
     setWoodStartTime(draft.startTime || '');
     setWoodEndTime(draft.endTime || '');
     setWoodOperatorName(draft.operatorName || '');
+    setInlineOperatorTarget(null);
+    setNewOperatorInlineName('');
     setWoodRemarks(draft.remarks || '');
     setEditingWoodDraftId(draft.id);
     setWoodError(null);
@@ -1891,14 +2471,14 @@ const ChemicalEntryContent: React.FC = () => {
       setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
       loadData(true);
     } catch (err: any) {
-      alert(`Error receiving stock: ${err?.message || 'Operation failed'}`);
+      setActionError(`Error receiving stock: ${err?.message || 'Operation failed'}`);
     }
   };
 
   // Delete / Revert Entry
   const handleDeleteEntry = async (entry: ChemicalEntryRecord) => {
     if (isDeleteLocked) {
-      alert('Delete access is locked by Admin.');
+      setActionError('Delete access is locked by Admin.');
       return;
     }
     const isWood = entry.materialType === 'wood' || (entry.entryNumber || '').startsWith('WD-');
@@ -1915,7 +2495,37 @@ const ChemicalEntryContent: React.FC = () => {
       setEntries((prev) => prev.filter((e) => e.id !== entry.id));
       loadData(true);
     } catch (err: any) {
-      alert(`Error deleting entry: ${err?.message || 'Operation failed'}`);
+      setActionError(`Error deleting entry: ${err?.message || 'Operation failed'}`);
+    }
+  };
+
+  // Delete / Revert an entire Process Entry group (restores warehouse stock for all chemicals in the process)
+  const handleDeleteProcessGroup = async (groupEntries: ChemicalEntryRecord[]) => {
+    if (groupEntries.length === 0) return;
+    if (isDeleteLocked) {
+      setActionError('Delete access is locked by Admin.');
+      return;
+    }
+    const primary = groupEntries[0];
+    const processLabel = primary.processId || primary.entryNumber;
+    const confirm = window.confirm(
+      `Are you sure you want to delete process '${processLabel}' (${groupEntries.length} chemical${groupEntries.length > 1 ? 's' : ''})? All consumed quantities will be restored to warehouse stock, and stock valuation will be automatically updated.`
+    );
+    if (!confirm) return;
+
+    try {
+      const deletedIds = new Set<string>();
+      for (const entry of groupEntries) {
+        await ChemicalEntryService.deleteEntry(entry.id, {
+          uid: user?.uid || 'user-1',
+          displayName: user?.displayName || user?.email || 'Authorized User'
+        });
+        deletedIds.add(entry.id);
+      }
+      setEntries((prev) => prev.filter((e) => !deletedIds.has(e.id)));
+      loadData(true);
+    } catch (err: any) {
+      setActionError(`Error deleting process: ${err?.message || 'Operation failed'}`);
     }
   };
 
@@ -2119,10 +2729,22 @@ const ChemicalEntryContent: React.FC = () => {
       unitTotals.set(unit, (unitTotals.get(unit) || 0) + quantity);
       materialIds.add(e.itemId || e.itemCode || e.chemicalName);
 
-      // Only span outer rows when Date, Company, and Style No are all present & identical
+      // Keep one row/block per Lot (do not span Company / Date / Style across different lots)
+      const processKey = e.processId || e.processBatchId || '';
       const hasValidOuterKey = Boolean(e.date) && companyName !== '—' && Boolean(styleNo);
-      const outerKey = hasValidOuterKey ? [e.date, companyName, styleNo].join('__') : `single_${e.id}`;
-      const colourKey = [colourName, processType, machineNo, timing, operatorName].join('__');
+      const lotKey = [
+        e.date || '',
+        companyName,
+        styleNo,
+        processKey,
+        colourName,
+        processType,
+        machineNo,
+        timing,
+        operatorName
+      ].join('__');
+      const outerKey = hasValidOuterKey ? lotKey : `single_${e.id}`;
+      const colourKey = lotKey;
 
       const row: ChemLedgerRow = {
         entry: e,
@@ -2168,16 +2790,20 @@ const ChemicalEntryContent: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Top Header - Minimal & Airy */}
+      {/* Top Header with Top-Right Pill Toggle */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Process Entry</h1>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            {moduleMode === 'wood' ? 'Raw Wood Usage' : 'Process Entry'}
+          </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            Shopfloor chemical recipe consumption, washing &amp; dyeing batches, and boiler raw wood usage
+            {moduleMode === 'wood'
+              ? 'Boiler steam generation fuel tracking, drafts & firewood consumption'
+              : 'Shopfloor chemical recipe consumption, washing & drying batches'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => loadData(true)}
@@ -2188,82 +2814,61 @@ const ChemicalEntryContent: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${refreshing ? 'animate-spin' : ''}`} />
             <span>Reload</span>
           </button>
+
+          {/* Top-Right Compact Pill Toggle */}
+          <div className="inline-flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView('records');
+                setSearchQuery('');
+                setSearchColumn('ALL');
+                setColumnFilters({
+                  entryNumber: '',
+                  date: '',
+                  itemName: '',
+                  quantity: '',
+                  rate: '',
+                  totalAmount: '',
+                  process: '',
+                  status: ''
+                });
+                setSortField(null);
+                setSortDirection('normal');
+              }}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-2 ${
+                activeView === 'records'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>{moduleMode === 'wood' ? 'Raw Wood Usage' : 'Chemical Process Entry'}</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold font-mono">
+                {moduleMode === 'wood' ? metrics.woodTotalEntries : metrics.chemicalTotalEntries}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView('report')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                activeView === 'report'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Report Generation
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* TABS ROW: Chemical Process Entry, Raw Wood Usage & Report Generation */}
-      <div className="inline-flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveSection('chemical');
-            setSearchQuery('');
-            setSearchColumn('ALL');
-            setColumnFilters({
-              entryNumber: '',
-              date: '',
-              itemName: '',
-              quantity: '',
-              rate: '',
-              totalAmount: '',
-              process: '',
-              status: ''
-            });
-            setSortField(null);
-            setSortDirection('normal');
-          }}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
-            activeSection === 'chemical'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          Chemical Process Entry
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setActiveSection('wood');
-            setSearchQuery('');
-            setSearchColumn('ALL');
-            setColumnFilters({
-              entryNumber: '',
-              date: '',
-              itemName: '',
-              quantity: '',
-              rate: '',
-              totalAmount: '',
-              process: '',
-              status: ''
-            });
-            setSortField(null);
-            setSortDirection('normal');
-          }}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
-            activeSection === 'wood'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          Raw Wood Usage
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSection('report')}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
-            activeSection === 'report'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          Report Generation
-        </button>
-      </div>
-
       {activeSection === 'report' ? (
-        <ProcessEntryReport entries={entries} purchaseOrders={purchaseOrders} />
+        moduleMode === 'wood' ? (
+          <RawWoodReport entries={entries} />
+        ) : (
+          <ProcessEntryReport entries={entries} purchaseOrders={purchaseOrders} />
+        )
       ) : (
         <>
       {/* KPI Cards (3 in a row, clean & simple) */}
@@ -2318,13 +2923,13 @@ const ChemicalEntryContent: React.FC = () => {
       {activeSection === 'chemical' && processDrafts.length > 0 && (
         <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-3 shadow-2xs">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Clock className="w-4 h-4 text-amber-700" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
                 Saved Process Drafts ({processDrafts.length})
               </h3>
               <span className="text-[11px] text-amber-700">
-                Resume a draft to update End Time, add more chemicals, and deduct stock
+                Open a draft to enter Closing Time, calculate run hours, and deduct stock
               </span>
             </div>
           </div>
@@ -2336,6 +2941,15 @@ const ChemicalEntryContent: React.FC = () => {
                 (s, b) => s + (b.chemicalLines?.length || 0),
                 0
               );
+              const draftPoLines = draftPo?.colourLines || draftPo?.lines || [];
+              const colourSummary = (draft.colourBlocks || [])
+                .map((b) => {
+                  const line = draftPoLines.find((cl) => (cl.id || cl.lineId) === b.poLineId);
+                  const cname = line?.colourName || 'Colour';
+                  const unit = line?.unit || 'piece';
+                  return b.processQty ? `${cname}: ${b.processQty} ${unit}` : cname;
+                })
+                .join(', ');
               return (
                 <div
                   key={draft.id}
@@ -2361,6 +2975,11 @@ const ChemicalEntryContent: React.FC = () => {
                         {draftPo.customerName || draftPo.customerCompanyNameSnapshot}
                       </div>
                     )}
+                    {colourSummary && (
+                      <div className="text-[11px] font-semibold text-[#1F4E79] truncate">
+                        Lot: {colourSummary}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px] text-slate-600">
                       <div className="truncate">
@@ -2372,15 +2991,15 @@ const ChemicalEntryContent: React.FC = () => {
                         <strong className="text-slate-800">{draft.operatorName || '—'}</strong>
                       </div>
                       <div>
-                        <span className="text-slate-400">Time:</span>{' '}
+                        <span className="text-slate-400">Start Time:</span>{' '}
                         <strong className="font-mono text-slate-800">
-                          {draft.startTime || '--:--'} - {draft.endTime || '--:--'}
+                          {draft.startTime || '--:--'}
                         </strong>
                       </div>
                       <div>
-                        <span className="text-slate-400">Lines:</span>{' '}
-                        <strong className="text-slate-800">
-                          {draft.colourBlocks?.length || 0} colour, {totalChemRows} chem
+                        <span className="text-slate-400">Chemicals:</span>{' '}
+                        <strong className="text-emerald-700">
+                          {totalChemRows} taken ✓
                         </strong>
                       </div>
                     </div>
@@ -2388,13 +3007,23 @@ const ChemicalEntryContent: React.FC = () => {
 
                   <div className="flex items-center justify-start gap-2 pt-2 border-t border-slate-100">
                     {!isEditLocked && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenDraft(draft)}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition"
-                      >
-                        Edit / Complete
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDraft(draft, 'closing')}
+                          className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition flex items-center gap-1.5"
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Enter Closing Time</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDraft(draft, 'edit')}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold cursor-pointer transition"
+                        >
+                          Edit
+                        </button>
+                      </>
                     )}
                     {!isDeleteLocked && (
                       <button
@@ -2671,6 +3300,15 @@ const ChemicalEntryContent: React.FC = () => {
               <thead className="sticky top-0 z-20 shadow-[0_1px_3px_rgba(0,0,0,0.06)] bg-[#EBF3FA] text-[#1F4E79] font-bold uppercase tracking-wider text-[10px] border-b border-blue-200">
                 <tr>
                   <th
+                    onClick={() => handleSort('entryNumber')}
+                    className="min-w-[140px] px-3 py-3 border-r border-blue-200/80 cursor-pointer select-none hover:bg-[#DCE9F5] transition whitespace-nowrap"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span>Process ID</span>
+                      {renderSortIcon('entryNumber')}
+                    </div>
+                  </th>
+                  <th
                     onClick={() => handleSort('date')}
                     className="min-w-[110px] px-3 py-3 border-r border-blue-200/80 cursor-pointer select-none hover:bg-[#DCE9F5] transition whitespace-nowrap"
                   >
@@ -2699,15 +3337,6 @@ const ChemicalEntryContent: React.FC = () => {
                   </th>
                   <th className="min-w-[145px] px-3 py-3 border-r border-blue-200/80 whitespace-nowrap">
                     Timing &amp; Operator
-                  </th>
-                  <th
-                    onClick={() => handleSort('entryNumber')}
-                    className="min-w-[130px] px-3 py-3 border-r border-blue-200/80 cursor-pointer select-none hover:bg-[#DCE9F5] transition whitespace-nowrap"
-                  >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span>Entry No</span>
-                      {renderSortIcon('entryNumber')}
-                    </div>
                   </th>
                   <th
                     onClick={() => handleSort('itemName')}
@@ -2755,6 +3384,15 @@ const ChemicalEntryContent: React.FC = () => {
                     <th className="p-1.5 border-r border-slate-200">
                       <input
                         type="text"
+                        placeholder="Process ID..."
+                        value={columnFilters.entryNumber || ''}
+                        onChange={(e) => handleColumnFilterChange('entryNumber', e.target.value)}
+                        className="w-full px-2 py-1 text-[11px] border border-slate-300 rounded bg-white text-slate-800 font-normal"
+                      />
+                    </th>
+                    <th className="p-1.5 border-r border-slate-200">
+                      <input
+                        type="text"
                         placeholder="Date..."
                         value={columnFilters.date || ''}
                         onChange={(e) => handleColumnFilterChange('date', e.target.value)}
@@ -2774,15 +3412,6 @@ const ChemicalEntryContent: React.FC = () => {
                       />
                     </th>
                     <th className="p-1.5 border-r border-slate-200" />
-                    <th className="p-1.5 border-r border-slate-200">
-                      <input
-                        type="text"
-                        placeholder="Entry no..."
-                        value={columnFilters.entryNumber || ''}
-                        onChange={(e) => handleColumnFilterChange('entryNumber', e.target.value)}
-                        className="w-full px-2 py-1 text-[11px] border border-slate-300 rounded bg-white text-slate-800 font-normal"
-                      />
-                    </th>
                     <th className="p-1.5 border-r border-slate-200">
                       <input
                         type="text"
@@ -2872,6 +3501,20 @@ const ChemicalEntryContent: React.FC = () => {
 
                         return (
                           <tr key={r.entry.id} className="hover:bg-blue-50/30 transition-colors">
+                            {idx === 0 && (
+                              <td
+                                rowSpan={cgSpan}
+                                className="px-3 py-2.5 border-r border-slate-200 align-middle font-mono font-bold text-slate-800 bg-white whitespace-nowrap"
+                              >
+                                <div>{r.entry.processId || r.entry.entryNumber}</div>
+                                {r.entry.processId && (
+                                  <div className="text-[10px] font-normal text-slate-400 mt-0.5">
+                                    {cgSpan} item{cgSpan > 1 ? 's' : ''}
+                                  </div>
+                                )}
+                              </td>
+                            )}
+
                             {renderOuterCells && (
                               <>
                                 <td
@@ -2936,9 +3579,6 @@ const ChemicalEntryContent: React.FC = () => {
                               </>
                             )}
 
-                            <td className="px-3 py-2.5 border-r border-slate-200 align-middle font-mono font-bold text-slate-800 whitespace-nowrap">
-                              {r.entry.entryNumber}
-                            </td>
                             <td className="px-3 py-2.5 border-r border-slate-200 align-middle whitespace-nowrap">
                               <div className="font-semibold text-slate-900">{r.entry.chemicalName}</div>
                               <div className="text-[10px] font-mono text-slate-400">{r.entry.itemCode}</div>
@@ -2954,24 +3594,29 @@ const ChemicalEntryContent: React.FC = () => {
                             <td className="px-3 py-2.5 border-r border-slate-200 align-middle text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                               {formatCurrency(r.totalAmount)}
                             </td>
-                            <td className="px-3 py-2.5 align-middle text-center whitespace-nowrap">
-                              <div className="flex items-center justify-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setViewEntry(r.entry)}
-                                  className="px-2 py-0.5 rounded text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
-                                >
-                                  View
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteEntry(r.entry)}
-                                  className="px-2 py-0.5 rounded text-[11px] font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
-                                >
-                                  Delete
-                                </button>
-                              </div>
-                            </td>
+                            {idx === 0 && (
+                              <td
+                                rowSpan={cgSpan}
+                                className="px-3 py-2.5 align-middle text-center bg-white whitespace-nowrap"
+                              >
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setViewEntry(r.entry)}
+                                    className="px-2 py-0.5 rounded text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+                                  >
+                                    View
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteProcessGroup(cg.rows.map((item) => item.entry))}
+                                    className="px-2 py-0.5 rounded text-[11px] font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              </td>
+                            )}
                           </tr>
                         );
                       });
@@ -3007,12 +3652,12 @@ const ChemicalEntryContent: React.FC = () => {
               )}
             </table>
           ) : (
-          <table className="w-full text-left text-xs border-collapse">
+          <table className="w-full min-w-[1360px] text-left text-xs border-collapse">
             <thead className="sticky top-0 z-20 shadow-[0_1px_3px_rgba(0,0,0,0.06)] bg-[#EEF5FB] text-[#1F4E79] font-bold uppercase tracking-wider text-[11px] border-b-2 border-slate-300">
               <tr>
                 {/* 1. Entry No */}
                 <th
-                  className={`py-3 px-3.5 border-r border-b-2 border-slate-300 cursor-pointer select-none transition-colors group whitespace-nowrap sticky top-0 z-20 bg-[#EEF5FB] ${
+                  className={`min-w-[140px] py-3 px-3.5 border-r border-b-2 border-slate-300 cursor-pointer select-none transition-colors group whitespace-nowrap sticky top-0 z-20 bg-[#EEF5FB] ${
                     sortField === 'entryNumber' && sortDirection !== 'normal' ? 'bg-[#DCEBF8] text-[#163858]' : 'hover:bg-slate-200/80'
                   }`}
                   onClick={() => handleSort('entryNumber')}
@@ -3026,7 +3671,7 @@ const ChemicalEntryContent: React.FC = () => {
 
                 {/* 2. Date */}
                 <th
-                  className={`py-3 px-3.5 border-r border-b-2 border-slate-300 cursor-pointer select-none transition-colors group whitespace-nowrap sticky top-0 z-20 bg-[#EEF5FB] ${
+                  className={`min-w-[120px] py-3 px-3.5 border-r border-b-2 border-slate-300 cursor-pointer select-none transition-colors group whitespace-nowrap sticky top-0 z-20 bg-[#EEF5FB] ${
                     sortField === 'date' && sortDirection !== 'normal' ? 'bg-[#DCEBF8] text-[#163858]' : 'hover:bg-slate-200/80'
                   }`}
                   onClick={() => handleSort('date')}
@@ -3040,7 +3685,7 @@ const ChemicalEntryContent: React.FC = () => {
 
                 {/* 3. Chemical / Raw Wood */}
                 <th
-                  className={`py-3 px-3.5 border-r border-b-2 border-slate-300 cursor-pointer select-none transition-colors group whitespace-nowrap sticky top-0 z-20 bg-[#EEF5FB] ${
+                  className={`min-w-[180px] py-3 px-3.5 border-r border-b-2 border-slate-300 cursor-pointer select-none transition-colors group whitespace-nowrap sticky top-0 z-20 bg-[#EEF5FB] ${
                     sortField === 'itemName' && sortDirection !== 'normal' ? 'bg-[#DCEBF8] text-[#163858]' : 'hover:bg-slate-200/80'
                   }`}
                   onClick={() => handleSort('itemName')}
@@ -3096,7 +3741,7 @@ const ChemicalEntryContent: React.FC = () => {
 
                 {/* 7. Process & Timing / Boiler */}
                 <th
-                  className={`py-3 px-3.5 border-r border-b-2 border-slate-300 cursor-pointer select-none transition-colors group whitespace-nowrap sticky top-0 z-20 bg-[#EEF5FB] ${
+                  className={`min-w-[260px] py-3 px-3.5 border-r border-b-2 border-slate-300 cursor-pointer select-none transition-colors group whitespace-nowrap sticky top-0 z-20 bg-[#EEF5FB] ${
                     sortField === 'process' && sortDirection !== 'normal' ? 'bg-[#DCEBF8] text-[#163858]' : 'hover:bg-slate-200/80'
                   }`}
                   onClick={() => handleSort('process')}
@@ -3337,9 +3982,17 @@ const ChemicalEntryContent: React.FC = () => {
                               )}
                             </div>
                             {(entry.startTime || entry.endTime) && (
-                              <div className="text-[10px] text-slate-600 font-mono mt-0.5 flex items-center gap-1">
+                              <div className="text-[10px] text-slate-600 font-mono mt-0.5 flex items-center gap-1 flex-wrap">
                                 <Clock className="w-3 h-3 text-slate-400 shrink-0" />
                                 <span>{entry.startTime || '—'} to {entry.endTime || '—'}</span>
+                                {(entry.machineRunDuration ||
+                                  (entry.startTime && entry.endTime && calculateMachineRunDuration(entry.startTime, entry.endTime)?.hours !== undefined)) && (
+                                  <span className="px-1 py-0.2 rounded bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
+                                    {entry.machineRunHours !== undefined && entry.machineRunHours !== null
+                                      ? `${entry.machineRunHours.toFixed(2)} hrs`
+                                      : `${calculateMachineRunDuration(entry.startTime || '', entry.endTime || '')?.hours.toFixed(2)} hrs`}
+                                  </span>
+                                )}
                               </div>
                             )}
                             {entry.operatorName && (
@@ -3370,9 +4023,17 @@ const ChemicalEntryContent: React.FC = () => {
                               )}
                             </div>
                             {(entry.startTime || entry.endTime) && (
-                              <div className="text-[10px] text-slate-600 font-mono mt-0.5 flex items-center gap-1">
+                              <div className="text-[10px] text-slate-600 font-mono mt-0.5 flex items-center gap-1 flex-wrap">
                                 <Clock className="w-3 h-3 text-slate-400 shrink-0" />
                                 <span>{entry.startTime || '—'} to {entry.endTime || '—'}</span>
+                                {(entry.machineRunDuration ||
+                                  (entry.startTime && entry.endTime && calculateMachineRunDuration(entry.startTime, entry.endTime)?.hours !== undefined)) && (
+                                  <span className="px-1 py-0.2 rounded bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
+                                    {entry.machineRunHours !== undefined && entry.machineRunHours !== null
+                                      ? `${entry.machineRunHours.toFixed(2)} hrs`
+                                      : `${calculateMachineRunDuration(entry.startTime || '', entry.endTime || '')?.hours.toFixed(2)} hrs`}
+                                  </span>
+                                )}
                               </div>
                             )}
                             {entry.operatorName && (
@@ -3676,14 +4337,20 @@ const ChemicalEntryContent: React.FC = () => {
         />
       </Modal>
 
-      {/* MODAL 2: Record Process Entry */}
+      {/* MODAL 2: Record Process Entry / Complete Draft Closing Time */}
       <Modal
         isOpen={isConsumptionModalOpen}
         onClose={() => !consumptionSubmitting && setIsConsumptionModalOpen(false)}
-        title={editingDraftId ? 'Edit Draft Process Entry' : 'Record Process Entry'}
+        title={
+          editingDraftId
+            ? draftModalMode === 'closing'
+              ? 'Complete Process Draft — Enter Closing Time'
+              : 'Edit Process Draft'
+            : 'Record Process Entry'
+        }
         maxWidth="5xl"
       >
-        <form onSubmit={handleConsumptionSubmit} className="space-y-4 pb-16">
+        <form onSubmit={handleConsumptionSubmit} className="space-y-4 pb-6">
           {consumptionError && (
             <div className="flex items-center gap-2 p-3 bg-rose-50 text-rose-700 text-xs rounded-xl border border-rose-200">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -3691,7 +4358,268 @@ const ChemicalEntryContent: React.FC = () => {
             </div>
           )}
 
-          {/* Section 1: Date, Stage, Machine, Operator, Start-End Time */}
+          {editingDraftId && draftModalMode === 'closing' ? (
+            /* ===== DRAFT COMPLETION MODE: ONLY CLOSING TIME EDITABLE ===== */
+            <div className="space-y-4">
+              {/* Read-Only Batch Summary */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                  <div className="font-bold text-slate-900">
+                    {selectedConsumptionPo
+                      ? `Style: ${selectedConsumptionPo.styleNo || selectedConsumptionPo.styleNumber || 'N/A'} — ${selectedConsumptionPo.poNumber}`
+                      : 'Process Batch Draft'}
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                    {consumptionProcessType}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Company</div>
+                    <div className="font-semibold text-slate-800 mt-0.5">
+                      {consumptionCompanyName ||
+                        selectedConsumptionPo?.customerName ||
+                        selectedConsumptionPo?.customerCompanyNameSnapshot ||
+                        '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Process Date</div>
+                    <div className="font-mono font-semibold text-slate-800 mt-0.5">
+                      {consumptionDate ? formatDate(consumptionDate) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Machine / Washer</div>
+                    <div className="font-semibold text-slate-800 mt-0.5">{consumptionMachineNo || '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Operator</div>
+                    <div className="font-semibold text-slate-800 mt-0.5">{consumptionOperatorName || '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Start Time</div>
+                    <div className="font-mono font-bold text-slate-900 mt-0.5">
+                      {consumptionStartTime || '—'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Detailed Colour Lots, Water & Chemicals Taken */}
+              <div className="space-y-3">
+                {activeColourBlocks.map((block, bIdx) => {
+                  const colourInfo = getColourLineInwardInfo(block.poLineId);
+                  const matchedRecipe = getRecipeForColourLine(
+                    selectedConsumptionPo,
+                    block.poLineId,
+                    colourInfo?.colourName
+                  );
+                  const enteredQty = Number(block.processQty) || 0;
+                  const waterList =
+                    block.waterLines && block.waterLines.length > 0
+                      ? block.waterLines
+                      : matchedRecipe
+                        ? buildScaledWaterLinesFromRecipe(matchedRecipe, enteredQty)
+                        : [];
+                  const totalWaterL = waterList.reduce((s, w) => s + (Number(w.litres) || 0), 0);
+
+                  return (
+                    <div key={block.id} className="rounded-xl bg-white border border-slate-200 overflow-hidden shadow-2xs text-xs">
+                      {/* Colour Header */}
+                      <div className="px-4 py-2.5 bg-slate-100/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">
+                            Colour #{bIdx + 1}
+                          </span>
+                          <span className="font-bold text-slate-900 text-sm">
+                            {colourInfo?.colourName || 'Colour'}
+                          </span>
+                          <span className="text-slate-600 font-medium">
+                            ({colourInfo?.processType || consumptionProcessType})
+                          </span>
+                          {matchedRecipe && (
+                            <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                              Recipe: {matchedRecipe.recipeNumber}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2.5 py-0.5 rounded bg-blue-50 text-[#1F4E79] border border-blue-200 font-bold">
+                            Current Lot Qty: {enteredQty} {colourInfo?.unit || 'piece'}
+                          </span>
+                          {colourInfo && (
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
+                              Inward: {colourInfo.inwardQty} {colourInfo.unit}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Water Breakdown */}
+                      {waterList.length > 0 && (
+                        <div className="px-4 py-2.5 bg-sky-50/60 border-b border-sky-200 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-900 uppercase">
+                              <Droplets className="w-3.5 h-3.5 text-sky-600" />
+                              Water:
+                            </span>
+                            {waterList.map((wl) => (
+                              <span
+                                key={wl.id}
+                                className="px-2 py-0.5 rounded bg-white border border-sky-200 text-sky-900 font-semibold text-[11px]"
+                              >
+                                {wl.stage}: <strong className="font-mono">{wl.quantity} {wl.unit}</strong>
+                              </span>
+                            ))}
+                          </div>
+                          <span className="px-2 py-0.5 rounded bg-sky-100 border border-sky-300 text-sky-900 font-bold text-[11px]">
+                            Total Water: {totalWaterL.toLocaleString('en-IN', { maximumFractionDigits: 3 })} L
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Chemicals Table */}
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
+                              <th className="py-2 px-3 w-10 text-center">#</th>
+                              <th className="py-2 px-3">Chemical Name</th>
+                              <th className="py-2 px-3 text-right">Required Qty &amp; Unit</th>
+                              <th className="py-2 px-3 text-center w-28">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {block.chemicalLines.map((cl, cIdx) => {
+                              const chemObj = chemicals.find((c) => c.id === cl.itemId || c.itemId === cl.itemId);
+                              return (
+                                <tr key={cl.id} className="bg-white">
+                                  <td className="py-2 px-3 text-center font-mono text-slate-400">
+                                    {cIdx + 1}
+                                  </td>
+                                  <td className="py-2 px-3">
+                                    <span className="font-bold text-slate-900">
+                                      {chemObj?.chemicalDetails?.chemicalDisplayName || chemObj?.itemName || 'Chemical'}
+                                    </span>
+                                    {chemObj?.itemCode && (
+                                      <span className="ml-1.5 text-[10px] font-mono text-slate-400">
+                                        {chemObj.itemCode}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
+                                    {cl.quantity} {cl.unit}
+                                  </td>
+                                  <td className="py-2 px-3 text-center">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      <CheckCircle2 className="w-3 h-3" />
+                                      Taken
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* ONLY Editable Field: Closing Time + Fetch Current Time + Auto Run Hours */}
+              <div className="p-4 rounded-xl bg-amber-50/70 border-2 border-amber-300 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                    Enter Closing Time (End Time) <span className="text-rose-500">*</span>
+                  </label>
+                  {consumptionRunDuration && (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700">
+                      <Timer className="w-3.5 h-3.5 shrink-0" />
+                      Machine Run: {consumptionRunDuration.label}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="text-xs text-slate-600">
+                    Start Time: <strong className="font-mono text-slate-900">{consumptionStartTime || '—'}</strong>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-700">Closing Time:</span>
+                    <input
+                      type="time"
+                      value={consumptionEndTime}
+                      onChange={(e) => setConsumptionEndTime(e.target.value)}
+                      required
+                      autoFocus
+                      className="h-10 bg-white border border-slate-300 rounded-lg px-3 text-sm font-mono font-bold text-slate-900 focus:ring-2 focus:ring-slate-900 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const now = new Date();
+                        const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                        setConsumptionEndTime(hhmm);
+                      }}
+                      className="h-10 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Fetch Current Time</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Draft Modal Footer */}
+              <div className="flex flex-wrap justify-between items-center gap-2.5 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={consumptionSubmitting}
+                  onClick={handleDownloadCurrentBatchPdf}
+                  className="h-9 px-3.5 bg-black hover:bg-neutral-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download PDF</span>
+                </button>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={consumptionSubmitting}
+                    onClick={() => setDraftModalMode('edit')}
+                    className="h-9 px-3.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                    title="Edit full draft details"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={consumptionSubmitting}
+                    onClick={() => {
+                      setEditingDraftId(null);
+                      setIsConsumptionModalOpen(false);
+                    }}
+                    className="h-9 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={consumptionSubmitting || !consumptionEndTime}
+                    className="h-9 px-5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-2xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    {consumptionSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                    <span>{consumptionSubmitting ? 'Completing...' : 'Complete Process & Deduct Stock'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* ===== NEW PROCESS ENTRY MODE ===== */
+            <>
+          {/* Section 1: Date, Process (Washing/Drying), Machine, Operator, Start Time */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
             <div className="lg:col-span-2">
               <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
@@ -3708,30 +4636,23 @@ const ChemicalEntryContent: React.FC = () => {
 
             <div className="lg:col-span-2">
               <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Process Stage <span className="text-rose-500">*</span>
+                Process <span className="text-rose-500">*</span>
               </label>
               <select
                 value={consumptionProcessType}
                 onChange={(e) => handleProcessStageChange(e.target.value)}
                 required
-                className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
+                className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-semibold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
               >
-                <option value="Dyeing">Dyeing</option>
-                <option value="Bleaching">Bleaching</option>
-                <option value="Scouring">Scouring</option>
                 <option value="Washing">Washing</option>
-                <option value="Softening">Softening</option>
-                <option value="Enzyme Wash">Enzyme Wash</option>
-                <option value="Finishing">Finishing</option>
-                <option value="Boiler / Utility">Boiler / Utility</option>
-                <option value="Other">Other</option>
+                <option value="Drying">Drying</option>
               </select>
             </div>
 
             <div className="lg:col-span-3">
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider">
-                  Machine / Washer No <span className="text-rose-500">*</span>
+                  Machine Name <span className="text-rose-500">*</span>
                 </label>
                 <span className="text-[10px] text-slate-400 font-medium">
                   Machine Master
@@ -3797,471 +4718,695 @@ const ChemicalEntryContent: React.FC = () => {
               )}
             </div>
 
-            <div className="lg:col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Operator Name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={consumptionOperatorName}
-                onChange={(e) => setConsumptionOperatorName(e.target.value)}
-                required
-                placeholder="Operator name"
-                className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
-              />
+            <div className="lg:col-span-3">
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider">
+                  Operator Name <span className="text-rose-500">*</span>
+                </label>
+                {inlineOperatorTarget !== 'consumption' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInlineOperatorTarget('consumption');
+                      setNewOperatorInlineName('');
+                    }}
+                    className="text-[11px] font-semibold text-[#1F4E79] hover:text-slate-900 hover:underline inline-flex items-center gap-0.5 cursor-pointer bg-transparent p-0"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Add</span>
+                  </button>
+                )}
+              </div>
+              {inlineOperatorTarget === 'consumption' ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={newOperatorInlineName}
+                    onChange={(e) => setNewOperatorInlineName(e.target.value)}
+                    placeholder="New operator name"
+                    autoFocus
+                    className="flex-1 min-w-0 h-9 bg-white border border-slate-300 rounded-lg px-2 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingOperatorInline || !newOperatorInlineName.trim()}
+                    onClick={() => handleAddOperatorInline('consumption')}
+                    className="h-9 px-2.5 rounded-lg bg-black hover:bg-neutral-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-40"
+                  >
+                    {savingOperatorInline ? '...' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInlineOperatorTarget(null);
+                      setNewOperatorInlineName('');
+                    }}
+                    className="h-9 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={consumptionOperatorName}
+                  onChange={(e) => setConsumptionOperatorName(e.target.value)}
+                  required
+                  className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-semibold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
+                >
+                  <option value="">-- Select Operator --</option>
+                  {operators.map((op) => (
+                    <option key={op.id} value={op.name}>
+                      {op.name}
+                    </option>
+                  ))}
+                  {consumptionOperatorName &&
+                    !operators.some(
+                      (op) => op.name.trim().toLowerCase() === consumptionOperatorName.trim().toLowerCase()
+                    ) && (
+                      <option value={consumptionOperatorName}>{consumptionOperatorName}</option>
+                    )}
+                </select>
+              )}
             </div>
 
-            <div className="lg:col-span-3">
+            <div className="lg:col-span-2">
               <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                Start &amp; End Time <span className="text-rose-500">*</span>
+                Start Time <span className="text-rose-500">*</span>
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="time"
-                  value={consumptionStartTime}
-                  onChange={(e) => setConsumptionStartTime(e.target.value)}
-                  required
-                  className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2 text-xs font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                  title="Start Time"
-                />
-                <input
-                  type="time"
-                  value={consumptionEndTime}
-                  onChange={(e) => setConsumptionEndTime(e.target.value)}
-                  required
-                  className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2 text-xs font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none"
-                  title="End Time"
-                />
-              </div>
+              <input
+                type="time"
+                value={consumptionStartTime}
+                onChange={(e) => setConsumptionStartTime(e.target.value)}
+                required
+                className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2 text-xs font-mono focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                title="Start Time"
+              />
+              <p className="text-[10px] text-slate-400 mt-1 leading-tight">
+                Closing time entered in Draft
+              </p>
             </div>
           </div>
 
-          {/* Section 2: Style No / PO -> Auto Company & Inward DC Quantity */}
-          <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+          {/* Section 2: Bidirectional Company & Style No / PO */}
+          <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3 relative z-30">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Style No. / PO <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  value={consumptionPoId}
-                  required
-                  onChange={(e) => {
-                    const nextPoId = e.target.value;
-                    setConsumptionPoId(nextPoId);
-                    const matchedPo = purchaseOrders.find((p) => p.id === nextPoId || p.poId === nextPoId);
-                    const firstLineId = matchedPo?.colourLines?.[0]?.id || matchedPo?.colourLines?.[0]?.lineId || matchedPo?.lines?.[0]?.id || '';
-                    setConsumptionColourBlocks([createEmptyColourBlock(firstLineId)]);
+                <SearchableSelect
+                  label="Company Name"
+                  value={consumptionCompanyName}
+                  placeholder={`-- All Companies (${eligibleConsumptionCompanies.length}) --`}
+                  searchPlaceholder="Search company name..."
+                  groups={consumptionCompanySelectGroups}
+                  onSelect={(opt) => {
+                    const nextCompany = opt.id;
+                    setConsumptionCompanyName(nextCompany);
+                    if (nextCompany && selectedConsumptionPo) {
+                      const currentPoCompany = (
+                        selectedConsumptionPo.customerName ||
+                        selectedConsumptionPo.customerCompanyNameSnapshot ||
+                        ''
+                      ).trim();
+                      if (currentPoCompany.toLowerCase() !== nextCompany.trim().toLowerCase()) {
+                        setConsumptionPoId('');
+                        setConsumptionColourBlocks([]);
+                      }
+                    }
                   }}
-                  className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-semibold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
-                >
-                  <option value="">-- Select Style No. / PO --</option>
-                  {eligibleConsumptionPos.map((po) => (
-                    <option key={po.id || po.poId} value={po.id || po.poId}>
-                      Style: {po.styleNo || po.styleNumber || 'N/A'} — {po.poNumber} ({po.customerName || po.customerCompanyNameSnapshot || 'Customer'})
-                    </option>
-                  ))}
-                </select>
-                {eligibleConsumptionPos.length === 0 && (
+                  onClear={() => setConsumptionCompanyName('')}
+                />
+              </div>
+
+              <div>
+                <SearchableSelect
+                  label="Style No. / PO"
+                  required
+                  value={consumptionPoId}
+                  placeholder="-- Select Style No. / PO --"
+                  searchPlaceholder="Search style no., PO number, or company..."
+                  groups={consumptionPoSelectGroups}
+                  formatTriggerLabel={(opt) => {
+                    const recipeCount = Number(opt.meta?.recipeCount) || 0;
+                    const totalColours = Number(opt.meta?.totalColours) || 0;
+                    return (
+                      <span className="flex items-center gap-2 truncate">
+                        <span className="truncate">{opt.primaryText}</span>
+                        {recipeCount > 0 && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-100 text-blue-800 shrink-0">
+                            {recipeCount >= totalColours && totalColours > 0
+                              ? `Recipe Created (${recipeCount}/${totalColours})`
+                              : `Recipe: ${recipeCount}/${totalColours}`}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  }}
+                  onSelect={(opt) => {
+                    const nextPoId = opt.id;
+                    setConsumptionPoId(nextPoId);
+                    const matchedPo =
+                      (opt.meta?.po as PurchaseOrder | undefined) ||
+                      purchaseOrders.find((p) => p.id === nextPoId || p.poId === nextPoId);
+                    if (matchedPo) {
+                      const poCompany = (
+                        matchedPo.customerName ||
+                        matchedPo.customerCompanyNameSnapshot ||
+                        ''
+                      ).trim();
+                      if (poCompany) setConsumptionCompanyName(poCompany);
+                    }
+                    setConsumptionColourBlocks([]);
+                  }}
+                  onClear={() => {
+                    setConsumptionPoId('');
+                    setConsumptionColourBlocks([]);
+                  }}
+                />
+                {filteredConsumptionPos.length === 0 && (
                   <p className="text-[11px] text-amber-700 mt-1">
                     No active POs with pending inward balance (not fully outwarded &amp; not invoiced).
                   </p>
                 )}
               </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Company (Auto-Selected)
-                </label>
-                <input
-                  type="text"
-                  readOnly
-                  value={
-                    selectedConsumptionPo
-                      ? selectedConsumptionPo.customerName || selectedConsumptionPo.customerCompanyNameSnapshot || 'Customer'
-                      : ''
-                  }
-                  placeholder="Select Style No. / PO to auto-fill company"
-                  className="w-full h-9 bg-slate-100 border border-slate-200 rounded-lg px-2.5 text-xs font-bold text-slate-800"
-                />
-              </div>
             </div>
 
             {selectedConsumptionPo && (
-              <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-2.5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 font-bold text-emerald-700">
-                      Inward Qty: {totalPoInwardQty.toLocaleString('en-IN')}
-                    </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 font-bold text-[#1F4E79]">
-                      Outward Qty: {totalPoOutwardQty.toLocaleString('en-IN')}
-                    </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 font-bold text-amber-900">
-                      Balance (Inward − Outward): {poInwardOutwardDiff.toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-slate-700">Inward DCs ({matchingPoInwards.length}):</span>
-                  {matchingPoInwards.length === 0 ? (
-                    <span className="text-amber-700 font-medium">No posted inward DCs recorded yet</span>
-                  ) : (
-                    matchingPoInwards.map((inw) => {
-                      const inwQty = getInwardEntryQty(inw);
-                      return (
-                        <span
-                          key={inw.id || inw.inwardId}
-                          className="px-2 py-0.5 rounded bg-blue-50 text-[#1F4E79] border border-blue-200 font-mono text-[11px] font-semibold"
-                        >
-                          {inw.inwardNo} (DC: {(inw as any).customerDcNo || (inw as any).dcNo || '—'} · Qty: {inwQty})
-                        </span>
-                      );
-                    })
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-slate-700">Outward DCs ({matchingPoOutwards.length}):</span>
-                  {matchingPoOutwards.length === 0 ? (
-                    <span className="text-slate-500 font-medium">No posted outward DCs recorded yet</span>
-                  ) : (
-                    matchingPoOutwards.map((outw) => {
-                      const outQty = getOutwardEntryQty(outw);
-                      return (
-                        <span
-                          key={outw.id || outw.outwardId}
-                          className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200 font-mono text-[11px] font-semibold"
-                        >
-                          {outw.outwardNo || outw.ourDcNo} (DC: {outw.ourDcNo || '—'} · Qty: {outQty})
-                        </span>
-                      );
-                    })
-                  )}
-                </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 font-bold text-emerald-700">
+                  PO Inward: {totalPoInwardQty.toLocaleString('en-IN')}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 font-bold text-[#1F4E79]">
+                  Outward: {totalPoOutwardQty.toLocaleString('en-IN')}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 font-bold text-amber-900">
+                  Balance: {poInwardOutwardDiff.toLocaleString('en-IN')}
+                </span>
               </div>
             )}
-          </div>
 
-          {/* Section 3: Colour Lines & Chemical Lines */}
-          {(() => {
-            const allPoLines = selectedConsumptionPo ? (selectedConsumptionPo.colourLines || selectedConsumptionPo.lines || []) : [];
-            const selectedLineIds = new Set(consumptionColourBlocks.map((b) => b.poLineId).filter(Boolean));
-            const remainingPoLines = allPoLines.filter((cl) => !selectedLineIds.has(cl.id || cl.lineId));
-            const noMoreColoursLeft = Boolean(selectedConsumptionPo && allPoLines.length > 0 && remainingPoLines.length === 0);
-
-            return (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                Colour Lines &amp; Chemical Consumption ({consumptionColourBlocks.length})
-              </h4>
-              <button
-                type="button"
-                disabled={noMoreColoursLeft}
-                onClick={() => {
-                  const nextLineId = remainingPoLines[0] ? (remainingPoLines[0].id || remainingPoLines[0].lineId) : '';
-                  setConsumptionColourBlocks((prev) => [...prev, createEmptyColourBlock(nextLineId)]);
-                }}
-                title={noMoreColoursLeft ? 'All colour lines in this PO are already added' : 'Add another colour line'}
-                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Colour Line</span>
-              </button>
-            </div>
-
-            {consumptionColourBlocks.map((block, bIdx) => {
-              const poLines = allPoLines;
-              const usedByOtherBlocks = new Set(
-                consumptionColourBlocks
-                  .filter((b) => b.id !== block.id && b.poLineId)
-                  .map((b) => b.poLineId)
-              );
-              const colourInfo = getColourLineInwardInfo(block.poLineId);
+            {/* Short Colour Line Details Table */}
+            {selectedConsumptionPo && (() => {
+              const allPoLines = selectedConsumptionPo.colourLines || selectedConsumptionPo.lines || [];
+              const colourRows = allPoLines
+                .map((cl) => {
+                  const lid = cl.id || cl.lineId;
+                  const info = getColourLineInwardInfo(lid);
+                  const recipe = getRecipeForColourLine(selectedConsumptionPo, lid, cl.colourName);
+                  const currentBlock = consumptionColourBlocks.find((b) => b.poLineId === lid);
+                  return { cl, lid, info, recipe, currentLotQty: currentBlock?.processQty ?? '' };
+                })
+                .filter((row) => (row.info?.inwardQty || 0) > 0);
 
               return (
-                <div key={block.id} className="border border-slate-300 rounded-xl bg-white overflow-visible shadow-2xs">
-                  {/* Colour Line Header */}
-                  <div className="px-3.5 py-2.5 bg-slate-100/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-1 min-w-[220px]">
-                      <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">
-                        Colour #{bIdx + 1}
-                      </span>
-                      {selectedConsumptionPo ? (
-                        <select
-                          value={block.poLineId}
-                          onChange={(e) => {
-                            const nextLineId = e.target.value;
-                            setConsumptionColourBlocks((prev) =>
-                              prev.map((b) => (b.id === block.id ? { ...b, poLineId: nextLineId } : b))
-                            );
-                          }}
-                          className="flex-1 h-8 bg-white border border-slate-300 rounded-lg px-2 text-xs font-semibold text-slate-900 cursor-pointer"
-                        >
-                          <option value="">-- Select Colour Line --</option>
-                          {[...poLines]
-                            .filter((cl) => !usedByOtherBlocks.has(cl.id || cl.lineId))
-                            .sort((a, b) =>
-                              (a.colourName || '').localeCompare(b.colourName || '', undefined, {
-                                numeric: true,
-                                sensitivity: 'base'
-                              })
-                            )
-                            .map((cl) => {
-                            const lid = cl.id || cl.lineId;
-                            return (
-                              <option key={lid} value={lid}>
-                                {cl.colourName} ({cl.processType}) — Ordered: {cl.quantity} {cl.unit}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      ) : (
-                        <span className="text-xs text-slate-500 font-medium">General / Direct Chemical Consumption</span>
-                      )}
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
+                  <div className="px-3.5 py-2.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-800">
+                      Colour Line Details — Enter Current Lot Qty
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      Lot qty enabled only when Recipe is updated
+                    </span>
+                  </div>
+                  {colourRows.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-slate-500">
+                      No colour lines with inward quantity found for this PO.
                     </div>
+                  ) : (
+                    <>
+                      {/* Mobile Card Layout (no horizontal scroll) */}
+                      <div className="md:hidden p-2.5 space-y-2.5 bg-slate-50/60">
+                        {colourRows.map(({ cl, lid, info, recipe, currentLotQty }) => {
+                          const hasRecipe = Boolean(recipe);
+                          const unit = info?.unit || cl.unit || 'piece';
+                          const maxAvail = Math.max(info?.balanceQty || 0, info?.remainingToProcessQty || 0);
+                          return (
+                            <div
+                              key={lid}
+                              className={`rounded-xl border p-3 space-y-2.5 shadow-2xs ${
+                                hasRecipe ? 'bg-white border-slate-200' : 'bg-rose-50/50 border-rose-200'
+                              }`}
+                            >
+                              {/* Card Header: Colour + Recipe Status */}
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <div className="text-sm font-bold text-slate-900">
+                                    {info?.colourName || cl.colourName}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                                    {info?.processType || cl.processType || '—'}
+                                  </div>
+                                </div>
+                                {hasRecipe ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                    {recipe?.recipeNumber || 'Recipe Updated'}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
+                                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                                    No Recipe
+                                  </span>
+                                )}
+                              </div>
 
-                    <div className="flex items-center gap-2">
+                              {/* Inward & Processed Stats */}
+                              <div className="grid grid-cols-2 gap-2">
+                                <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-100">
+                                  <div className="text-[9px] font-bold uppercase text-emerald-700">
+                                    Inward Qty
+                                  </div>
+                                  <div className="text-xs font-mono font-bold text-emerald-800 mt-0.5">
+                                    {(info?.inwardQty || 0).toLocaleString('en-IN')} {unit}
+                                  </div>
+                                </div>
+                                <div className="px-2.5 py-1.5 rounded-lg bg-slate-100/80 border border-slate-200">
+                                  <div className="text-[9px] font-bold uppercase text-slate-500">
+                                    Processed Qty
+                                  </div>
+                                  <div className="text-xs font-mono font-bold text-slate-800 mt-0.5">
+                                    {(info?.processedQty || 0).toLocaleString('en-IN')} {unit}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Current Lot Quantity Input */}
+                              <div className="pt-1 border-t border-slate-100">
+                                <div className="flex items-center justify-between mb-1">
+                                  <label className="text-[10px] font-bold uppercase text-slate-600">
+                                    Current Lot Quantity
+                                  </label>
+                                  {hasRecipe && maxAvail > 0 && (
+                                    <span className="text-[10px] font-semibold text-slate-500">
+                                      Avail: {maxAvail.toLocaleString('en-IN')} {unit}
+                                    </span>
+                                  )}
+                                </div>
+                                {hasRecipe ? (
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="number"
+                                      step="any"
+                                      min="0"
+                                      max={maxAvail > 0 ? maxAvail : undefined}
+                                      value={currentLotQty}
+                                      onChange={(e) => handleCurrentLotQtyChange(lid, e.target.value)}
+                                      placeholder="Enter current lot qty"
+                                      className="flex-1 h-9 bg-white border border-slate-300 rounded-lg px-2.5 text-xs font-bold text-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                                    />
+                                    <span className="px-2.5 h-9 flex items-center rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+                                      {unit}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="h-9 px-2.5 rounded-lg bg-rose-100/60 border border-rose-200 flex items-center text-[11px] font-semibold text-rose-700">
+                                    Create Chemical Recipe first to enter lot qty
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Desktop Table Layout */}
+                      <div className="hidden md:block overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-600">
+                              <th className="py-2 px-3">Colour</th>
+                              <th className="py-2 px-3">Wash / Process</th>
+                              <th className="py-2 px-3 text-right">Inward Qty</th>
+                              <th className="py-2 px-3 text-right">Processed Qty</th>
+                              <th className="py-2 px-3">Current Lot Qty</th>
+                              <th className="py-2 px-3">Status (Recipe)</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {colourRows.map(({ cl, lid, info, recipe, currentLotQty }) => {
+                              const hasRecipe = Boolean(recipe);
+                              const unit = info?.unit || cl.unit || 'piece';
+                              const maxAvail = Math.max(info?.balanceQty || 0, info?.remainingToProcessQty || 0);
+                              return (
+                                <tr key={lid} className={hasRecipe ? 'bg-white hover:bg-slate-50/70' : 'bg-rose-50/30'}>
+                                  <td className="py-2.5 px-3 font-bold text-slate-900">
+                                    {info?.colourName || cl.colourName}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-700">
+                                    {info?.processType || cl.processType || '—'}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono font-semibold text-emerald-700">
+                                    {(info?.inwardQty || 0).toLocaleString('en-IN')} {unit}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-700">
+                                    {(info?.processedQty || 0).toLocaleString('en-IN')} {unit}
+                                  </td>
+                                  <td className="py-2 px-3">
+                                    {hasRecipe ? (
+                                      <div className="flex items-center gap-1.5">
+                                        <input
+                                          type="number"
+                                          step="any"
+                                          min="0"
+                                          max={maxAvail > 0 ? maxAvail : undefined}
+                                          value={currentLotQty}
+                                          onChange={(e) => handleCurrentLotQtyChange(lid, e.target.value)}
+                                          placeholder="Enter lot qty"
+                                          className="w-28 h-8 bg-white border border-slate-300 rounded-lg px-2 text-xs font-bold text-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                                        />
+                                        <span className="text-[10px] font-semibold text-slate-500 uppercase">
+                                          {unit}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <input
+                                        type="text"
+                                        disabled
+                                        value="Create recipe first"
+                                        className="w-36 h-8 bg-slate-100 border border-slate-200 rounded-lg px-2 text-[11px] font-medium text-rose-600 cursor-not-allowed"
+                                      />
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    {hasRecipe ? (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                        Recipe Updated ({recipe?.recipeNumber})
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                        <AlertTriangle className="w-3 h-3 shrink-0" />
+                                        Recipe Not Created
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Section 3: Auto-Scaled Water & Chemicals + Confirm Taken Buttons */}
+          {activeColourBlocks.length > 0 && (
+            <div className="space-y-3">
+              {activeColourBlocks.map((block) => {
+                const colourInfo = getColourLineInwardInfo(block.poLineId);
+                const matchedRecipe = getRecipeForColourLine(
+                  selectedConsumptionPo,
+                  block.poLineId,
+                  colourInfo?.colourName
+                );
+                const enteredQty = Number(block.processQty) || 0;
+                const blockAllTaken =
+                  block.chemicalLines.length > 0 && block.chemicalLines.every((cl) => Boolean(cl.isTaken));
+
+                return (
+                  <div key={block.id} className="border border-slate-300 rounded-xl bg-white overflow-hidden shadow-2xs">
+                    {/* Colour Card Header */}
+                    <div className="px-3.5 py-2.5 bg-slate-100/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">
+                          {colourInfo?.colourName || 'Colour'}
+                        </span>
+                        <span className="font-semibold text-slate-700">
+                          {colourInfo?.processType || consumptionProcessType}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-blue-50 text-[#1F4E79] border border-blue-200 font-bold">
+                          Current Lot Qty: {enteredQty} {colourInfo?.unit || 'piece'}
+                        </span>
+                        {matchedRecipe && (
+                          <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                            Recipe: {matchedRecipe.recipeNumber}
+                          </span>
+                        )}
+                      </div>
+
                       <button
                         type="button"
                         onClick={() =>
                           setConsumptionColourBlocks((prev) =>
                             prev.map((b) =>
                               b.id === block.id
-                                ? { ...b, chemicalLines: [...b.chemicalLines, createEmptyChemLine()] }
+                                ? {
+                                    ...b,
+                                    chemicalLines: b.chemicalLines.map((row) => ({
+                                      ...row,
+                                      isTaken: !blockAllTaken
+                                    }))
+                                  }
                                 : b
                             )
                           )
                         }
-                        className="px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-[#1F4E79] border border-blue-200 text-[11px] font-bold cursor-pointer"
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                          blockAllTaken
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            : 'bg-slate-900 hover:bg-slate-800 text-white'
+                        }`}
                       >
-                        + Add Chemical
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{blockAllTaken ? 'All Chemicals Taken ✓' : 'Confirm All Chemicals Taken'}</span>
                       </button>
-                      {consumptionColourBlocks.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setConsumptionColourBlocks((prev) => prev.filter((b) => b.id !== block.id))
-                          }
-                          className="px-2 py-1 rounded text-rose-600 hover:bg-rose-50 text-[11px] font-bold cursor-pointer"
-                        >
-                          Remove
-                        </button>
-                      )}
                     </div>
-                  </div>
 
-                  {/* Selected Colour Line Details */}
-                  {colourInfo && (
-                    <div className="px-3.5 py-2 bg-blue-50/60 border-b border-blue-100 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span><strong>Colour:</strong> {colourInfo.colourName}</span>
-                        <span><strong>Process:</strong> {colourInfo.processType}</span>
-                        <span><strong>Ordered:</strong> {colourInfo.orderedQty} {colourInfo.unit}</span>
-                        <span className="text-emerald-700 font-bold">
-                          Inward: {colourInfo.inwardQty} {colourInfo.unit}
-                        </span>
-                        <span className="text-[#1F4E79] font-bold">
-                          Outward: {colourInfo.outwardQty} {colourInfo.unit}
-                        </span>
-                        <span className="text-amber-800 font-bold">
-                          Balance (Inw − Out): {colourInfo.balanceQty} {colourInfo.unit}
-                        </span>
-                        <span><strong>Rate:</strong> ₹{colourInfo.rate}</span>
-                      </div>
-                      {colourInfo.dcDetails.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {colourInfo.dcDetails.map((d, dIdx) => (
-                            <span key={dIdx} className="px-1.5 py-0.5 rounded bg-white border border-blue-200 font-mono text-[10px] text-[#1F4E79]">
-                              {d.inwardNo} (DC {d.customerDcNo}: {d.qty})
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Chemical Lines inside this Colour Line */}
-                  <div className="p-3 space-y-2.5">
-                    {block.chemicalLines.map((cl, cIdx) => {
-                      const chemObj = chemicals.find((c) => c.id === cl.itemId || c.itemId === cl.itemId);
-                      const baseUnit = chemObj?.baseUnit || 'kg';
-                      const compatUnits = getCompatibleUnits(baseUnit);
-                      const availInBase = Number(chemObj?.currentStock || 0);
-                      const availInSelected = convertQuantity(availInBase, baseUnit, cl.unit);
-                      const avgRateInSelected = convertRate(Number(chemObj?.defaultPurchaseRate || 0), baseUnit, cl.unit);
-                      const effectiveRate = parseFloat(String(cl.rate)) > 0 ? parseFloat(String(cl.rate)) : avgRateInSelected;
-                      const lineWorth = Math.round((Number(cl.quantity) || 0) * effectiveRate * 100) / 100;
+                    {/* Water Proportion (Chemical-card style, Default Litres, Unit Switchable) */}
+                    {matchedRecipe && matchedRecipe.waterEntries && matchedRecipe.waterEntries.length > 0 && (() => {
+                      const activeWaterLines =
+                        block.waterLines && block.waterLines.length > 0
+                          ? block.waterLines
+                          : buildScaledWaterLinesFromRecipe(matchedRecipe, enteredQty);
+                      const waterCompatUnits = getCompatibleUnits('l');
 
                       return (
-                        <div key={cl.id} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end p-3 rounded-lg bg-slate-50 border border-slate-200">
-                          <div className="md:col-span-6">
-                            <div className="flex items-center justify-between mb-1">
-                              <label className="text-[10px] font-bold uppercase text-slate-600">
-                                Chemical #{cIdx + 1} *
-                              </label>
-                              {chemObj && (
-                                <span className={`text-[10px] font-mono font-bold ${availInSelected <= 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
-                                  Stock: {availInSelected.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {cl.unit}
-                                  {avgRateInSelected > 0 ? ` • Avg ₹${avgRateInSelected.toFixed(2)}/${cl.unit}` : ''}
-                                </span>
-                              )}
-                            </div>
-                            <SearchableChemicalSelect
-                              value={cl.itemId}
-                              items={chemicals}
-                              onSelect={(item) => {
-                                const newUnit = item.baseUnit || 'kg';
-                                const initR = item.defaultPurchaseRate || 0;
-                                setConsumptionColourBlocks((prev) =>
-                                  prev.map((b) =>
-                                    b.id === block.id
-                                      ? {
-                                          ...b,
-                                          chemicalLines: b.chemicalLines.map((row) =>
-                                            row.id === cl.id
-                                              ? { ...row, itemId: item.id || item.itemId, unit: newUnit, rate: initR > 0 ? initR : '' }
-                                              : row
-                                          )
-                                        }
-                                      : b
-                                  )
-                                );
-                              }}
-                            />
+                        <div className="px-3 pt-3 pb-1 space-y-2">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1">
+                            Water Required
                           </div>
-
-                          <div className="md:col-span-2">
-                            <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
-                              Qty *
-                            </label>
-                            <input
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={cl.quantity}
-                              onChange={(e) => {
-                                const val = e.target.value === '' ? '' : parseFloat(e.target.value);
-                                setConsumptionColourBlocks((prev) =>
-                                  prev.map((b) =>
-                                    b.id === block.id
-                                      ? {
-                                          ...b,
-                                          chemicalLines: b.chemicalLines.map((row) =>
-                                            row.id === cl.id ? { ...row, quantity: val } : row
-                                          )
-                                        }
-                                      : b
-                                  )
-                                );
-                              }}
-                              placeholder="0.00"
-                              required
-                              className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-bold text-slate-900"
-                            />
-                          </div>
-
-                          <div className="md:col-span-3">
-                            <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
-                              Unit
-                            </label>
-                            <select
-                              value={cl.unit}
-                              onChange={(e) => {
-                                const newUnit = e.target.value;
-                                const oldUnit = cl.unit;
-                                setConsumptionColourBlocks((prev) =>
-                                  prev.map((b) =>
-                                    b.id === block.id
-                                      ? {
-                                          ...b,
-                                          chemicalLines: b.chemicalLines.map((row) => {
-                                            if (row.id !== cl.id) return row;
-                                            const convertedQty =
-                                              row.quantity !== '' && !isNaN(Number(row.quantity))
-                                                ? convertQuantity(Number(row.quantity), oldUnit, newUnit)
-                                                : '';
-                                            const convertedRate =
-                                              row.rate !== '' && !isNaN(Number(row.rate))
-                                                ? Math.round(convertRate(Number(row.rate), oldUnit, newUnit) * 10000) / 10000
-                                                : '';
-                                            return { ...row, unit: newUnit, quantity: convertedQty, rate: convertedRate };
-                                          })
-                                        }
-                                      : b
-                                  )
-                                );
-                              }}
-                              className="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-bold text-slate-800 cursor-pointer"
+                          {activeWaterLines.map((wl) => (
+                            <div
+                              key={wl.id}
+                              className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border bg-slate-50 border-slate-200"
                             >
-                              {compatUnits.map((u) => (
-                                <option key={u.value} value={u.value}>
-                                  {u.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                              <div className="flex items-center gap-2.5 min-w-[200px] flex-1">
+                                <Droplets className="w-4 h-4 text-sky-600 shrink-0" />
+                                <span className="text-xs font-bold text-slate-900">
+                                  {wl.stage}
+                                </span>
+                              </div>
 
-                          <div className="md:col-span-1 flex items-center justify-between md:justify-end gap-1 pb-1.5">
-                            <span className="text-[11px] font-mono font-bold text-slate-700 md:hidden">
-                              {formatCurrency(lineWorth)}
-                            </span>
-                            {block.chemicalLines.length > 1 && (
+                              <div className="px-3 py-1 rounded-lg bg-white border border-slate-200 flex items-center gap-2">
+                                <div className="text-right">
+                                  <div className="text-[9px] font-bold uppercase text-slate-400">Required Qty</div>
+                                  <div className="text-xs font-mono font-bold text-slate-900">
+                                    {wl.quantity}
+                                  </div>
+                                </div>
+                                <select
+                                  value={wl.unit}
+                                  onChange={(e) => {
+                                    const nextUnit = e.target.value;
+                                    const nextWater = activeWaterLines.map((item) => {
+                                      if (item.id !== wl.id) return item;
+                                      const converted = convertQuantity(
+                                        Number(item.litres) || 0,
+                                        'l',
+                                        nextUnit
+                                      );
+                                      return { ...item, unit: nextUnit, quantity: converted };
+                                    });
+                                    setConsumptionColourBlocks((prev) =>
+                                      prev.map((b) =>
+                                        b.id === block.id ? { ...b, waterLines: nextWater } : b
+                                      )
+                                    );
+                                  }}
+                                  className="h-7 bg-slate-100 border border-slate-200 rounded px-1.5 text-[11px] font-bold text-slate-800 cursor-pointer focus:outline-none"
+                                >
+                                  {waterCompatUnits.map((u) => (
+                                    <option key={u.value} value={u.value}>
+                                      {u.value}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+
+                    {/* Chemicals Required (Default Grams / Litres, Unit Switchable) + Confirm Taken */}
+                    <div className="p-3 space-y-2">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1">
+                        Chemicals Required (With Unit Selector) — Confirm Each Quantity Taken
+                      </div>
+                      {block.chemicalLines.map((cl, cIdx) => {
+                        const chemObj = chemicals.find((c) => c.id === cl.itemId || c.itemId === cl.itemId);
+                        const baseUnit = chemObj?.baseUnit || 'kg';
+                        const compatUnits = getCompatibleUnits(baseUnit);
+                        const availInBase = Number(chemObj?.currentStock || 0);
+                        const availInSelected = convertQuantity(availInBase, baseUnit, cl.unit);
+                        const reqQty = Number(cl.quantity) || 0;
+                        const isInsufficient = reqQty > availInSelected + 0.0001;
+
+                        return (
+                          <div
+                            key={cl.id}
+                            className={`flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border transition ${
+                              cl.isTaken
+                                ? 'bg-emerald-50/60 border-emerald-300'
+                                : 'bg-slate-50 border-slate-200'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-[200px] flex-1">
+                              <span className="text-[10px] font-bold text-slate-400 w-5">#{cIdx + 1}</span>
+                              <div>
+                                <div className="flex items-baseline gap-2">
+                                  <span className="text-xs font-bold text-slate-900">
+                                    {chemObj?.chemicalDetails?.chemicalDisplayName || chemObj?.itemName || 'Chemical'}
+                                  </span>
+                                  {chemObj?.itemCode && (
+                                    <span className="text-[10px] font-mono text-slate-400">
+                                      {chemObj.itemCode}
+                                    </span>
+                                  )}
+                                </div>
+                                <div
+                                  className={`text-[10px] font-mono font-semibold mt-0.5 ${
+                                    isInsufficient ? 'text-rose-600' : 'text-slate-500'
+                                  }`}
+                                >
+                                  Stock: {availInSelected.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {cl.unit}
+                                  {isInsufficient ? ' (Low stock!)' : ''}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <div className="px-3 py-1 rounded-lg bg-white border border-slate-200 flex items-center gap-2">
+                                <div className="text-right">
+                                  <div className="text-[9px] font-bold uppercase text-slate-400">Required Qty</div>
+                                  <div className="text-xs font-mono font-bold text-slate-900">
+                                    {cl.quantity}
+                                  </div>
+                                </div>
+                                <select
+                                  value={cl.unit}
+                                  onChange={(e) => {
+                                    const newUnit = e.target.value;
+                                    const oldUnit = cl.unit;
+                                    setConsumptionColourBlocks((prev) =>
+                                      prev.map((b) =>
+                                        b.id === block.id
+                                          ? {
+                                              ...b,
+                                              chemicalLines: b.chemicalLines.map((row) => {
+                                                if (row.id !== cl.id) return row;
+                                                const convertedQty =
+                                                  row.quantity !== '' && !isNaN(Number(row.quantity))
+                                                    ? convertQuantity(Number(row.quantity), oldUnit, newUnit)
+                                                    : '';
+                                                const convertedRate =
+                                                  row.rate !== '' && !isNaN(Number(row.rate))
+                                                    ? Math.round(convertRate(Number(row.rate), oldUnit, newUnit) * 10000) / 10000
+                                                    : '';
+                                                return { ...row, unit: newUnit, quantity: convertedQty, rate: convertedRate };
+                                              })
+                                            }
+                                          : b
+                                      )
+                                    );
+                                  }}
+                                  className="h-7 bg-slate-100 border border-slate-200 rounded px-1.5 text-[11px] font-bold text-slate-800 cursor-pointer focus:outline-none"
+                                >
+                                  {compatUnits.map((u) => (
+                                    <option key={u.value} value={u.value}>
+                                      {u.value}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
                               <button
                                 type="button"
                                 onClick={() =>
                                   setConsumptionColourBlocks((prev) =>
                                     prev.map((b) =>
                                       b.id === block.id
-                                        ? { ...b, chemicalLines: b.chemicalLines.filter((r) => r.id !== cl.id) }
+                                        ? {
+                                            ...b,
+                                            chemicalLines: b.chemicalLines.map((row) =>
+                                              row.id === cl.id ? { ...row, isTaken: !row.isTaken } : row
+                                            )
+                                          }
                                         : b
                                     )
                                   )
                                 }
-                                className="px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                                className={`h-9 px-3.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                                  cl.isTaken
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs'
+                                    : 'bg-slate-900 hover:bg-slate-800 text-white'
+                                }`}
                               >
-                                Delete
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>{cl.isTaken ? 'Quantity Taken ✓' : 'Confirm Taken'}</span>
                               </button>
-                            )}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-            );
-          })()}
+                );
+              })}
+            </div>
+          )}
 
           {/* Remarks */}
           <div>
             <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1">
-              Remarks / Recipe Notes
+              Remarks / Notes
             </label>
             <textarea
               rows={2}
               value={consumptionRemarks}
               onChange={(e) => setConsumptionRemarks(e.target.value)}
-              placeholder="Recipe specifications, shade remarks, or processing notes..."
+              placeholder="Processing notes..."
               className="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
 
           {/* Modal Footer */}
           <div className="flex flex-wrap justify-between items-center gap-2.5 pt-4 border-t border-slate-100">
-            <button
-              type="button"
-              disabled={consumptionSubmitting}
-              onClick={handleSaveAsDraft}
-              className="h-9 px-4 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold transition cursor-pointer"
-            >
-              Save as Draft
-            </button>
-            <div className="flex items-center gap-2.5">
+            <div className="text-[11px] font-semibold text-slate-600">
+              {activeColourBlocks.length === 0 ? (
+                <span>Select a Style No. / PO and enter Current Lot Quantity on a colour with Recipe Updated.</span>
+              ) : !allChemicalsTaken ? (
+                <span className="text-amber-700">
+                  Confirm all required chemical quantities as taken to save as Draft.
+                </span>
+              ) : (
+                <span className="text-emerald-700 font-bold">
+                  All chemicals confirmed taken ✓ — Ready to Save as Draft!
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={consumptionSubmitting || activeColourBlocks.length === 0}
+                onClick={handleDownloadCurrentBatchPdf}
+                className="h-9 px-3.5 bg-black hover:bg-neutral-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download PDF</span>
+              </button>
               <button
                 type="button"
                 disabled={consumptionSubmitting}
@@ -4270,16 +5415,21 @@ const ChemicalEntryContent: React.FC = () => {
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={consumptionSubmitting}
-                className="h-9 px-5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs cursor-pointer disabled:opacity-50"
-              >
-                {consumptionSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                <span>{consumptionSubmitting ? 'Recording...' : 'Confirm & Deduct Stock'}</span>
-              </button>
+              {allChemicalsTaken && (
+                <button
+                  type="button"
+                  disabled={consumptionSubmitting}
+                  onClick={handleSaveAsDraft}
+                  className="h-9 px-5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Save as Draft</span>
+                </button>
+              )}
             </div>
           </div>
+            </>
+          )}
         </form>
 
         <LoadingOverlay
@@ -4388,16 +5538,73 @@ const ChemicalEntryContent: React.FC = () => {
             </div>
 
             <div className="lg:col-span-3">
-              <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Operator Name
-              </label>
-              <input
-                type="text"
-                value={woodOperatorName}
-                onChange={(e) => setWoodOperatorName(e.target.value)}
-                placeholder="Operator name"
-                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
-              />
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider">
+                  Operator Name
+                </label>
+                {inlineOperatorTarget !== 'wood' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInlineOperatorTarget('wood');
+                      setNewOperatorInlineName('');
+                    }}
+                    className="text-[11px] font-semibold text-[#1F4E79] hover:text-slate-900 hover:underline inline-flex items-center gap-0.5 cursor-pointer bg-transparent p-0"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Add</span>
+                  </button>
+                )}
+              </div>
+              {inlineOperatorTarget === 'wood' ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={newOperatorInlineName}
+                    onChange={(e) => setNewOperatorInlineName(e.target.value)}
+                    placeholder="New operator name"
+                    autoFocus
+                    className="flex-1 min-w-0 h-10 bg-white border border-slate-300 rounded-lg px-2 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingOperatorInline || !newOperatorInlineName.trim()}
+                    onClick={() => handleAddOperatorInline('wood')}
+                    className="h-10 px-2.5 rounded-lg bg-black hover:bg-neutral-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-40"
+                  >
+                    {savingOperatorInline ? '...' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInlineOperatorTarget(null);
+                      setNewOperatorInlineName('');
+                    }}
+                    className="h-10 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={woodOperatorName}
+                  onChange={(e) => setWoodOperatorName(e.target.value)}
+                  className="w-full h-10 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-semibold text-slate-800 focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
+                >
+                  <option value="">-- Select Operator --</option>
+                  {operators.map((op) => (
+                    <option key={op.id} value={op.name}>
+                      {op.name}
+                    </option>
+                  ))}
+                  {woodOperatorName &&
+                    !operators.some(
+                      (op) => op.name.trim().toLowerCase() === woodOperatorName.trim().toLowerCase()
+                    ) && (
+                      <option value={woodOperatorName}>{woodOperatorName}</option>
+                    )}
+                </select>
+              )}
             </div>
           </div>
 
@@ -4701,12 +5908,31 @@ const ChemicalEntryContent: React.FC = () => {
 
                   {(viewEntry.startTime || viewEntry.endTime) && (
                     <div>
-                      <div className="text-[10px] font-bold text-slate-400 uppercase">Timings</div>
+                      <div className="text-[10px] font-bold text-slate-400 uppercase">Timings &amp; Machine Run</div>
                       <div className="font-mono font-semibold text-slate-800 mt-0.5">
                         {viewEntry.startTime || '—'} to {viewEntry.endTime || '—'}
+                        {(viewEntry.machineRunDuration ||
+                          (viewEntry.startTime && viewEntry.endTime)) && (
+                          <div className="text-[11px] font-sans text-emerald-700 font-bold mt-0.5">
+                            Run Duration:{' '}
+                            {viewEntry.machineRunDuration ||
+                              calculateMachineRunDuration(viewEntry.startTime || '', viewEntry.endTime || '')?.label}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
+
+                  {viewEntry.processedQty ? (
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-400 uppercase">Processed Qty &amp; Recipe</div>
+                      <div className="font-semibold text-slate-800 mt-0.5">
+                        {viewEntry.processedQty} {viewEntry.processedUnit || 'piece'}
+                        {viewEntry.recipeNumber ? ` · ${viewEntry.recipeNumber}` : ''}
+                        {viewEntry.waterTotalLitres ? ` · Water: ${viewEntry.waterTotalLitres} L` : ''}
+                      </div>
+                    </div>
+                  ) : null}
 
                   {viewEntry.operatorName && (
                     <div className="col-span-2">
@@ -4735,7 +5961,15 @@ const ChemicalEntryContent: React.FC = () => {
             </div>
 
             {/* Footer */}
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => ProcessEntryPdfService.downloadSavedEntryPdf(viewEntry)}
+                className="h-9 px-4 bg-black hover:bg-neutral-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download PDF</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setViewEntry(null)}
@@ -4747,6 +5981,19 @@ const ChemicalEntryContent: React.FC = () => {
           </div>
         </Modal>
       )}
+
+      <ValidationToast
+        isOpen={activeToastErrors.length > 0}
+        onClose={() => {
+          setConsumptionError(null);
+          setWoodError(null);
+          setPurchaseError(null);
+          setActionError(null);
+        }}
+        title="Warning / Validation Notice"
+        subtitle="Please review the following issue:"
+        errors={activeToastErrors}
+      />
     </div>
   );
 };
@@ -4796,10 +6043,12 @@ class ChemicalErrorBoundary extends React.Component<
   }
 }
 
-export const ChemicalEntryPage: React.FC = () => {
+export const ChemicalEntryPage: React.FC<{ moduleMode?: 'chemical' | 'wood' }> = ({
+  moduleMode = 'chemical'
+}) => {
   return (
     <ChemicalErrorBoundary>
-      <ChemicalEntryContent />
+      <ChemicalEntryContent moduleMode={moduleMode} />
     </ChemicalErrorBoundary>
   );
 };

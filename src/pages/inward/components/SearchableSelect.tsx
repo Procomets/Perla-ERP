@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, ChevronDown, Check, X } from 'lucide-react';
 
 export interface SelectOptionGroup {
@@ -57,37 +58,81 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const optionsListRef = useRef<HTMLDivElement>(null);
+  const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
 
-  // Check if dropdown should align right to prevent right-edge clipping
-  const [shouldAlignRight, setShouldAlignRight] = useState(align === 'right');
+  // Compute fixed viewport position for portaled dropdown menu
+  const updateDropdownPosition = useCallback(() => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+
+    const alignRight =
+      align === 'right'
+        ? true
+        : align === 'left'
+        ? false
+        : rect.left + (dropdownWidth === 'wide' ? 430 : 350) > viewportWidth ||
+          rect.right > viewportWidth - 40;
+
+    const spaceBelow = viewportHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openUpward = spaceBelow < 240 && spaceAbove > spaceBelow;
+
+    const style: React.CSSProperties = {
+      position: 'fixed',
+      zIndex: 9999
+    };
+
+    if (openUpward) {
+      style.bottom = Math.max(8, viewportHeight - rect.top + 6);
+    } else {
+      style.top = Math.min(viewportHeight - 80, rect.bottom + 6);
+    }
+
+    if (alignRight) {
+      style.right = Math.max(8, viewportWidth - rect.right);
+    } else {
+      style.left = Math.max(8, rect.left);
+    }
+
+    if (dropdownWidth === 'trigger') {
+      style.width = rect.width;
+    } else if (dropdownWidth === 'wide') {
+      style.minWidth = Math.max(rect.width, Math.min(420, viewportWidth * 0.9));
+      style.maxWidth = viewportWidth * 0.9;
+    } else if (dropdownWidth === 'auto') {
+      style.minWidth = rect.width;
+      style.maxWidth = viewportWidth * 0.9;
+    } else {
+      style.minWidth = rect.width;
+    }
+
+    setDropdownStyle(style);
+  }, [align, dropdownWidth]);
 
   useEffect(() => {
-    if (align === 'right') {
-      setShouldAlignRight(true);
-      return;
-    }
-    if (align === 'left') {
-      setShouldAlignRight(false);
-      return;
-    }
-    if (isOpen && containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
-      const viewportWidth = window.innerWidth;
-      const estimatedWidth = dropdownWidth === 'wide' ? 430 : 350;
-      if (rect.left + estimatedWidth > viewportWidth || rect.right > viewportWidth - 40) {
-        setShouldAlignRight(true);
-      } else {
-        setShouldAlignRight(false);
-      }
-    }
-  }, [isOpen, align]);
+    if (!isOpen) return;
+    updateDropdownPosition();
+    window.addEventListener('resize', updateDropdownPosition);
+    window.addEventListener('scroll', updateDropdownPosition, true);
+    return () => {
+      window.removeEventListener('resize', updateDropdownPosition);
+      window.removeEventListener('scroll', updateDropdownPosition, true);
+    };
+  }, [isOpen, updateDropdownPosition]);
 
-  // Close dropdown on click outside
+  // Close dropdown on click outside (checking both trigger container and portaled dropdown)
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const inContainer = containerRef.current?.contains(target);
+      const inDropdown = dropdownRef.current?.contains(target);
+      if (!inContainer && !inDropdown) {
         setIsOpen(false);
       }
     };
@@ -247,18 +292,13 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     }
   };
 
-  const getDropdownWidthClass = () => {
-    if (dropdownWidth === 'wide') {
-      return 'min-w-full sm:min-w-[420px] max-w-[90vw]';
-    }
-    if (dropdownWidth === 'auto') {
-      return 'min-w-full w-max max-w-[90vw]';
-    }
-    if (dropdownWidth && dropdownWidth !== 'trigger') {
-      return dropdownWidth;
-    }
-    return 'w-full min-w-full';
-  };
+  const customDropdownWidthClass =
+    dropdownWidth &&
+    dropdownWidth !== 'trigger' &&
+    dropdownWidth !== 'wide' &&
+    dropdownWidth !== 'auto'
+      ? dropdownWidth
+      : '';
 
   return (
     <div className={`space-y-1.5 relative w-full ${className} ${isOpen ? 'z-50' : 'z-10'}`} ref={containerRef}>
@@ -270,6 +310,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
       {/* Trigger Button */}
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setIsOpen((prev) => !prev)}
@@ -318,12 +359,16 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
       {helperText && <p className="text-[11px] text-slate-500">{helperText}</p>}
 
-      {/* Dropdown Menu Popup */}
-      {isOpen && (
-        <div
-          onKeyDown={handleKeyNavigation}
-          className={`absolute ${shouldAlignRight ? 'right-0' : 'left-0'} top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-100 ${getDropdownWidthClass()}`}
-        >
+      {/* Dropdown Menu Popup (Portaled to body to escape modal/table overflow clipping & z-index stacking) */}
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            style={dropdownStyle}
+            onKeyDown={handleKeyNavigation}
+            className={`bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-100 ${customDropdownWidthClass}`}
+          >
           {/* Search Box Header */}
           {showSearch && (
             <div className="p-2 border-b border-slate-100 bg-slate-50/70">
@@ -425,8 +470,9 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
               ))
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

@@ -83,11 +83,23 @@ export const EBMonitoringPage: React.FC = () => {
   const [isSavingUnitPrice, setIsSavingUnitPrice] = useState<boolean>(false);
   const [priceSavedNotice, setPriceSavedNotice] = useState<boolean>(false);
 
+  // MF / Multiplying Factor (Stored in General Settings, Admin Editable Only)
+  const [currentMf, setCurrentMf] = useState<number>(
+    EBSettingsService.getCache().mf ?? 3
+  );
+  const [mfInput, setMfInput] = useState<string>(
+    String(EBSettingsService.getCache().mf ?? 3)
+  );
+  const [isSavingMf, setIsSavingMf] = useState<boolean>(false);
+  const [mfSavedNotice, setMfSavedNotice] = useState<boolean>(false);
+
   // Subscribe to real-time changes of EB settings from General Settings / Firestore
   useEffect(() => {
     const unsubscribe = EBSettingsService.subscribeSettings((settings) => {
       setCurrentUnitPrice(settings.unitPrice);
       setUnitPriceInput(String(settings.unitPrice));
+      setCurrentMf(settings.mf ?? 3);
+      setMfInput(String(settings.mf ?? 3));
     });
     return () => unsubscribe();
   }, []);
@@ -104,13 +116,35 @@ export const EBMonitoringPage: React.FC = () => {
         uid: user?.uid || 'admin',
         displayName: user?.displayName || user?.email || 'Admin',
         email: user?.email
-      });
+      }, currentMf);
       setPriceSavedNotice(true);
       setTimeout(() => setPriceSavedNotice(false), 2500);
     } catch (err) {
       console.error('Failed to update EB unit price:', err);
     } finally {
       setIsSavingUnitPrice(false);
+    }
+  };
+
+  const handleSaveCurrentMf = async () => {
+    if (!userIsAdmin) return;
+    const val = parseFloat(mfInput);
+    if (isNaN(val) || val <= 0) return;
+    if (val === currentMf) return;
+
+    setIsSavingMf(true);
+    try {
+      await EBSettingsService.updateSettings(currentUnitPrice, {
+        uid: user?.uid || 'admin',
+        displayName: user?.displayName || user?.email || 'Admin',
+        email: user?.email
+      }, val);
+      setMfSavedNotice(true);
+      setTimeout(() => setMfSavedNotice(false), 2500);
+    } catch (err) {
+      console.error('Failed to update EB MF:', err);
+    } finally {
+      setIsSavingMf(false);
     }
   };
 
@@ -397,13 +431,14 @@ export const EBMonitoringPage: React.FC = () => {
     return sorted[0];
   };
 
-  // Live auto calculations in the form: (Closing - Opening) * 3 in kWh
+  // Live auto calculations in the form: (Closing - Opening) * MF in kWh
   const liveTotalUnits = useMemo(() => {
     const op = Number(formOpeningReading || 0);
     const cl = Number(formClosingReading || 0);
     if (formClosingReading === '' || formOpeningReading === '') return 0;
-    return Math.max(0, Math.round((cl - op) * 3 * 100) / 100);
-  }, [formOpeningReading, formClosingReading]);
+    const mf = currentMf > 0 ? currentMf : 3;
+    return Math.max(0, Math.round((cl - op) * mf * 100) / 100);
+  }, [formOpeningReading, formClosingReading, currentMf]);
 
   const liveTotalCost = useMemo(() => {
     const rate = Number(formSpendingAmountPerUnit || 0);
@@ -648,6 +683,7 @@ export const EBMonitoringPage: React.FC = () => {
         openingTime: formOpeningTime || '06:00',
         closingReading: cl,
         closingTime: formClosingTime || '22:00',
+        mf: currentMf > 0 ? currentMf : 3,
         spendingAmountPerUnit: rate,
         readingTakenBy: formReadingTakenBy.trim(),
         remarks: formRemarks.trim() || undefined
@@ -961,6 +997,83 @@ export const EBMonitoringPage: React.FC = () => {
                         : 'text-slate-400 hover:text-slate-600 bg-slate-100'
                     }`}
                     title="Save current unit price to General Settings"
+                  >
+                    Save
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div
+                className="flex items-center pl-1 border-l border-slate-200"
+                title="Editable only by Admin"
+              >
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                  Admin
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* MF (Multiplying Factor) Field (Stored in General Settings, Admin Editable Only) */}
+          <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-2xs">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+                MF:
+              </span>
+              <div className="flex items-center gap-1">
+                {userIsAdmin ? (
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    value={mfInput}
+                    onChange={(e) => setMfInput(e.target.value)}
+                    onBlur={handleSaveCurrentMf}
+                    onKeyDown={(e) => e.key === 'Enter' && handleSaveCurrentMf()}
+                    disabled={isSavingMf}
+                    style={{
+                      width: `${Math.max(2, String(mfInput ?? '').length) + 1.2}ch`,
+                      minWidth: '2.2rem',
+                    }}
+                    className="h-7 bg-slate-200/90 hover:bg-slate-200 focus:bg-slate-200 border border-slate-300 rounded px-1.5 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 transition-all text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    title="Multiplying Factor (stored in General Settings). Admin only."
+                  />
+                ) : (
+                  <span
+                    className="text-xs font-mono font-bold text-slate-900 px-2 py-0.5 bg-slate-200/90 rounded border border-slate-300"
+                    title="Multiplying Factor (Editable only by Admin)"
+                  >
+                    {currentMf}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {userIsAdmin ? (
+              <div className="flex items-center pl-1 border-l border-slate-200">
+                {isSavingMf ? (
+                  <span className="text-[10px] text-slate-500 font-semibold px-1">Saving...</span>
+                ) : mfSavedNotice ? (
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100/90 px-1.5 py-0.5 rounded">
+                    Saved
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSaveCurrentMf}
+                    disabled={
+                      parseFloat(mfInput) === currentMf ||
+                      isNaN(parseFloat(mfInput)) ||
+                      parseFloat(mfInput) <= 0
+                    }
+                    className={`px-2 py-0.5 text-[10px] font-bold rounded cursor-pointer transition ${
+                      parseFloat(mfInput) !== currentMf &&
+                      !isNaN(parseFloat(mfInput)) &&
+                      parseFloat(mfInput) > 0
+                        ? 'bg-slate-900 hover:bg-slate-800 text-white shadow-2xs'
+                        : 'text-slate-400 hover:text-slate-600 bg-slate-100'
+                    }`}
+                    title="Save MF to General Settings"
                   >
                     Save
                   </button>
@@ -1784,7 +1897,7 @@ export const EBMonitoringPage: React.FC = () => {
                 </div>
                 <span className="text-[11px] text-slate-400 mt-1 block">
                   {formClosingReading !== '' && formOpeningReading !== ''
-                    ? `(${formClosingReading} − ${formOpeningReading}) × 3`
+                    ? `(${formClosingReading} − ${formOpeningReading}) × ${currentMf}`
                     : 'Enter closing reading to compute consumption'}
                 </span>
               </div>

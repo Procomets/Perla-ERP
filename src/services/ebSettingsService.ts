@@ -9,6 +9,7 @@ export const EB_SETTINGS_EVENT = 'perla_eb_settings_updated';
 
 export const DEFAULT_EB_SETTINGS: EBSettings = {
   unitPrice: 9.5, // Default ₹9.50 per kWh
+  mf: 3, // Default Multiplying Factor
   updatedAt: new Date().toISOString(),
   updatedBy: 'system',
   updatedByName: 'System Default'
@@ -53,8 +54,10 @@ export class EBSettingsService {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed.unitPrice === 'number' && !isNaN(parsed.unitPrice)) {
+            const parsedMf = Number(parsed.mf);
             return {
               unitPrice: Number(parsed.unitPrice),
+              mf: !isNaN(parsedMf) && parsedMf > 0 ? parsedMf : 3,
               updatedAt: normalizeTimestamp(parsed.updatedAt),
               updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : 'admin',
               updatedByName: typeof parsed.updatedByName === 'string' ? parsed.updatedByName : 'Admin'
@@ -93,8 +96,10 @@ export class EBSettingsService {
       const snap = await getDoc(this.getDocRef());
       if (snap.exists()) {
         const data = snap.data();
+        const rawMf = Number(data.mf ?? cached.mf ?? 3);
         const settings: EBSettings = {
           unitPrice: Number(data.unitPrice ?? cached.unitPrice ?? 9.5),
+          mf: !isNaN(rawMf) && rawMf > 0 ? rawMf : 3,
           updatedAt: normalizeTimestamp(data.updatedAt),
           updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : 'admin',
           updatedByName: typeof data.updatedByName === 'string' ? data.updatedByName : 'Administrator'
@@ -121,16 +126,25 @@ export class EBSettingsService {
    */
   static async updateSettings(
     unitPrice: number,
-    user: { uid: string; displayName?: string; email?: string }
+    user: { uid: string; displayName?: string; email?: string },
+    mf?: number
   ): Promise<EBSettings> {
     const sanitizedPrice = Math.round(Number(unitPrice) * 100) / 100;
     if (isNaN(sanitizedPrice) || sanitizedPrice < 0) {
       throw new Error('Please enter a valid unit price greater than or equal to 0.');
     }
 
+    const cached = this.getCache();
+    const rawMf = mf !== undefined ? Number(mf) : Number(cached.mf ?? 3);
+    const sanitizedMf = Math.round(rawMf * 1000) / 1000;
+    if (isNaN(sanitizedMf) || sanitizedMf <= 0) {
+      throw new Error('Please enter a valid MF (Multiplying Factor) greater than 0.');
+    }
+
     const now = new Date().toISOString();
     const updatedSettings: EBSettings = {
       unitPrice: sanitizedPrice,
+      mf: sanitizedMf,
       updatedAt: now,
       updatedBy: user.uid || 'admin',
       updatedByName: user.displayName || user.email || 'Admin'
@@ -177,8 +191,10 @@ export class EBSettingsService {
         (snap) => {
           if (snap.exists()) {
             const data = snap.data();
+            const rawMf = Number(data.mf ?? 3);
             const settings: EBSettings = {
               unitPrice: Number(data.unitPrice ?? 9.5),
+              mf: !isNaN(rawMf) && rawMf > 0 ? rawMf : 3,
               updatedAt: normalizeTimestamp(data.updatedAt),
               updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : 'admin',
               updatedByName: typeof data.updatedByName === 'string' ? data.updatedByName : 'Admin'

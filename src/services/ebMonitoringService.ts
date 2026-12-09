@@ -29,11 +29,13 @@ export class EBMonitoringService {
     const openingReading = Number(data?.openingReading ?? 0) || 0;
     const closingReading = Number(data?.closingReading ?? 0) || 0;
     const defaultUnitPrice = EBSettingsService.getCache().unitPrice ?? 9.5;
+    const defaultMf = EBSettingsService.getCache().mf ?? 3;
+    const mf = Number(data?.mf ?? defaultMf) || 3;
     const spendingAmountPerUnit = Number(data?.spendingAmountPerUnit ?? data?.unitRate ?? defaultUnitPrice) || 0;
 
     const totalUnits = Number(
       data?.totalUnits ??
-      Math.max(0, Math.round((closingReading - openingReading) * 3 * 100) / 100)
+      Math.max(0, Math.round((closingReading - openingReading) * mf * 100) / 100)
     ) || 0;
 
     const totalCost = Number(
@@ -53,6 +55,7 @@ export class EBMonitoringService {
       openingTime: data?.openingTime || '06:00',
       closingReading,
       closingTime: data?.closingTime || '22:00',
+      mf,
       totalUnits,
       spendingAmountPerUnit,
       totalCost,
@@ -240,7 +243,8 @@ export class EBMonitoringService {
       );
     }
 
-    const totalUnits = Math.round((closingReading - openingReading) * 3 * 100) / 100;
+    const mf = Number(payload.mf ?? EBSettingsService.getCache().mf ?? 3) || 3;
+    const totalUnits = Math.round((closingReading - openingReading) * mf * 100) / 100;
     const totalCost = Math.round(totalUnits * spendingAmountPerUnit * 100) / 100;
 
     const now = new Date().toISOString();
@@ -272,6 +276,7 @@ export class EBMonitoringService {
           openingTime: payload.openingTime,
           closingReading,
           closingTime: payload.closingTime,
+          mf,
           totalUnits,
           spendingAmountPerUnit,
           totalCost,
@@ -301,6 +306,7 @@ export class EBMonitoringService {
         openingTime: payload.openingTime,
         closingReading,
         closingTime: payload.closingTime,
+        mf,
         totalUnits,
         spendingAmountPerUnit,
         totalCost,
@@ -323,6 +329,7 @@ export class EBMonitoringService {
       openingTime: payload.openingTime,
       closingReading,
       closingTime: payload.closingTime,
+      mf,
       totalUnits,
       spendingAmountPerUnit,
       totalCost,
@@ -379,7 +386,8 @@ export class EBMonitoringService {
       ? Number(payload.spendingAmountPerUnit)
       : (existing?.spendingAmountPerUnit || EBSettingsService.getCache().unitPrice || 9.5);
 
-    const totalUnits = Math.round((closingReading - openingReading) * 3 * 100) / 100;
+    const mf = Number(payload.mf ?? existing?.mf ?? EBSettingsService.getCache().mf ?? 3) || 3;
+    const totalUnits = Math.round((closingReading - openingReading) * mf * 100) / 100;
     const totalCost = Math.round(totalUnits * spendingAmountPerUnit * 100) / 100;
 
     const updateData: Partial<EBReadingRecord> = {
@@ -389,6 +397,7 @@ export class EBMonitoringService {
       ...(payload.openingTime ? { openingTime: payload.openingTime } : {}),
       closingReading,
       ...(payload.closingTime ? { closingTime: payload.closingTime } : {}),
+      mf,
       totalUnits,
       spendingAmountPerUnit,
       totalCost,

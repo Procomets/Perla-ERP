@@ -298,6 +298,14 @@ service cloud.firestore {
       allow read, write: if isActiveUser();
     }
 
+    match /chemical_recipes/{docId} {
+      allow read, write: if isActiveUser();
+    }
+
+    match /chemical_recipe_counters/{counterId} {
+      allow read, write: if isActiveUser();
+    }
+
     match /wood_counters/{counterId} {
       allow read, write: if isActiveUser();
     }

@@ -28,6 +28,9 @@ export const EBSettingsPanel: React.FC<EBSettingsPanelProps> = ({ onNotify }) =>
   const [unitPriceInput, setUnitPriceInput] = useState<string>(() =>
     String(EBSettingsService.getCache()?.unitPrice ?? 9.5)
   );
+  const [mfInput, setMfInput] = useState<string>(() =>
+    String(EBSettingsService.getCache()?.mf ?? 3)
+  );
   const [loading, setLoading] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -40,6 +43,7 @@ export const EBSettingsPanel: React.FC<EBSettingsPanelProps> = ({ onNotify }) =>
         if (isMounted && data) {
           setSettings(data);
           setUnitPriceInput(String(data.unitPrice ?? 9.5));
+          setMfInput(String(data.mf ?? 3));
           setLoading(false);
         }
       },
@@ -50,6 +54,7 @@ export const EBSettingsPanel: React.FC<EBSettingsPanelProps> = ({ onNotify }) =>
             if (isMounted && data) {
               setSettings(data);
               setUnitPriceInput(String(data.unitPrice ?? 9.5));
+              setMfInput(String(data.mf ?? 3));
               setLoading(false);
             }
           })
@@ -84,6 +89,15 @@ export const EBSettingsPanel: React.FC<EBSettingsPanelProps> = ({ onNotify }) =>
       return;
     }
 
+    const mfVal = parseFloat(mfInput);
+    if (isNaN(mfVal) || mfVal <= 0) {
+      setNotice({
+        type: 'error',
+        text: 'Please enter a valid MF (Multiplying Factor) greater than 0.'
+      });
+      return;
+    }
+
     setSaving(true);
     setNotice(null);
 
@@ -92,15 +106,15 @@ export const EBSettingsPanel: React.FC<EBSettingsPanelProps> = ({ onNotify }) =>
         uid: user?.uid || 'admin',
         displayName: user?.displayName || user?.email || 'Admin',
         email: user?.email
-      });
+      }, mfVal);
 
       setSettings(updated);
       setNotice({
         type: 'success',
-        text: `EB unit price updated to ₹${updated.unitPrice.toFixed(2)}/kWh successfully.`
+        text: `EB settings updated (Unit Price: ₹${updated.unitPrice.toFixed(2)}/kWh, MF: ${updated.mf}).`
       });
       if (onNotify) {
-        onNotify('success', `EB Unit Price updated to ₹${updated.unitPrice.toFixed(2)}/kWh.`);
+        onNotify('success', `EB settings updated: ₹${updated.unitPrice.toFixed(2)}/kWh, MF: ${updated.mf}.`);
       }
     } catch (err: any) {
       console.error('Error saving EB settings:', err);
@@ -207,37 +221,72 @@ export const EBSettingsPanel: React.FC<EBSettingsPanelProps> = ({ onNotify }) =>
               </div>
             )}
 
-            {/* Unit Price Input Field */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Current Price for 1 Unit (₹ / kWh) <span className="text-rose-500">*</span>
-              </label>
-              <div className="flex items-center gap-2 max-w-sm">
-                <span className="w-10 h-10 flex items-center justify-center bg-slate-100 border border-slate-200 rounded-lg text-sm font-bold text-slate-600 font-mono">
-                  ₹
-                </span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  disabled={!userIsAdmin || saving}
-                  value={unitPriceInput}
-                  onChange={(e) => setUnitPriceInput(e.target.value)}
-                  placeholder="9.50"
-                  required
-                  className={`flex-1 h-10 px-3 text-sm font-mono font-bold rounded-lg border transition focus:outline-none focus:ring-2 focus:ring-[#1F4E79] ${
-                    !userIsAdmin
-                      ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
-                      : 'bg-white text-slate-900 border-slate-300'
-                  }`}
-                />
-                <span className="w-14 h-10 flex items-center justify-center bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-700">
-                  / kWh
-                </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              {/* Unit Price Input Field */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  Current Price for 1 Unit (₹ / kWh) <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="w-10 h-10 flex items-center justify-center bg-slate-100 border border-slate-200 rounded-lg text-sm font-bold text-slate-600 font-mono">
+                    ₹
+                  </span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    disabled={!userIsAdmin || saving}
+                    value={unitPriceInput}
+                    onChange={(e) => setUnitPriceInput(e.target.value)}
+                    placeholder="9.50"
+                    required
+                    className={`flex-1 h-10 px-3 text-sm font-mono font-bold rounded-lg border transition focus:outline-none focus:ring-2 focus:ring-[#1F4E79] ${
+                      !userIsAdmin
+                        ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                        : 'bg-white text-slate-900 border-slate-300'
+                    }`}
+                  />
+                  <span className="w-14 h-10 flex items-center justify-center bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-700">
+                    / kWh
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Default electricity rate per unit used in EB Monitoring.
+                </p>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">
-                This rate is automatically used as the default unit price when recording daily meter readings in the EB Monitoring module.
-              </p>
+
+              {/* MF (Multiplying Factor) Input Field */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  MF (Multiplying Factor) <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="w-10 h-10 flex items-center justify-center bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 font-mono">
+                    ×
+                  </span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    disabled={!userIsAdmin || saving}
+                    value={mfInput}
+                    onChange={(e) => setMfInput(e.target.value)}
+                    placeholder="3"
+                    required
+                    className={`flex-1 h-10 px-3 text-sm font-mono font-bold rounded-lg border transition focus:outline-none focus:ring-2 focus:ring-[#1F4E79] ${
+                      !userIsAdmin
+                        ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                        : 'bg-white text-slate-900 border-slate-300'
+                    }`}
+                  />
+                  <span className="w-14 h-10 flex items-center justify-center bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-700">
+                    MF
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Multiplied by (Closing − Opening) reading to calculate total units.
+                </p>
+              </div>
             </div>
 
             {/* Last Updated Meta Information */}
@@ -275,7 +324,7 @@ export const EBSettingsPanel: React.FC<EBSettingsPanelProps> = ({ onNotify }) =>
                   }
                   disabled={saving}
                 >
-                  {saving ? 'Saving...' : 'Save Unit Price'}
+                  {saving ? 'Saving...' : 'Save EB Settings'}
                 </Button>
               </div>
             )}

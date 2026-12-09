@@ -7,7 +7,8 @@ export interface EBReadingRecord {
   openingTime: string; // e.g. "06:00"
   closingReading: number; // in kWh
   closingTime: string; // e.g. "22:00"
-  totalUnits: number; // (closingReading - openingReading) * 3 in kWh
+  mf?: number; // Multiplying Factor used for totalUnits
+  totalUnits: number; // (closingReading - openingReading) * mf in kWh
   spendingAmountPerUnit: number; // Spending amount per unit in ₹
   totalCost: number; // totalUnits * spendingAmountPerUnit in ₹
   readingTakenBy: string; // Person name
@@ -25,6 +26,7 @@ export interface CreateEBReadingPayload {
   openingTime: string;
   closingReading: number;
   closingTime: string;
+  mf?: number;
   spendingAmountPerUnit: number;
   readingTakenBy: string;
   remarks?: string;
@@ -41,6 +43,7 @@ export interface EBReadingFilterOptions {
 
 export interface EBSettings {
   unitPrice: number; // Spending amount per unit in ₹ / kWh
+  mf?: number; // Multiplying Factor (Admin Only, stored in General Settings)
   updatedAt?: string;
   updatedBy?: string;
   updatedByName?: string;

@@ -19,6 +19,8 @@ export const ERP_MODULES: ModuleConfig[] = [
   { id: 'statement', label: 'Statement & Approval', category: 'Operations', description: 'Inward vs outward fabric reconciliation ledger' },
   { id: 'invoices', label: 'Invoice Generation', category: 'Operations', description: 'GST tax invoices, billing, and official documents' },
   { id: 'chemical', label: 'Process Entry', category: 'Production', description: 'Shopfloor process stages, machine timings, and chemical consumptions' },
+  { id: 'chemical-recipe', label: 'Chemical Recipe', category: 'Production', description: 'Create colour-wise chemical formulations normalized per 1 unit from batch measurements' },
+  { id: 'raw-wood', label: 'Raw Wood Usage', category: 'Production', description: 'Boiler steam generation fuel tracking, drafts, and firewood consumption' },
   { id: 'warehouse', label: 'Warehouse & Stock', category: 'Production', description: 'Real-time stock ledger for chemicals, dyes, and firewood' },
   { id: 'purchases', label: 'Raw Material Purchase', category: 'Production', description: 'Supplier material deliveries and raw material purchases' },
   { id: 'employees', label: 'Employee Master', category: 'Human Resources', description: 'Worker directory, wage profiles, and documents' },
@@ -147,10 +149,10 @@ export const createDefaultPermissions = (
       }
 
       case 'supervisor': {
-        const isSupervisorModule = ['chemical', 'inward', 'outward', 'warehouse', 'attendance', 'eb'].includes(mod.id);
+        const isSupervisorModule = ['chemical', 'chemical-recipe', 'raw-wood', 'inward', 'outward', 'warehouse', 'attendance', 'eb'].includes(mod.id);
         map[mod.id] = {
           view: isSupervisorModule,
-          edit: ['chemical', 'inward', 'outward', 'attendance', 'eb'].includes(mod.id),
+          edit: ['chemical', 'chemical-recipe', 'raw-wood', 'inward', 'outward', 'attendance', 'eb'].includes(mod.id),
           delete: false
         };
         break;
@@ -167,10 +169,10 @@ export const createDefaultPermissions = (
       }
 
       case 'store_keeper': {
-        const isStoreModule = ['warehouse', 'purchases', 'chemical', 'items'].includes(mod.id);
+        const isStoreModule = ['warehouse', 'purchases', 'chemical', 'chemical-recipe', 'raw-wood', 'items'].includes(mod.id);
         map[mod.id] = {
           view: isStoreModule,
-          edit: ['warehouse', 'purchases', 'chemical'].includes(mod.id),
+          edit: ['warehouse', 'purchases', 'chemical', 'chemical-recipe', 'raw-wood'].includes(mod.id),
           delete: false
         };
         break;

@@ -7,6 +7,8 @@ import {
   Scale,
   Receipt,
   FlaskConical,
+  Beaker,
+  Flame,
   Warehouse,
   ShoppingBag,
   Users,
@@ -86,7 +88,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       { id: 'sample-invoice', label: 'Sample Invoice', icon: <Receipt className="w-4 h-4" /> },
     ],
     [
+      
+      { id: 'chemical-recipe', label: 'Chemical Recipe', icon: <Beaker className="w-4 h-4" /> },
       { id: 'chemical', label: 'Process Entry', icon: <FlaskConical className="w-4 h-4" /> },
+      { id: 'raw-wood', label: 'Raw Wood Usage', icon: <Flame className="w-4 h-4" /> },
       { id: 'warehouse', label: 'Warehouse & Stock', icon: <Warehouse className="w-4 h-4" /> },
       { id: 'purchases', label: 'Raw Material Purchase', icon: <ShoppingBag className="w-4 h-4" /> },
     ],

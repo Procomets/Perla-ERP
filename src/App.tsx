@@ -26,6 +26,8 @@ const OutwardPage = lazy(() => import('./pages/outward/OutwardPage').then((m) =>
 const StatementPage = lazy(() => import('./pages/statement/StatementPage').then((m) => ({ default: m.StatementPage })));
 const InvoicesPage = lazy(() => import('./pages/invoices/InvoicesPage').then((m) => ({ default: m.InvoicesPage })));
 const ChemicalEntryPage = lazy(() => import('./pages/chemicalEntry/ChemicalEntryPage').then((m) => ({ default: m.ChemicalEntryPage })));
+const ChemicalRecipePage = lazy(() => import('./pages/chemicalRecipe/ChemicalRecipePage').then((m) => ({ default: m.ChemicalRecipePage })));
+const RawWoodUsagePage = lazy(() => import('./pages/rawWood/RawWoodUsagePage').then((m) => ({ default: m.RawWoodUsagePage })));
 const WarehousePage = lazy(() => import('./pages/warehouse/WarehousePage').then((m) => ({ default: m.WarehousePage })));
 const AttendancePage = lazy(() => import('./pages/attendance/AttendancePage').then((m) => ({ default: m.AttendancePage })));
 const VendorMasterPage = lazy(() => import('./pages/masters/VendorMasterPage').then((m) => ({ default: m.VendorMasterPage })));
@@ -75,7 +77,9 @@ const pageTitles: Record<string, { title: string; subtitle: string }> = {
   outward: { title: 'Outward Dispatch Entry', subtitle: 'Record finished processed goods dispatched to customers' },
   statement: { title: 'Inward vs Outward Reconciliation Statement', subtitle: 'Colour-wise balance ledger & invoice approval' },
   invoices: { title: 'Tax Invoices', subtitle: 'GST invoice generation, billing, and PDF printouts' },
-  chemical: { title: 'Process Entry', subtitle: 'Shopfloor process stages, machine timings, chemical consumptions, and raw wood usage' },
+  chemical: { title: 'Process Entry', subtitle: 'Shopfloor chemical recipe consumption, washing & drying batches' },
+  'chemical-recipe': { title: 'Chemical Recipe', subtitle: 'Define textile processing chemical recipes per PO colour line with automatic per-1-unit conversion' },
+  'raw-wood': { title: 'Raw Wood Usage', subtitle: 'Boiler steam generation fuel tracking, drafts, and firewood consumption' },
   warehouse: { title: 'Warehouse Management', subtitle: 'Raw material inventory · Inward receipts · Stock monitoring' },
   purchases: { title: 'Raw Material Purchase', subtitle: 'Supplier deliveries and raw material purchases linked to warehouse inventory' },
   attendance: { title: 'Employee Attendance', subtitle: 'Shift attendance and overtime hours' },
@@ -226,7 +230,9 @@ const ErpLayout: React.FC<ErpLayoutProps> = (props) => {
                 onUpdateInvoice={props.onUpdateInvoice}
               />
             )}
-            {moduleId === 'chemical' && <ChemicalEntryPage />}
+            {moduleId === 'chemical' && <ChemicalEntryPage moduleMode="chemical" />}
+            {moduleId === 'chemical-recipe' && <ChemicalRecipePage />}
+            {moduleId === 'raw-wood' && <RawWoodUsagePage />}
             {moduleId === 'warehouse' && <WarehousePage initialTab="overview" />}
             {moduleId === 'purchases' && <WarehousePage initialTab="purchases" />}
             {moduleId === 'employees' && <EmployeeMasterPage />}

@@ -12,6 +12,8 @@ export type ModuleId =
   | 'statement'
   | 'invoices'
   | 'chemical'
+  | 'chemical-recipe'
+  | 'raw-wood'
   | 'warehouse'
   | 'purchases'
   | 'employees'

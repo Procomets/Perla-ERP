@@ -38,7 +38,17 @@ export interface ChemicalEntryRecord {
   boilerNo?: string | null;
   startTime?: string | null; // e.g. "09:30"
   endTime?: string | null; // e.g. "11:45"
+  machineRunHours?: number | null;
+  machineRunDuration?: string | null;
   operatorName?: string | null;
+  recipeId?: string | null;
+  recipeNumber?: string | null;
+  processId?: string | null;
+  processBatchId?: string | null;
+  processedQty?: number | null;
+  processedUnit?: string | null;
+  waterTotalLitres?: number | null;
+  waterBreakdown?: { stage?: string; quantity: number; unit: string; litres: number }[] | null;
 
   // Stock Movement & Audit
   remarks?: string | null;
@@ -77,7 +87,17 @@ export interface CreateChemicalEntryPayload {
   boilerNo?: string;
   startTime?: string;
   endTime?: string;
+  machineRunHours?: number;
+  machineRunDuration?: string;
   operatorName?: string;
+  recipeId?: string;
+  recipeNumber?: string;
+  processId?: string;
+  processBatchId?: string;
+  processedQty?: number;
+  processedUnit?: string;
+  waterTotalLitres?: number;
+  waterBreakdown?: { stage?: string; quantity: number; unit: string; litres: number }[];
   remarks?: string;
   idempotencyKey?: string;
 }
