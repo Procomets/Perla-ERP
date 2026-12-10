@@ -9,6 +9,8 @@ export interface EmployeeMaster {
   employeeId: string; // e.g. "EMP0001"
   employeeCode?: string; // Optional legacy code
   fullName: string;
+  fatherName?: string;
+  dateOfBirth?: string;
   employeeType: EmployeeType;
   employmentStatus: EmploymentStatus;
   gender: Gender;
@@ -21,6 +23,8 @@ export interface EmployeeMaster {
   bloodGroup: string;
   aadharNumber: string;
   panNumber: string;
+  uanNumber?: string;
+  esiNumber?: string;
   aadharPhotoUrl: string;
   personPhotoUrl: string;
   emergencyContactName: string;
@@ -31,6 +35,9 @@ export interface EmployeeMaster {
   shift: string;
   monthlyIncome: string;
   dailyWages: string;
+  houseRentAllowance?: string;
+  specialAllowance?: string;
+  salaryAdvance?: string;
   dateOfJoining: string;
   workLocation: string;
   accountNumber: string;

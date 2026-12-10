@@ -477,7 +477,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = () => {
               onRecordAttendance={handleRecordTimeAttendance}
               targetDate={targetDateForModal}
               onTargetDateChange={(d) => setTargetDateForModal(d)}
-              defaultCategory="Monthly Salary"
+              defaultCategory="All"
             />
           ) : activeTab === 2 ? (
             <EmployeeMonitor employees={employees} currentYear={currentYear} />

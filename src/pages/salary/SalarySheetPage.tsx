@@ -24,6 +24,7 @@ import type { AttendanceRecord } from '../../types/attendance';
 import type { SalaryRecord } from './types/salarySheet';
 import { MonthlySalaryTable, SalaryTableRef } from './components/MonthlySalaryTable';
 import { FifteenDaysSalaryTable } from './components/FifteenDaysSalaryTable';
+import { GenerateSalarySlipView } from './components/GenerateSalarySlipView';
 
 export const SalarySheetPage: React.FC = () => {
   const { user } = useAuth();
@@ -222,25 +223,27 @@ export const SalarySheetPage: React.FC = () => {
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer shadow-2xs"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export Excel</span>
-          </button>
+        {activeTab !== 2 && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer shadow-2xs"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>Export Excel</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleExportPdf}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer shadow-2xs"
-          >
-            <Printer className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export PDF</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer shadow-2xs"
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-500" />
+              <span>Export PDF</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Month/Year Filter & Search Strip */}
@@ -326,9 +329,24 @@ export const SalarySheetPage: React.FC = () => {
                 : 'border-transparent text-slate-400 hover:text-slate-700'
             }`}
           >
-            <span>15 Days Wages (Labour)</span>
+            <span>Labour Wages</span>
             <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
               {labourEmployees.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab(2)}
+            className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 2
+                ? 'border-slate-900 text-slate-900 bg-white rounded-t-lg'
+                : 'border-transparent text-slate-400 hover:text-slate-700'
+            }`}
+          >
+            <span>Generate Salary Slip</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
+              {filteredEmployees.length}
             </span>
           </button>
         </div>
@@ -351,7 +369,7 @@ export const SalarySheetPage: React.FC = () => {
               monthYearStr={monthYearStr}
               onSaveRecord={handleSaveRecord}
             />
-          ) : (
+          ) : activeTab === 1 ? (
             <FifteenDaysSalaryTable
               ref={tableRef}
               employees={labourEmployees}
@@ -362,6 +380,15 @@ export const SalarySheetPage: React.FC = () => {
               monthYearStr={monthYearStr}
               onSaveRecord={handleSaveRecord}
               onSaveAllRecords={handleSaveAllRecords}
+            />
+          ) : (
+            <GenerateSalarySlipView
+              employees={filteredEmployees}
+              attendanceRecords={attendanceRecords}
+              salaryRecords={salaryRecords}
+              currentYear={currentYear}
+              currentMonth={currentMonth}
+              onNotify={showNotice}
             />
           )}
         </div>

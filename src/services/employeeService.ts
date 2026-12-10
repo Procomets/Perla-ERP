@@ -50,6 +50,8 @@ export class EmployeeService {
             employeeId: data.employeeId || '',
             employeeCode: data.employeeCode || '',
             fullName: data.fullName || '',
+            fatherName: data.fatherName || '',
+            dateOfBirth: data.dateOfBirth || '',
             employeeType: data.employeeType || 'Monthly Salary',
             employmentStatus: data.employmentStatus || 'Active',
             gender: data.gender || 'Male',
@@ -62,6 +64,8 @@ export class EmployeeService {
             bloodGroup: data.bloodGroup || '',
             aadharNumber: data.aadharNumber || '',
             panNumber: data.panNumber || '',
+            uanNumber: data.uanNumber || '',
+            esiNumber: data.esiNumber || '',
             aadharPhotoUrl: data.aadharPhotoUrl || '',
             personPhotoUrl: data.personPhotoUrl || '',
             emergencyContactName: data.emergencyContactName || '',
@@ -72,6 +76,9 @@ export class EmployeeService {
             shift: data.shift || '',
             monthlyIncome: data.monthlyIncome || '',
             dailyWages: data.dailyWages || '',
+            houseRentAllowance: data.houseRentAllowance || '',
+            specialAllowance: data.specialAllowance || '',
+            salaryAdvance: data.salaryAdvance || '',
             dateOfJoining: data.dateOfJoining || '',
             workLocation: data.workLocation || '',
             accountNumber: data.accountNumber || '',
@@ -198,33 +205,111 @@ export class EmployeeService {
   }
 
   /**
-   * Upload person or aadhar photo to Firebase Storage
-   * Returns download URL, or falls back to Base64 data URL if storage upload fails
+   * Compress an image file below 500 KB using an offscreen canvas before uploading.
+   */
+  private static async compressImageBelow500KB(file: File): Promise<File> {
+    const MAX_BYTES = 500 * 1024;
+    if (file.size <= MAX_BYTES) return file;
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Failed to load image for compression.'));
+        el.src = objectUrl;
+      });
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+
+      const maxDim = 1600;
+      let scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+
+      const toJpegBlob = (w: number, h: number, quality: number) =>
+        new Promise<Blob | null>((resolve) => {
+          canvas.width = Math.max(1, Math.round(w));
+          canvas.height = Math.max(1, Math.round(h));
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+        });
+
+      let bestBlob: Blob | null = null;
+      const qualities = [0.85, 0.72, 0.6, 0.48, 0.36];
+
+      for (let round = 0; round < 3; round++) {
+        const w = (img.width || 1) * scale;
+        const h = (img.height || 1) * scale;
+        for (const q of qualities) {
+          const blob = await toJpegBlob(w, h, q);
+          if (blob) {
+            bestBlob = blob;
+            if (blob.size <= MAX_BYTES) {
+              const baseName = file.name.replace(/\.[^.]+$/, '') || 'photo';
+              return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+            }
+          }
+        }
+        scale *= 0.75;
+      }
+
+      if (bestBlob && bestBlob.size < file.size) {
+        const baseName = file.name.replace(/\.[^.]+$/, '') || 'photo';
+        return new File([bestBlob], `${baseName}.jpg`, { type: 'image/jpeg' });
+      }
+      return file;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  /**
+   * Upload Employee Photo to Cloudinary
+   * Compresses image below 500 KB before upload.
+   * Requires VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET in .env
    */
   static async uploadPhoto(
     file: File,
     type: 'person' | 'aadhar',
     empId: string
   ): Promise<string> {
-    try {
-      if (storage) {
-        const cleanName = file.name.replace(/[^a-zA-Z0-9.]/g, '_');
-        const storagePath = `employees/${type}/${empId}_${Date.now()}_${cleanName}`;
-        const fileRef = ref(storage, storagePath);
-        await uploadBytes(fileRef, file);
-        const downloadUrl = await getDownloadURL(fileRef);
-        return downloadUrl;
-      }
-    } catch (storageErr) {
-      console.warn(`Firebase Storage upload failed for ${type} photo, falling back to Base64 Data URL:`, storageErr);
+    const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim();
+    const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET?.trim();
+
+    if (!cloudName || !uploadPreset) {
+      throw new Error(
+        'Cloudinary credentials are missing. Please set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET in .env.'
+      );
     }
 
-    // Base64 Fallback
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = (err) => reject(err);
-      reader.readAsDataURL(file);
-    });
+    const compressedFile = await this.compressImageBelow500KB(file);
+
+    const formData = new FormData();
+    formData.append('file', compressedFile);
+    formData.append('upload_preset', uploadPreset);
+    formData.append('folder', `perla-erp/employees/${type}`);
+    formData.append('public_id', `${empId}_${Date.now()}`);
+
+    const response = await fetch(
+      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+      {
+        method: 'POST',
+        body: formData
+      }
+    );
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => null);
+      throw new Error(errData?.error?.message || `Cloudinary upload failed (${response.status})`);
+    }
+
+    const data = await response.json();
+    if (!data?.secure_url) {
+      throw new Error('Cloudinary did not return a secure URL.');
+    }
+
+    return data.secure_url as string;
   }
 }

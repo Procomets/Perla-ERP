@@ -138,8 +138,8 @@ const ErpLayout: React.FC<ErpLayoutProps> = (props) => {
     return <Navigate to="/login" replace />;
   }
 
-  // Check if current user has permission to view this module
-  const hasAccess = isAdmin || canView(moduleId);
+  // Check if current user has permission to view this module (Dashboard requires explicit access even for Admin)
+  const hasAccess = moduleId === 'dashboard' ? canView('dashboard') : (isAdmin || canView(moduleId));
 
   if (!hasAccess) {
     const fallbackModule = getFirstAccessibleModule(user);
@@ -463,7 +463,7 @@ const AppContent: React.FC = () => {
         element={
           <LandingPage 
             isLoggedIn={!!user} 
-            onNavigateErp={() => navigate('/erp/dashboard')} 
+            onNavigateErp={() => navigate(`/erp/${getFirstAccessibleModule(user)}`)} 
             onOpenLogin={() => navigate('/login')} 
           />
         } 
@@ -474,7 +474,7 @@ const AppContent: React.FC = () => {
         element={
           <AboutPage 
             isLoggedIn={!!user} 
-            onNavigateErp={() => navigate('/erp/dashboard')} 
+            onNavigateErp={() => navigate(`/erp/${getFirstAccessibleModule(user)}`)} 
             onOpenLogin={() => navigate('/login')} 
           />
         } 
@@ -489,7 +489,7 @@ const AppContent: React.FC = () => {
         } 
       />
       
-      <Route path="/erp" element={<Navigate to="/erp/dashboard" replace />} />
+      <Route path="/erp" element={<Navigate to={`/erp/${getFirstAccessibleModule(user)}`} replace />} />
       
       <Route 
         path="/erp/:moduleId" 

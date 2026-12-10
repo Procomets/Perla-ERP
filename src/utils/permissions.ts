@@ -76,15 +76,29 @@ export const hasModulePermission = (
   action: 'view' | 'edit' | 'delete' = 'view'
 ): boolean => {
   if (!user) return false;
-  
-  // Administrators have unrestricted access to all modules and actions
-  if (isUserAdmin(user)) {
-    return true;
-  }
 
   // If user is marked inactive, deny access
   if (user.active === false) {
     return false;
+  }
+
+  // Dashboard module is NEVER granted by default (even for Admin) — must be explicitly allowed in user permissions
+  if (moduleId === 'dashboard') {
+    if (user.permissions && user.permissions.dashboard) {
+      const perm = user.permissions.dashboard;
+      if (action === 'view') return Boolean(perm.view);
+      if (action === 'edit') return Boolean(perm.edit);
+      if (action === 'delete') return Boolean(perm.delete);
+    }
+    if (Array.isArray(user.permittedModules) && user.permittedModules.includes('dashboard')) {
+      return action === 'view';
+    }
+    return false;
+  }
+
+  // Administrators have unrestricted access to all other modules and actions
+  if (isUserAdmin(user)) {
+    return true;
   }
 
   // Check granular permissions dictionary if present
@@ -112,8 +126,7 @@ export const hasModulePermission = (
  * Finds the first accessible module for the given user (for redirect after login)
  */
 export const getFirstAccessibleModule = (user: UserProfile | null | undefined): string => {
-  if (!user) return 'dashboard';
-  if (isUserAdmin(user)) return 'dashboard';
+  if (!user) return 'po';
 
   for (const mod of ERP_MODULES) {
     if (hasModulePermission(user, mod.id, 'view')) {
@@ -121,7 +134,7 @@ export const getFirstAccessibleModule = (user: UserProfile | null | undefined): 
     }
   }
 
-  return 'dashboard';
+  return 'po';
 };
 
 /**
@@ -135,14 +148,17 @@ export const createDefaultPermissions = (
   ERP_MODULES.forEach((mod) => {
     switch (preset) {
       case 'admin':
-        map[mod.id] = { view: true, edit: true, delete: true };
+        map[mod.id] =
+          mod.id === 'dashboard'
+            ? { view: false, edit: false, delete: false }
+            : { view: true, edit: true, delete: true };
         break;
 
       case 'manager': {
         const isMaster = mod.id === 'users' || mod.id === 'settings';
         map[mod.id] = {
-          view: true,
-          edit: !isMaster,
+          view: mod.id !== 'dashboard',
+          edit: !isMaster && mod.id !== 'dashboard',
           delete: !isMaster && (mod.id === 'po' || mod.id === 'inward' || mod.id === 'outward')
         };
         break;
@@ -180,7 +196,7 @@ export const createDefaultPermissions = (
 
       case 'view_only':
         map[mod.id] = {
-          view: mod.id !== 'users' && mod.id !== 'settings',
+          view: mod.id !== 'users' && mod.id !== 'settings' && mod.id !== 'dashboard',
           edit: false,
           delete: false
         };

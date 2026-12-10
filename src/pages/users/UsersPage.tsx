@@ -395,7 +395,12 @@ export const UsersPage: React.FC = () => {
 
     const finalDesignation = isCustomDesignation ? customDesignation.trim() || 'Specialist' : designation;
     const finalRole: UserRole = isTargetAdmin ? 'Admin' : (finalDesignation.toLowerCase().includes('manager') ? 'Manager' : 'Supervisor');
-    const finalPermissions = isTargetAdmin ? createDefaultPermissions('admin') : permissions;
+    const finalPermissions = isTargetAdmin
+      ? {
+          ...createDefaultPermissions('admin'),
+          dashboard: permissions.dashboard || { view: false, edit: false, delete: false }
+        }
+      : permissions;
     const permittedModules = isTargetAdmin
       ? ['*']
       : Object.keys(finalPermissions).filter((modId) => finalPermissions[modId]?.view);
@@ -1251,14 +1256,37 @@ export const UsersPage: React.FC = () => {
 
                   {/* If Admin Designation */}
                   {isTargetAdmin ? (
-                    <div className="bg-slate-900 text-white rounded-xl p-4 space-y-1.5">
-                      <div className="flex items-center gap-2 font-bold text-xs uppercase tracking-wide">
-                        <Shield className="w-4 h-4 text-emerald-400" />
-                        <span>Administrator Has Unrestricted Full Access</span>
+                    <div className="bg-slate-900 text-white rounded-xl p-4 space-y-3">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 font-bold text-xs uppercase tracking-wide">
+                          <Shield className="w-4 h-4 text-emerald-400" />
+                          <span>Administrator Has Unrestricted Full Access</span>
+                        </div>
+                        <p className="text-[11px] text-slate-300 leading-relaxed">
+                          Users designated as <strong>{effectiveDesignation}</strong> automatically receive full access to view, edit, and delete across all operational &amp; master ERP modules.
+                        </p>
                       </div>
-                      <p className="text-[11px] text-slate-300 leading-relaxed">
-                        Users designated as <strong>{effectiveDesignation}</strong> automatically receive full access to view, edit, and delete across all ERP modules.
-                      </p>
+
+                      <label className="flex items-center gap-2.5 pt-2 border-t border-slate-700/80 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(permissions.dashboard?.view)}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setPermissions((prev) => ({
+                              ...prev,
+                              dashboard: { view: checked, edit: checked, delete: checked }
+                            }));
+                          }}
+                          className="w-4 h-4 rounded border-slate-500 text-emerald-500 focus:ring-emerald-500 cursor-pointer"
+                        />
+                        <span className="text-xs font-semibold text-white">
+                          Allow Executive Dashboard Access
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          (Disabled by default unless explicitly checked)
+                        </span>
+                      </label>
                     </div>
                   ) : (
                     /* Permissions Matrix */

@@ -36,6 +36,8 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
 
   // Personal Information
   const [fullName, setFullName] = useState(initialEmployee?.fullName || '');
+  const [fatherName, setFatherName] = useState(initialEmployee?.fatherName || '');
+  const [dateOfBirth, setDateOfBirth] = useState(initialEmployee?.dateOfBirth || '');
   const [gender, setGender] = useState<Gender>(initialEmployee?.gender || 'Male');
   const [mobileNumber, setMobileNumber] = useState(initialEmployee?.mobileNumber || '');
   const [alternateMobile, setAlternateMobile] = useState(initialEmployee?.alternateMobile || '');
@@ -48,12 +50,12 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   const [bloodGroup, setBloodGroup] = useState(initialEmployee?.bloodGroup || 'O+');
   const [aadharNumber, setAadharNumber] = useState(initialEmployee?.aadharNumber || '');
   const [panNumber, setPanNumber] = useState(initialEmployee?.panNumber || '');
+  const [uanNumber, setUanNumber] = useState(initialEmployee?.uanNumber || '');
+  const [esiNumber, setEsiNumber] = useState(initialEmployee?.esiNumber || '');
 
-  // Documents & Photos
+  // Photo
   const [personPhotoUrl, setPersonPhotoUrl] = useState(initialEmployee?.personPhotoUrl || '');
-  const [aadharPhotoUrl, setAadharPhotoUrl] = useState(initialEmployee?.aadharPhotoUrl || '');
   const [uploadingPerson, setUploadingPerson] = useState(false);
-  const [uploadingAadhar, setUploadingAadhar] = useState(false);
 
   // Emergency Contact
   const [emergencyContactName, setEmergencyContactName] = useState(initialEmployee?.emergencyContactName || '');
@@ -66,6 +68,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   const [shift, setShift] = useState(initialEmployee?.shift || 'Shift 1');
   const [monthlyIncome, setMonthlyIncome] = useState(initialEmployee?.monthlyIncome || '');
   const [dailyWages, setDailyWages] = useState(initialEmployee?.dailyWages || '');
+  const [houseRentAllowance, setHouseRentAllowance] = useState(initialEmployee?.houseRentAllowance || '');
+  const [specialAllowance, setSpecialAllowance] = useState(initialEmployee?.specialAllowance || '');
+  const [salaryAdvance, setSalaryAdvance] = useState(initialEmployee?.salaryAdvance || '');
   const [dateOfJoining, setDateOfJoining] = useState(initialEmployee?.dateOfJoining || new Date().toISOString().split('T')[0]);
   const [workLocation, setWorkLocation] = useState(initialEmployee?.workLocation || 'Perundurai Plant');
 
@@ -79,7 +84,6 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const personFileRef = useRef<HTMLInputElement>(null);
-  const aadharFileRef = useRef<HTMLInputElement>(null);
 
   // Re-sync if initialEmployee changes
   useEffect(() => {
@@ -88,6 +92,8 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setEmployeeType(initialEmployee.employeeType);
       setEmploymentStatus(initialEmployee.employmentStatus);
       setFullName(initialEmployee.fullName);
+      setFatherName(initialEmployee.fatherName || '');
+      setDateOfBirth(initialEmployee.dateOfBirth || '');
       setGender(initialEmployee.gender);
       setMobileNumber(initialEmployee.mobileNumber);
       setAlternateMobile(initialEmployee.alternateMobile);
@@ -98,8 +104,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setBloodGroup(initialEmployee.bloodGroup);
       setAadharNumber(initialEmployee.aadharNumber);
       setPanNumber(initialEmployee.panNumber);
+      setUanNumber(initialEmployee.uanNumber || '');
+      setEsiNumber(initialEmployee.esiNumber || '');
       setPersonPhotoUrl(initialEmployee.personPhotoUrl || '');
-      setAadharPhotoUrl(initialEmployee.aadharPhotoUrl || '');
       setEmergencyContactName(initialEmployee.emergencyContactName);
       setEmergencyContactNumber(initialEmployee.emergencyContactNumber);
       setDepartment(initialEmployee.department);
@@ -108,6 +115,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setShift(initialEmployee.shift);
       setMonthlyIncome(initialEmployee.monthlyIncome);
       setDailyWages(initialEmployee.dailyWages);
+      setHouseRentAllowance(initialEmployee.houseRentAllowance || '');
+      setSpecialAllowance(initialEmployee.specialAllowance || '');
+      setSalaryAdvance(initialEmployee.salaryAdvance || '');
       setDateOfJoining(initialEmployee.dateOfJoining);
       setWorkLocation(initialEmployee.workLocation);
       setAccountNumber(initialEmployee.accountNumber);
@@ -119,6 +129,8 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setEmployeeType('Monthly Salary');
       setEmploymentStatus('Active');
       setFullName('');
+      setFatherName('');
+      setDateOfBirth('');
       setGender('Male');
       setMobileNumber('');
       setAlternateMobile('');
@@ -129,8 +141,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setBloodGroup('O+');
       setAadharNumber('');
       setPanNumber('');
+      setUanNumber('');
+      setEsiNumber('');
       setPersonPhotoUrl('');
-      setAadharPhotoUrl('');
       setEmergencyContactName('');
       setEmergencyContactNumber('');
       setDepartment('');
@@ -139,6 +152,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       setShift('Shift 1');
       setMonthlyIncome('');
       setDailyWages('');
+      setHouseRentAllowance('');
+      setSpecialAllowance('');
+      setSalaryAdvance('');
       setDateOfJoining(new Date().toISOString().split('T')[0]);
       setWorkLocation('Perundurai Plant');
       setAccountNumber('');
@@ -153,21 +169,17 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Handle Photo File Upload
-  const handlePhotoUpload = async (file: File, type: 'person' | 'aadhar') => {
+  // Handle Person Photo File Upload (Cloudinary)
+  const handlePhotoUpload = async (file: File) => {
     try {
-      if (type === 'person') setUploadingPerson(true);
-      else setUploadingAadhar(true);
-
-      const url = await EmployeeService.uploadPhoto(file, type, employeeId || 'temp');
-      if (type === 'person') setPersonPhotoUrl(url);
-      else setAadharPhotoUrl(url);
+      setUploadingPerson(true);
+      const url = await EmployeeService.uploadPhoto(file, 'person', employeeId || 'temp');
+      setPersonPhotoUrl(url);
     } catch (err: any) {
       console.error('Failed to upload photo:', err);
-      setErrorMessage(`Failed to upload ${type} photo: ${err.message || 'Error'}`);
+      setErrorMessage(`Failed to upload person photo: ${err.message || 'Error'}`);
     } finally {
-      if (type === 'person') setUploadingPerson(false);
-      else setUploadingAadhar(false);
+      setUploadingPerson(false);
     }
   };
 
@@ -200,6 +212,8 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
         employeeId: employeeId.trim(),
         employeeCode: '',
         fullName: fullName.trim(),
+        fatherName: fatherName.trim(),
+        dateOfBirth: dateOfBirth.trim(),
         employeeType,
         employmentStatus,
         gender,
@@ -212,7 +226,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
         bloodGroup: bloodGroup.trim(),
         aadharNumber: aadharNumber.trim(),
         panNumber: panNumber.trim(),
-        aadharPhotoUrl: aadharPhotoUrl.trim(),
+        uanNumber: uanNumber.trim(),
+        esiNumber: esiNumber.trim(),
+        aadharPhotoUrl: initialEmployee?.aadharPhotoUrl || '',
         personPhotoUrl: personPhotoUrl.trim(),
         emergencyContactName: emergencyContactName.trim(),
         emergencyContactNumber: emergencyContactNumber.trim(),
@@ -222,6 +238,9 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
         shift: shift.trim(),
         monthlyIncome: employeeType === 'Monthly Salary' ? monthlyIncome.trim() : '',
         dailyWages: employeeType === 'Labour' ? dailyWages.trim() : '',
+        houseRentAllowance: houseRentAllowance.trim(),
+        specialAllowance: specialAllowance.trim(),
+        salaryAdvance: salaryAdvance.trim(),
         dateOfJoining: dateOfJoining.trim(),
         workLocation: workLocation.trim(),
         accountNumber: accountNumber.trim(),
@@ -338,7 +357,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                 Personal Information
               </h3>
               <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
                     <label className="text-slate-400 text-[11px] block mb-1">Full Name *</label>
                     <input
@@ -347,6 +366,27 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       required
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-slate-400 text-[11px] block mb-1">Father Name</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Father's Name"
+                      value={fatherName}
+                      onChange={(e) => setFatherName(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-slate-400 text-[11px] block mb-1">Date of Birth</label>
+                    <input
+                      type="date"
+                      value={dateOfBirth}
+                      onChange={(e) => setDateOfBirth(e.target.value)}
                       className={inputClass}
                     />
                   </div>
@@ -479,35 +519,50 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                       className={`${inputClass} uppercase`}
                     />
                   </div>
+
+                  <div>
+                    <label className="text-slate-400 text-[11px] block mb-1">UAN No</label>
+                    <input
+                      type="text"
+                      placeholder="12-digit UAN"
+                      value={uanNumber}
+                      onChange={(e) => setUanNumber(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-slate-400 text-[11px] block mb-1">ESI No</label>
+                    <input
+                      type="text"
+                      placeholder="ESI Number"
+                      value={esiNumber}
+                      onChange={(e) => setEsiNumber(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
 
             <div className="border-t border-slate-100" />
 
-            {/* SECTION 4: Documents & Photos */}
+            {/* SECTION 4: Person Photo */}
             <div>
               <h3 className="text-[11px] uppercase tracking-wider font-bold text-slate-400 mb-3">
-                Photos & Documents
+                Photo
               </h3>
 
-              {/* Hidden file inputs */}
+              {/* Hidden file input */}
               <input
                 type="file"
                 ref={personFileRef}
                 accept="image/*"
                 className="hidden"
-                onChange={(e) => e.target.files?.[0] && handlePhotoUpload(e.target.files[0], 'person')}
-              />
-              <input
-                type="file"
-                ref={aadharFileRef}
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => e.target.files?.[0] && handlePhotoUpload(e.target.files[0], 'aadhar')}
+                onChange={(e) => e.target.files?.[0] && handlePhotoUpload(e.target.files[0])}
               />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="max-w-sm">
                 {/* Person Photo */}
                 <div className="p-3.5 border border-slate-200 rounded-xl bg-slate-50/40 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between">
@@ -541,42 +596,6 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                       <Camera className="w-3.5 h-3.5 text-slate-500" />
                     )}
                     <span>{personPhotoUrl ? 'Change Photo' : 'Upload Photo'}</span>
-                  </button>
-                </div>
-
-                {/* Aadhaar Photo */}
-                <div className="p-3.5 border border-slate-200 rounded-xl bg-slate-50/40 flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-slate-700">Aadhaar Card Photo</span>
-                    {aadharPhotoUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setAadharPhotoUrl('')}
-                        className="text-[11px] text-rose-500 hover:text-rose-600 transition cursor-pointer"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-
-                  {aadharPhotoUrl && (
-                    <div className="w-24 h-14 rounded-xl overflow-hidden border border-slate-200 mx-auto">
-                      <img src={aadharPhotoUrl} alt="Aadhar" className="w-full h-full object-cover" />
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => aadharFileRef.current?.click()}
-                    disabled={uploadingAadhar}
-                    className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-medium hover:bg-slate-50 transition cursor-pointer"
-                  >
-                    {uploadingAadhar ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500" />
-                    ) : (
-                      <Camera className="w-3.5 h-3.5 text-slate-500" />
-                    )}
-                    <span>{aadharPhotoUrl ? 'Change Document' : 'Upload Document'}</span>
                   </button>
                 </div>
               </div>
@@ -711,6 +730,47 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                       placeholder="e.g. Plant 1"
                       value={workLocation}
                       onChange={(e) => setWorkLocation(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-slate-400 text-[11px] block mb-1">House Rent Allowance (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="e.g. 4500"
+                      value={houseRentAllowance}
+                      onChange={(e) => setHouseRentAllowance(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-slate-400 text-[11px] block mb-1">Special Allowance Amount (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="e.g. 1235"
+                      value={specialAllowance}
+                      onChange={(e) => setSpecialAllowance(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-slate-400 text-[11px] block mb-1">Salary Advance Amount (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="e.g. 0"
+                      value={salaryAdvance}
+                      onChange={(e) => setSalaryAdvance(e.target.value)}
                       className={inputClass}
                     />
                   </div>

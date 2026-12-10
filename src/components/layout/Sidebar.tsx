@@ -113,9 +113,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ]
   ];
 
-  // Filter items in each category: if Admin show everything, otherwise check canView(id)
+  // Filter items in each category: Dashboard always requires explicit permission; other modules allow Admin or canView(id)
   const visibleCategories = navCategories
-    .map(category => category.filter(item => isAdmin || canView(item.id)))
+    .map((category) =>
+      category.filter((item) =>
+        item.id === 'dashboard' ? canView('dashboard') : isAdmin || canView(item.id)
+      )
+    )
     .filter(category => category.length > 0);
 
   return (

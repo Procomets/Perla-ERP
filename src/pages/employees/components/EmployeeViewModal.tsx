@@ -153,6 +153,14 @@ export const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({
                   <span className="font-medium text-slate-800 text-sm break-all">{employee.email || '—'}</span>
                 </div>
                 <div>
+                  <span className="text-slate-400 text-[11px] block">Father Name</span>
+                  <span className="font-medium text-slate-800">{employee.fatherName || '—'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 text-[11px] block">Date of Birth</span>
+                  <span className="font-medium text-slate-800 font-mono">{employee.dateOfBirth || '—'}</span>
+                </div>
+                <div>
                   <span className="text-slate-400 text-[11px] block">Gender</span>
                   <span className="font-medium text-slate-800">{employee.gender || '—'}</span>
                 </div>
@@ -196,6 +204,18 @@ export const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({
                       <span className="text-slate-400 text-[11px] block">PAN Number</span>
                       <span className="font-mono font-medium text-slate-800 uppercase">
                         {employee.panNumber || '—'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 text-[11px] block">UAN No</span>
+                      <span className="font-mono font-medium text-slate-800">
+                        {employee.uanNumber || '—'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 text-[11px] block">ESI No</span>
+                      <span className="font-mono font-medium text-slate-800">
+                        {employee.esiNumber || '—'}
                       </span>
                     </div>
                   </div>
@@ -247,6 +267,20 @@ export const EmployeeViewModal: React.FC<EmployeeViewModalProps> = ({
                   <div>
                     <span className="text-slate-400 text-[11px] block">Designation</span>
                     <span className="font-medium text-slate-800">{employee.designation || '—'}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <div>
+                      <span className="text-slate-400 text-[11px] block">HRA (₹)</span>
+                      <span className="font-mono font-medium text-slate-800">{employee.houseRentAllowance || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 text-[11px] block">Special Allow.</span>
+                      <span className="font-mono font-medium text-slate-800">{employee.specialAllowance || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 text-[11px] block">Advance (₹)</span>
+                      <span className="font-mono font-medium text-slate-800">{employee.salaryAdvance || '—'}</span>
+                    </div>
                   </div>
                 </div>
               </div>

@@ -11,6 +11,7 @@ import {
   formatDateYYYYMMDD,
   getMonthName
 } from './salaryDateUtils';
+import { calculateLabourMonthSummary } from './labourWageUtils';
 
 const DARK_BLUE = 'FF002060';
 const WHITE = 'FFFFFFFF';
@@ -268,23 +269,23 @@ export const exportFifteenDaysSalaryToExcel = async (
   attendanceRecords: AttendanceRecord[],
   currentYear: number,
   currentMonth: number,
-  period: Period,
+  _period: Period | 'monthly',
   editableRows: Record<string, { previousHolding: number; holdingAmount: number }>,
-  commissionRate: number
+  _commissionRate: number
 ) => {
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('15 Days Wages', { views: [{ showGridLines: true }] });
+  const ws = wb.addWorksheet('Labour Wages', { views: [{ showGridLines: true }] });
 
   const daysInMonth = getDaysInMonth(currentYear, currentMonth);
-  const startDay = period === 'first15' ? 1 : 16;
-  const endDay = period === 'first15' ? 15 : daysInMonth;
+  const startDay = 1;
+  const endDay = daysInMonth;
 
   const dates: number[] = [];
   for (let d = startDay; d <= endDay; d++) dates.push(d);
 
   const startDateStr = formatDateDDMMYYYY(currentYear, currentMonth, startDay);
   const endDateStr = formatDateDDMMYYYY(currentYear, currentMonth, endDay);
-  const totalCols = dates.length + 7;
+  const totalCols = dates.length + 12;
 
   // Title Row
   ws.mergeCells(1, 1, 1, totalCols);
@@ -315,9 +316,14 @@ export const exportFifteenDaysSalaryToExcel = async (
 
   headerRow.getCell(3 + dates.length).value = 'WAGES\nPER';
   headerRow.getCell(4 + dates.length).value = 'WORKING\nDAYS';
-  headerRow.getCell(5 + dates.length).value = 'NET\nAMOUNT';
-  headerRow.getCell(6 + dates.length).value = 'HOLDING\nAMOUNT';
-  headerRow.getCell(7 + dates.length).value = 'PAYABLE\nAMOUNT';
+  headerRow.getCell(5 + dates.length).value = 'TOTAL\nHRS';
+  headerRow.getCell(6 + dates.length).value = 'REGULAR\nOT (HRS)';
+  headerRow.getCell(7 + dates.length).value = 'SUNDAY\nOT (HRS)';
+  headerRow.getCell(8 + dates.length).value = 'TOTAL\nOT (HRS)';
+  headerRow.getCell(9 + dates.length).value = 'SUNDAY\nPAY (1.5x)';
+  headerRow.getCell(10 + dates.length).value = 'NET\nAMOUNT';
+  headerRow.getCell(11 + dates.length).value = 'HOLDING\nAMOUNT';
+  headerRow.getCell(12 + dates.length).value = 'PAYABLE\nAMOUNT';
 
   for (let c = 1; c <= totalCols; c++) {
     const cell = headerRow.getCell(c);
@@ -333,22 +339,31 @@ export const exportFifteenDaysSalaryToExcel = async (
   dates.forEach((_, i) => {
     ws.getColumn(3 + i).width = 9.5;
   });
-  ws.getColumn(3 + dates.length).width = 12;
-  ws.getColumn(4 + dates.length).width = 11;
-  ws.getColumn(5 + dates.length).width = 14;
-  ws.getColumn(6 + dates.length).width = 12;
-  ws.getColumn(7 + dates.length).width = 15;
+  ws.getColumn(3 + dates.length).width = 11;
+  ws.getColumn(4 + dates.length).width = 10;
+  ws.getColumn(5 + dates.length).width = 10;
+  ws.getColumn(6 + dates.length).width = 11;
+  ws.getColumn(7 + dates.length).width = 11;
+  ws.getColumn(8 + dates.length).width = 11;
+  ws.getColumn(9 + dates.length).width = 13;
+  ws.getColumn(10 + dates.length).width = 14;
+  ws.getColumn(11 + dates.length).width = 12;
+  ws.getColumn(12 + dates.length).width = 15;
 
   let rowNum = 4;
   let totalNetAmount = 0;
   let totalPayableAmount = 0;
   let totalOverallPresent = 0;
+  let totalOverallHours = 0;
+  let totalOverallRegularOt = 0;
+  let totalOverallSundayOt = 0;
+  let totalOverallOt = 0;
+  let totalOverallSundayPay = 0;
   const dailyPresentCount = new Array(dates.length).fill(0);
 
   employees.forEach((emp, index) => {
     const rowState = editableRows[emp.employeeId] || { previousHolding: 0, holdingAmount: 0 };
-    const wagesPer = parseFloat(String(emp.dailyWages || 0)) || 0;
-    let presentCount = 0;
+    const summary = calculateLabourMonthSummary(emp, attendanceRecords, currentYear, currentMonth);
 
     const row = ws.getRow(rowNum);
     row.height = 22;
@@ -363,26 +378,20 @@ export const exportFifteenDaysSalaryToExcel = async (
     row.getCell(2).alignment = { horizontal: 'left', vertical: 'middle' };
     row.getCell(2).border = BORDER;
 
-    dates.forEach((day, dIndex) => {
-      const dateStr = formatDateYYYYMMDD(currentYear, currentMonth, day);
-      const isSun = isSunday(currentYear, currentMonth, day);
-      const attRecord = attendanceRecords.find(r => r.employeeId === emp.employeeId && r.date === dateStr);
-
+    summary.days.forEach((dInfo, dIndex) => {
+      const { isSun, attRecord, presentUnits, dayHours } = dInfo;
       let cellValue = '';
       let cellFill = null;
 
       if (attRecord?.status === 'Present') {
-        cellValue = 'P';
-        presentCount += 1;
-        dailyPresentCount[dIndex] += 1;
+        cellValue = isSun ? `Sun (${dayHours}h)` : 'P';
+        dailyPresentCount[dIndex] += presentUnits;
       } else if (attRecord?.status === 'N') {
-        cellValue = 'N';
-        presentCount += 1;
-        dailyPresentCount[dIndex] += 1;
+        cellValue = isSun ? `Sun (${dayHours}h)` : 'N';
+        dailyPresentCount[dIndex] += presentUnits;
       } else if (attRecord?.status === 'P/N') {
-        cellValue = 'P/N';
-        presentCount += 2;
-        dailyPresentCount[dIndex] += 2;
+        cellValue = isSun ? `Sun (${dayHours}h)` : 'P/N';
+        dailyPresentCount[dIndex] += presentUnits;
       } else if (isSun) {
         cellValue = 'Sunday';
         cellFill = SUNDAY_FILL;
@@ -394,55 +403,45 @@ export const exportFifteenDaysSalaryToExcel = async (
       cell.value = cellValue;
       if (cellFill) cell.fill = cellFill;
       cell.alignment = { horizontal: 'center', vertical: 'middle' };
-      cell.font = cellValue === 'Sunday' ? BOLD_BLACK : NORMAL_BLACK;
+      cell.font = cellValue.startsWith('Sun') ? BOLD_BLACK : NORMAL_BLACK;
       cell.border = BORDER;
     });
 
-    const netAmount = wagesPer * presentCount;
-    const payableAmount = netAmount + (rowState.previousHolding || 0) - (rowState.holdingAmount || 0);
+    const payableAmount = summary.netAmount + (rowState.previousHolding || 0) - (rowState.holdingAmount || 0);
 
-    totalNetAmount += netAmount;
+    totalNetAmount += summary.netAmount;
     totalPayableAmount += payableAmount;
-    totalOverallPresent += presentCount;
+    totalOverallPresent += summary.presentCount;
+    totalOverallHours += summary.totalWorkingHours;
+    totalOverallRegularOt += summary.regularOtHours;
+    totalOverallSundayOt += summary.sundayOtHours;
+    totalOverallOt += summary.totalOtHours;
+    totalOverallSundayPay += summary.sundayPay;
 
-    // Wages per
-    const wagesCell = row.getCell(3 + dates.length);
-    wagesCell.value = wagesPer;
-    wagesCell.alignment = { horizontal: 'right', vertical: 'middle' };
-    wagesCell.border = BORDER;
+    const setNumCell = (colIdx: number, val: number, align: 'center' | 'right' = 'right', fill?: ExcelJS.Fill, bold = false) => {
+      const c = row.getCell(colIdx);
+      c.value = val;
+      if (fill) c.fill = fill;
+      if (bold) c.font = BOLD_BLACK;
+      c.alignment = { horizontal: align, vertical: 'middle' };
+      c.border = BORDER;
+    };
 
-    // Working days
-    const workingDaysCell = row.getCell(4 + dates.length);
-    workingDaysCell.value = presentCount;
-    workingDaysCell.alignment = { horizontal: 'center', vertical: 'middle' };
-    workingDaysCell.border = BORDER;
-
-    // Net Amount
-    const netCell = row.getCell(5 + dates.length);
-    netCell.value = netAmount;
-    netCell.fill = YELLOW_FILL;
-    netCell.font = BOLD_BLACK;
-    netCell.alignment = { horizontal: 'right', vertical: 'middle' };
-    netCell.border = BORDER;
-
-    // Holding Amount
-    const holdingCell = row.getCell(6 + dates.length);
-    holdingCell.value = rowState.holdingAmount || 0;
-    holdingCell.alignment = { horizontal: 'right', vertical: 'middle' };
-    holdingCell.border = BORDER;
-
-    // Payable Amount
-    const payableCell = row.getCell(7 + dates.length);
-    payableCell.value = payableAmount;
-    payableCell.fill = PEACH_FILL;
-    payableCell.font = BOLD_BLACK;
-    payableCell.alignment = { horizontal: 'right', vertical: 'middle' };
-    payableCell.border = BORDER;
+    setNumCell(3 + dates.length, summary.wagesPer);
+    setNumCell(4 + dates.length, summary.presentCount, 'center');
+    setNumCell(5 + dates.length, summary.totalWorkingHours);
+    setNumCell(6 + dates.length, summary.regularOtHours);
+    setNumCell(7 + dates.length, summary.sundayOtHours);
+    setNumCell(8 + dates.length, summary.totalOtHours);
+    setNumCell(9 + dates.length, summary.sundayPay);
+    setNumCell(10 + dates.length, summary.netAmount, 'right', YELLOW_FILL, true);
+    setNumCell(11 + dates.length, rowState.holdingAmount || 0);
+    setNumCell(12 + dates.length, payableAmount, 'right', PEACH_FILL, true);
 
     rowNum++;
   });
 
-  // Footer Row 1: NO.OF.P
+  // Footer Row 1: Totals
   const footer1 = ws.getRow(rowNum);
   footer1.height = 24;
   ws.mergeCells(rowNum, 1, rowNum, 2);
@@ -460,72 +459,25 @@ export const exportFifteenDaysSalaryToExcel = async (
     cell.border = BORDER;
   });
 
-  footer1.getCell(3 + dates.length).value = '';
-  footer1.getCell(3 + dates.length).fill = HEADER_FILL;
-  footer1.getCell(3 + dates.length).border = BORDER;
+  const setFooterCell = (colIdx: number, val: string | number, align: 'center' | 'right' = 'right', fill = HEADER_FILL, font = BOLD_WHITE) => {
+    const c = footer1.getCell(colIdx);
+    c.value = val;
+    c.fill = fill;
+    c.font = font;
+    c.alignment = { horizontal: align, vertical: 'middle' };
+    c.border = BORDER;
+  };
 
-  const totalPresentCell = footer1.getCell(4 + dates.length);
-  totalPresentCell.value = totalOverallPresent;
-  totalPresentCell.fill = HEADER_FILL;
-  totalPresentCell.font = BOLD_WHITE;
-  totalPresentCell.alignment = { horizontal: 'center', vertical: 'middle' };
-  totalPresentCell.border = BORDER;
-
-  const totalNetCell = footer1.getCell(5 + dates.length);
-  totalNetCell.value = totalNetAmount;
-  totalNetCell.fill = YELLOW_FILL;
-  totalNetCell.font = BOLD_BLACK;
-  totalNetCell.alignment = { horizontal: 'right', vertical: 'middle' };
-  totalNetCell.border = BORDER;
-
-  const totalPayableLabel = footer1.getCell(6 + dates.length);
-  totalPayableLabel.value = 'TOTAL';
-  totalPayableLabel.fill = HEADER_FILL;
-  totalPayableLabel.font = BOLD_WHITE;
-  totalPayableLabel.alignment = { horizontal: 'center', vertical: 'middle' };
-  totalPayableLabel.border = BORDER;
-
-  const totalPayableVal = footer1.getCell(7 + dates.length);
-  totalPayableVal.value = totalPayableAmount;
-  totalPayableVal.fill = HEADER_FILL;
-  totalPayableVal.font = BOLD_WHITE;
-  totalPayableVal.alignment = { horizontal: 'right', vertical: 'middle' };
-  totalPayableVal.border = BORDER;
-
-  rowNum++;
-
-  // Footer Row 2: Commission
-  const footer2 = ws.getRow(rowNum);
-  footer2.height = 22;
-  ws.mergeCells(rowNum, 1, rowNum, 6 + dates.length);
-  const commLabel = footer2.getCell(1);
-  commLabel.value = `Commission (@ ₹${commissionRate}/day)`;
-  commLabel.font = BOLD_BLACK;
-  commLabel.alignment = { horizontal: 'right', vertical: 'middle' };
-
-  const commVal = footer2.getCell(7 + dates.length);
-  commVal.value = totalOverallPresent * commissionRate;
-  commVal.font = BOLD_BLACK;
-  commVal.alignment = { horizontal: 'right', vertical: 'middle' };
-  commVal.border = BORDER;
-
-  rowNum++;
-
-  // Footer Row 3: Total Payable + Commission
-  const footer3 = ws.getRow(rowNum);
-  footer3.height = 26;
-  ws.mergeCells(rowNum, 1, rowNum, 6 + dates.length);
-  const grandLabel = footer3.getCell(1);
-  grandLabel.value = 'TOTAL PAYABLE';
-  grandLabel.font = { ...BOLD_BLACK, size: 11 };
-  grandLabel.alignment = { horizontal: 'right', vertical: 'middle' };
-
-  const grandVal = footer3.getCell(7 + dates.length);
-  grandVal.value = totalPayableAmount + (totalOverallPresent * commissionRate);
-  grandVal.fill = PEACH_FILL;
-  grandVal.font = { ...BOLD_BLACK, size: 11 };
-  grandVal.alignment = { horizontal: 'right', vertical: 'middle' };
-  grandVal.border = BORDER;
+  setFooterCell(3 + dates.length, '');
+  setFooterCell(4 + dates.length, totalOverallPresent, 'center');
+  setFooterCell(5 + dates.length, totalOverallHours);
+  setFooterCell(6 + dates.length, totalOverallRegularOt);
+  setFooterCell(7 + dates.length, totalOverallSundayOt);
+  setFooterCell(8 + dates.length, totalOverallOt);
+  setFooterCell(9 + dates.length, totalOverallSundayPay);
+  setFooterCell(10 + dates.length, totalNetAmount, 'right', YELLOW_FILL, BOLD_BLACK);
+  setFooterCell(11 + dates.length, 'TOTAL', 'center');
+  setFooterCell(12 + dates.length, totalPayableAmount, 'right', PEACH_FILL, BOLD_BLACK);
 
   // Download
   const buffer = await wb.xlsx.writeBuffer();
@@ -533,8 +485,7 @@ export const exportFifteenDaysSalaryToExcel = async (
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  const periodLabel = period === 'first15' ? '1_to_15' : '16_to_end';
-  a.download = `Labour_Wages_${periodLabel}_${getMonthName(currentMonth)}_${currentYear}.xlsx`;
+  a.download = `Labour_Wages_${getMonthName(currentMonth)}_${currentYear}.xlsx`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

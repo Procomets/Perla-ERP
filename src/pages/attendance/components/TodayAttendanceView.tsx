@@ -49,7 +49,7 @@ export const TodayAttendanceView: React.FC<TodayAttendanceViewProps> = ({
   onRecordAttendance,
   targetDate,
   onTargetDateChange,
-  defaultCategory = 'Monthly Salary'
+  defaultCategory = 'All'
 }) => {
   const { isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('attendance');
