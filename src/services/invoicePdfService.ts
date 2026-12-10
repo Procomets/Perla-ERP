@@ -165,13 +165,21 @@ export class InvoicePdfService {
     // Vertical split in right box
     doc.line(midColX, headerBlockY, midColX, headerBlockY + headerBlockHeight);
 
+    const invCellMaxW = rightColWidth / 2 - 5;
+
     // Row 1, Col 1: Invoice No
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.8);
     doc.text('Invoice No.', rightBoxX + 2.5, headerBlockY + 4.8);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.2);
-    doc.text(invoice.invoiceNo || invoice.invoiceNumber || 'PTP/2026-27/0001', rightBoxX + 2.5, headerBlockY + 11.2);
+    const invNoText = invoice.invoiceNo || invoice.invoiceNumber || 'PTP/2026-27/0001';
+    let invFontSize = 9.2;
+    doc.setFontSize(invFontSize);
+    while (doc.getTextWidth(invNoText) > invCellMaxW && invFontSize > 6.5) {
+      invFontSize -= 0.4;
+      doc.setFontSize(invFontSize);
+    }
+    doc.text(invNoText, rightBoxX + 2.5, headerBlockY + 11.2, { maxWidth: invCellMaxW });
 
     // Row 1, Col 2: Dated
     doc.setFont('helvetica', 'bold');
@@ -179,16 +187,21 @@ export class InvoicePdfService {
     doc.text('Dated', midColX + 2.5, headerBlockY + 4.8);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.2);
-    doc.text(formatDate(invoice.invoiceDate), midColX + 2.5, headerBlockY + 11.2);
+    doc.text(formatDate(invoice.invoiceDate), midColX + 2.5, headerBlockY + 11.2, { maxWidth: invCellMaxW });
 
     // Row 2, Col 1: W.O Number
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.8);
     doc.text('W.O Number', rightBoxX + 2.5, midRowY + 4.8);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.2);
-    const woNum = invoice.customerPoNumber || invoice.woNumber || '';
-    doc.text(woNum || '—', rightBoxX + 2.5, midRowY + 11.2);
+    const woNum = (invoice.customerPoNumber || invoice.woNumber || '').trim() || '—';
+    let woFontSize = 9.2;
+    doc.setFontSize(woFontSize);
+    while (doc.getTextWidth(woNum) > invCellMaxW && woFontSize > 6.5) {
+      woFontSize -= 0.4;
+      doc.setFontSize(woFontSize);
+    }
+    doc.text(woNum, rightBoxX + 2.5, midRowY + 11.2, { maxWidth: invCellMaxW });
 
     // Row 2, Col 2: Style (divided in half vertically if customStyleFieldEnabled is checked on generated invoice)
     const displayStyle = invoice.styleNo ? (invoice.styleNo.startsWith('#') ? invoice.styleNo : `#${invoice.styleNo}`) : '#082375221';

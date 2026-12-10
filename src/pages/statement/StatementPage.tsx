@@ -2,9 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { PurchaseOrder } from '../../types/po';
 import { Vendor } from '../../types/vendor';
 import { InwardEntry, OutwardEntry } from '../../types/inwardOutward';
-import { StatementDataResponse } from '../../types/statement';
+import { StatementDataResponse, StatementInwardRow, StatementOutwardRow } from '../../types/statement';
 import { StatementService } from '../../services/statementService';
 import { StatementPdfService } from '../../services/statementPdfService';
+import { Invoice, InvoiceEligibleItem, RateBasis } from '../../types/invoice';
+import { InvoiceService } from '../../services/invoiceService';
+import { InvoicePdfService } from '../../services/invoicePdfService';
+import { InvoiceEditModal } from '../invoices/components/InvoiceEditModal';
 import { useNavigate } from 'react-router-dom';
 import { StatementFilters } from './components/StatementFilters';
 import { StatementLedgerTable } from './components/StatementLedgerTable';
@@ -62,6 +66,10 @@ export const StatementPage: React.FC<StatementPageProps> = ({
     actionLabel?: string;
     onAction?: () => void;
   } | null>(null);
+
+  // Partial Invoice (in-memory only — never persisted to Firestore or modifying PO/module access)
+  const [partialEditInvoice, setPartialEditInvoice] = useState<Invoice | null>(null);
+  const [isPartialEditOpen, setIsPartialEditOpen] = useState(false);
 
   // 1. Initial Load: Filter Options for Companies
   useEffect(() => {
@@ -345,6 +353,141 @@ export const StatementPage: React.FC<StatementPageProps> = ({
                 poNumber={selectedPoId !== 'all' ? (purchaseOrders.find((p) => p.id === selectedPoId)?.poNumber || statementData.poNumber) : statementData.poNumber}
                 itemName={selectedItemName !== 'all' ? selectedItemName : statementData.itemName}
                 onExportCsv={handleExportCsv}
+                onGeneratePartialInvoice={async (selOutwards: StatementOutwardRow[], selInwards: StatementInwardRow[]) => {
+                  const sourceRows: Array<{
+                    poId: string;
+                    poLineId: string;
+                    colour: string;
+                    qty: number;
+                    unit: string;
+                    styleNo?: string;
+                    poNumber?: string;
+                  }> =
+                    selOutwards.length > 0
+                      ? selOutwards.map((o) => ({
+                          poId: o.poId,
+                          poLineId: o.poLineId,
+                          colour: o.colour,
+                          qty: Number(o.qtyDispatched) || 0,
+                          unit: o.unit,
+                          styleNo: o.styleNo,
+                          poNumber: o.poNumber
+                        }))
+                      : selInwards.map((i) => ({
+                          poId: i.poId,
+                          poLineId: i.poLineId,
+                          colour: i.colour,
+                          qty: Number(i.qtyReceived) || 0,
+                          unit: i.unit,
+                          styleNo: i.styleNo,
+                          poNumber: i.poNumber
+                        }));
+
+                  if (sourceRows.length === 0) return;
+
+                  const grouped = new Map<
+                    string,
+                    {
+                      poId: string;
+                      poLineId: string;
+                      colour: string;
+                      qty: number;
+                      unit: string;
+                      styleNo?: string;
+                      poNumber?: string;
+                    }
+                  >();
+
+                  sourceRows.forEach((row) => {
+                    const key = row.poLineId || `${row.poId}::${row.colour.trim().toLowerCase()}`;
+                    const existing = grouped.get(key);
+                    if (existing) {
+                      existing.qty += row.qty;
+                    } else {
+                      grouped.set(key, { ...row });
+                    }
+                  });
+
+                  const items: InvoiceEligibleItem[] = [];
+                  let idx = 0;
+                  grouped.forEach((grp) => {
+                    idx += 1;
+                    const colourLower = grp.colour.trim().toLowerCase();
+                    const matchedStmtLine =
+                      statementData.colourLines.find((cl) => cl.poLineId === grp.poLineId) ||
+                      statementData.colourLines.find(
+                        (cl) => cl.poId === grp.poId && cl.colour.trim().toLowerCase() === colourLower
+                      );
+
+                    const matchedPo = (pos || []).find(
+                      (p) => p.id === grp.poId || p.poId === grp.poId || p.poNumber === grp.poNumber
+                    );
+                    const matchedPoLine = matchedPo?.colourLines?.find(
+                      (l) => l.id === grp.poLineId || l.lineId === grp.poLineId || l.colourName.trim().toLowerCase() === colourLower
+                    );
+
+                    const rate = Number(matchedStmtLine?.rate ?? matchedPoLine?.rate ?? 0) || 0;
+                    const unit = matchedStmtLine?.unit || matchedPoLine?.unit || grp.unit || 'piece';
+                    const rateBasis: RateBasis =
+                      unit === 'kg' ? 'per_kg' : unit === 'meter' ? 'per_meter' : 'per_piece';
+
+                    items.push({
+                      approvalId: `partial_${Date.now()}_${idx}`,
+                      poLineId: grp.poLineId || matchedPoLine?.id || matchedPoLine?.lineId || `line_${idx}`,
+                      companyId: statementData.companyId,
+                      companyName: statementData.companyName,
+                      poId: grp.poId || matchedPo?.id || '',
+                      poNumber: grp.poNumber || matchedStmtLine?.poNumber || matchedPo?.poNumber || '',
+                      customerPoNumber: matchedPo?.customerPoNumber || null,
+                      woNumber: (matchedPo as any)?.woNumber || null,
+                      styleNo: grp.styleNo || matchedStmtLine?.styleNo || matchedPo?.styleNo || '',
+                      itemName: matchedStmtLine?.itemName || matchedPo?.itemName || statementData.itemName || 'Garments',
+                      colour: grp.colour,
+                      processCategory: matchedStmtLine?.processType || matchedPoLine?.processType || matchedPo?.processCategory || 'Processing',
+                      washType: matchedStmtLine?.processType || matchedPoLine?.processType || 'Standard',
+                      approvedQuantity: grp.qty,
+                      previouslyInvoicedQty: 0,
+                      remainingApprovedQty: grp.qty,
+                      unit,
+                      rate,
+                      rateBasis,
+                      hsnNo: matchedStmtLine?.hsnNo || matchedPoLine?.hsnNo || '998821',
+                      hsnSac: matchedStmtLine?.hsnNo || matchedPoLine?.hsnNo || '998821',
+                      estimatedTaxableAmount: Math.round(grp.qty * rate * 100) / 100,
+                      approvedAt: new Date().toISOString(),
+                      approvalStatus: 'PARTIAL_PREVIEW'
+                    });
+                  });
+
+                  try {
+                    const authUser = {
+                      uid: user?.uid || 'usr-authorized',
+                      displayName: user?.displayName || 'Authorized User'
+                    };
+                    const approvalIds = items.map((i) => i.approvalId);
+                    const draft = await InvoiceService.createInvoiceDraft(
+                      approvalIds,
+                      authUser,
+                      isDemoMode,
+                      items,
+                      { isWithoutGst: false, gstType: 'with_gst' }
+                    );
+                    const rawSuffix = String(draft.invoiceNo || Date.now().toString().slice(-4))
+                      .split('/')
+                      .pop()
+                      ?.trim() || Date.now().toString().slice(-4);
+                    draft.invoiceNo = `PARTIAL/${rawSuffix}`;
+                    draft.invoiceNumber = draft.invoiceNo;
+
+                    setPartialEditInvoice(draft);
+                    setIsPartialEditOpen(true);
+                  } catch (err: any) {
+                    setToast({
+                      type: 'error',
+                      message: err?.message || 'Failed to prepare Partial Invoice.'
+                    });
+                  }
+                }}
               />
             </div>
           ) : null}
@@ -361,6 +504,27 @@ export const StatementPage: React.FC<StatementPageProps> = ({
           onBack={() => setActiveTab('active')}
         />
       )}
+
+      {/* Partial Invoice Full Edit + Live Preview + Download Modal (Never saves to Firestore) */}
+      <InvoiceEditModal
+        isOpen={isPartialEditOpen}
+        onClose={() => {
+          setIsPartialEditOpen(false);
+          setPartialEditInvoice(null);
+        }}
+        invoice={partialEditInvoice}
+        vendors={vendors}
+        hideSavePermanent
+        titleOverride={`Partial Invoice — Edit & Download PDF (Not Saved to Database)`}
+        onSavePermanent={async () => {}}
+        onDownloadTemporary={async (tempInvoice) => {
+          await InvoicePdfService.downloadInvoicePdf(tempInvoice);
+          setToast({
+            type: 'success',
+            message: `Partial Invoice (${tempInvoice.invoiceNo}) PDF downloaded without affecting database or module access.`
+          });
+        }}
+      />
     </div>
   );
 };

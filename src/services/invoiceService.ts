@@ -5,6 +5,7 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  deleteDoc,
   query,
   where,
   orderBy,
@@ -1098,6 +1099,66 @@ export class InvoiceService {
     saveLocalAuditLog(auditLog);
 
     return updatedInvoice;
+  }
+
+  /**
+   * Revokes an invoice (Admin only, password-protected):
+   * - Reverts linked Statement approval records back to 'approved' (ready for invoice generation)
+   * - Removes the invoice and its line subcollection from Firestore & local cache
+   * - Dispatches 'perla:invoices-updated' so PO locks refresh
+   */
+  static async revokeInvoice(
+    invoiceId: string,
+    user: { uid: string; displayName?: string },
+    isDemo: boolean = false
+  ): Promise<Invoice> {
+    const target = await this.getInvoiceById(invoiceId, isDemo);
+    if (!target) {
+      throw new Error(`Invoice with ID ${invoiceId} not found.`);
+    }
+
+    const approvalIds = (target.lines || [])
+      .map((l) => l.statementApprovalId)
+      .filter((id): id is string => Boolean(id));
+
+    // 1. Revert Statement approval records back to 'approved'
+    await StatementService.revertApprovalsForInvoice(invoiceId, approvalIds, isDemo);
+
+    // 2. Delete from Firestore (subcollection lines + invoice doc)
+    if (!isDemo) {
+      try {
+        const linesSnap = await getDocs(collection(db, 'invoices', invoiceId, 'lines'));
+        await Promise.all(linesSnap.docs.map((d) => deleteDoc(d.ref)));
+        await deleteDoc(doc(db, 'invoices', invoiceId));
+      } catch (err) {
+        console.warn('Failed to delete revoked invoice from Firestore:', err);
+        throw new Error('Failed to remove invoice from database. Please try again.');
+      }
+    }
+
+    // 3. Remove from local storage cache
+    const remaining = getLocalInvoices().filter((inv) => inv.id !== invoiceId && inv.invoiceId !== invoiceId);
+    saveLocalInvoices(remaining);
+
+    // 4. Notify listeners (e.g. POLockService)
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('perla:invoices-updated'));
+    }
+
+    // 5. Record audit log
+    const now = new Date().toISOString();
+    saveLocalAuditLog({
+      auditId: `audit_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      invoiceId,
+      invoiceNo: target.invoiceNo,
+      action: 'revoked',
+      userId: user.uid,
+      userName: user.displayName || 'Admin User',
+      timestamp: now,
+      summary: `Invoice ${target.invoiceNo} revoked by ${user.displayName || 'Admin User'}`
+    });
+
+    return target;
   }
 
   /**

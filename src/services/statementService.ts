@@ -6,6 +6,7 @@ import {
   setDoc,
   updateDoc,
   writeBatch,
+  deleteField,
   query,
   where,
   orderBy,
@@ -885,6 +886,58 @@ export class StatementService {
         await batch.commit();
       } catch (err) {
         console.warn('Firestore batch markApprovalsBatch error:', err);
+      }
+    }
+  }
+
+  /**
+   * Reverts invoiced approval records back to 'approved' when an invoice is revoked
+   */
+  static async revertApprovalsForInvoice(
+    invoiceId: string,
+    approvalIds: string[] = [],
+    isDemo: boolean = false
+  ): Promise<void> {
+    const idSet = new Set(approvalIds.filter(Boolean));
+    const list = getLocalApprovals();
+    const updated = list.map((app) => {
+      const matches = app.invoiceId === invoiceId || (app.approvalId && idSet.has(app.approvalId));
+      if (matches && (app.status === 'invoiced' || app.invoiceId === invoiceId)) {
+        const next = { ...app, status: 'approved' as const, updatedAt: new Date().toISOString() };
+        delete next.invoiceId;
+        delete next.invoiceNo;
+        delete next.invoiceDate;
+        return next;
+      }
+      return app;
+    });
+    saveLocalApprovals(updated);
+
+    if (!isDemo) {
+      try {
+        const batch = writeBatch(db);
+        const docIdsToRevert = new Set<string>(idSet);
+
+        const q = query(collection(db, 'invoice_approvals'), where('invoiceId', '==', invoiceId));
+        const snap = await getDocs(q);
+        snap.docs.forEach((d) => docIdsToRevert.add(d.id));
+
+        for (const docId of docIdsToRevert) {
+          const docRef = doc(db, 'invoice_approvals', docId);
+          batch.update(docRef, {
+            status: 'approved',
+            invoiceId: deleteField(),
+            invoiceNo: deleteField(),
+            invoiceDate: deleteField(),
+            updatedAt: Timestamp.now()
+          });
+        }
+
+        if (docIdsToRevert.size > 0) {
+          await batch.commit();
+        }
+      } catch (err) {
+        console.warn('Firestore batch revertApprovalsForInvoice error:', err);
       }
     }
   }

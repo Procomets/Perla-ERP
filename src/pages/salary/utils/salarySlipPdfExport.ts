@@ -257,6 +257,33 @@ function renderSalarySlipToDataUrl(
   };
 
   /**
+   * Draw text scaled proportionally (preserving aspect ratio, no horizontal squishing)
+   * so it always fits inside maxWidth cleanly.
+   */
+  const drawFittedText = (
+    text: string,
+    x: number,
+    baselineY: number,
+    maxWidth: number,
+    baseSize: number,
+    bold = false,
+    align: CanvasTextAlign = 'left'
+  ) => {
+    let size = baseSize;
+    setFont(size, bold);
+    if (maxWidth > 0) {
+      const w = ctx.measureText(text).width;
+      if (w > maxWidth) {
+        size = Math.max(5.5, baseSize * (maxWidth / w));
+        setFont(size, bold);
+      }
+    }
+    ctx.textAlign = align;
+    ctx.fillText(text, x, baselineY);
+    ctx.textAlign = 'left';
+  };
+
+  /**
    * Draw sequential text runs left-to-right using actual measured widths,
    * automatically scaling down if total width exceeds maxWidth so runs never overlap.
    */
@@ -279,7 +306,7 @@ function renderSalarySlipToDataUrl(
     ctx.textAlign = 'left';
 
     runs.forEach((r, idx) => {
-      const scaledSize = Math.max(6.2, r.size * scaleFactor);
+      const scaledSize = Math.max(5.5, r.size * scaleFactor);
       setFont(scaledSize, Boolean(r.bold));
       ctx.fillStyle = r.color || '#000000';
       const w = ctx.measureText(r.text).width;
@@ -322,24 +349,27 @@ function renderSalarySlipToDataUrl(
   ctx.fillText('सं. 107, सिडको इंडस्ट्रियल एस्टेट, तिरुमुदिवक्कम, चेन्नई - 600 132.', PAGE_W / 2, y);
   ctx.textAlign = 'left';
 
-  // 2. Company Registration Number & Form Title Strip
+  const rightBoxX = marginX + contentW * 0.64; // 532.16
+  const rightBoxW = marginX + contentW - rightBoxX; // ~285.8
+
+  // 2. Company Registration Number & Form Title Strip (aligned with Employee Box divider)
   y += 19;
-  drawMeasuredRuns(marginX, y, 420, [
+  drawMeasuredRuns(marginX, y, rightBoxX - marginX - 16, [
     { text: 'Company Registration Number / ', size: 8.8, bold: true },
     { text: 'நிறுவனப் பதிவு எண் / ', size: 8, bold: false },
     { text: 'कंपनी पंजीकरण संख्या', size: 8, bold: false }
   ]);
   setFont(9.5, true);
-  ctx.fillText('KPM13225', marginX + 430, y);
+  ctx.fillText('KPM13225', rightBoxX, y);
 
   y += 15;
-  drawMeasuredRuns(marginX, y, 415, [
+  drawMeasuredRuns(marginX, y, rightBoxX - marginX - 16, [
     { text: 'PAYSLIP CUM FORM 25-B / ', size: 8.8, bold: true },
     { text: 'சம்பளச் சீட்டு மற்றும் படிவம் 25-B / ', size: 8, bold: false },
     { text: 'वेतन पर्ची सह फॉर्म 25-B', size: 8, bold: false }
   ]);
 
-  drawMeasuredRuns(marginX + 430, y, 225, [
+  drawMeasuredRuns(rightBoxX, y, rightBoxW - 76, [
     { text: 'Salary Month / ', size: 8.8, bold: true },
     { text: 'சம்பள மாதம் / ', size: 8, bold: false },
     { text: 'वेतन माह', size: 8, bold: false }
@@ -347,14 +377,12 @@ function renderSalarySlipToDataUrl(
 
   setFont(9.5, true);
   ctx.textAlign = 'right';
-  ctx.fillText(slip.monthLabel, marginX + contentW - 8, y);
+  ctx.fillText(slip.monthLabel, marginX + contentW - 6, y);
   ctx.textAlign = 'left';
 
   // 3. Employee Details & Attendance Box
-  const boxY = y + 7;
+  const boxY = y + 8;
   const boxH = 166;
-  const rightBoxX = marginX + contentW * 0.64; // 532.16
-  const rightBoxW = marginX + contentW - rightBoxX; // ~285.8
   const midSepY = boxY + 80;
 
   ctx.strokeRect(marginX, boxY, contentW, boxH);
@@ -390,14 +418,11 @@ function renderSalarySlipToDataUrl(
   ];
 
   upperRows.forEach(([en, ta, hi, val], i) => {
-    const ry = boxY + 13.5 + i * 15;
-    setFont(8.3, true);
-    ctx.fillText(en, colEnX, ry, colTaX - colEnX - 4);
-    setFont(7.6, false);
-    ctx.fillText(ta, colTaX, ry, colHiX - colTaX - 4);
-    ctx.fillText(hi, colHiX, ry, colValX - colHiX - 6);
-    setFont(8.5, i === 0);
-    ctx.fillText(val, colValX, ry, leftValMaxW);
+    const ry = boxY + 13.5 + i * 15.5;
+    drawFittedText(en, colEnX, ry, colTaX - colEnX - 6, 8.3, true);
+    drawFittedText(ta, colTaX, ry, colHiX - colTaX - 6, 7.6, false);
+    drawFittedText(hi, colHiX, ry, colValX - colHiX - 8, 7.6, false);
+    drawFittedText(val, colValX, ry, leftValMaxW, 8.5, i === 0);
   });
 
   const lowerRows: [string, string, string, string][] = [
@@ -409,23 +434,17 @@ function renderSalarySlipToDataUrl(
   ];
 
   lowerRows.forEach(([en, ta, hi, val], i) => {
-    const ry = midSepY + 14.5 + i * 15.5;
-    setFont(8.3, true);
-    ctx.fillText(en, colEnX, ry, colTaX - colEnX - 4);
-    setFont(7.6, false);
-    ctx.fillText(ta, colTaX, ry, colHiX - colTaX - 4);
-    ctx.fillText(hi, colHiX, ry, colValX - colHiX - 6);
-    setFont(8.5, false);
-    ctx.fillText(val, colValX, ry, leftValMaxW);
+    const ry = midSepY + 14 + i * 16;
+    drawFittedText(en, colEnX, ry, colTaX - colEnX - 6, 8.3, true);
+    drawFittedText(ta, colTaX, ry, colHiX - colTaX - 6, 7.6, false);
+    drawFittedText(hi, colHiX, ry, colValX - colHiX - 8, 7.6, false);
+    drawFittedText(val, colValX, ry, leftValMaxW, 8.5, false);
   });
 
   // Right-Upper: Attendance Details
   setFont(8.8, true);
-  ctx.fillText('Attendance Details', rightBoxX + 6, boxY + 14);
-  setFont(7.5, false);
-  ctx.textAlign = 'right';
-  ctx.fillText('வருகை விவரம் / उपस्थिति विवरण', marginX + contentW - 6, boxY + 14, rightBoxW - 102);
-  ctx.textAlign = 'left';
+  ctx.fillText('Attendance Details', rightBoxX + 6, boxY + 13.5);
+  drawFittedText('வருகை விவரம் / उपस्थिति विवरण', marginX + contentW - 6, boxY + 13.5, rightBoxW - 104, 7.5, false, 'right');
 
   // Paid Days sub-cell: numeric value on top-right so Tamil/Hindi lines below NEVER collide with it
   setFont(8.8, true);
@@ -434,9 +453,8 @@ function renderSalarySlipToDataUrl(
   ctx.textAlign = 'right';
   ctx.fillText(formatMoney2(slip.paidDays), attMidX - 7, attTitleY + 15);
   ctx.textAlign = 'left';
-  setFont(7.2, false);
-  ctx.fillText('செலுத்த வேண்டிய நாட்கள்', rightBoxX + 6, attTitleY + 28, rightBoxW / 2 - 10);
-  ctx.fillText('भुगतान किए गए दिन', rightBoxX + 6, attTitleY + 40, rightBoxW / 2 - 10);
+  drawFittedText('செலுத்த வேண்டிய நாட்கள்', rightBoxX + 6, attTitleY + 28, rightBoxW / 2 - 12, 7.2, false);
+  drawFittedText('भुगतान किए गए दिन', rightBoxX + 6, attTitleY + 40, rightBoxW / 2 - 12, 7.2, false);
 
   // LOP Days sub-cell: numeric value on top-right
   setFont(8.8, true);
@@ -445,37 +463,36 @@ function renderSalarySlipToDataUrl(
   ctx.textAlign = 'right';
   ctx.fillText(formatMoney2(slip.lopDays), marginX + contentW - 7, attTitleY + 15);
   ctx.textAlign = 'left';
-  setFont(7.2, false);
-  ctx.fillText('ஊதிய நாட்கள் இழப்பு', attMidX + 6, attTitleY + 28, rightBoxW / 2 - 10);
-  ctx.fillText('बिना वेतन दिन', attMidX + 6, attTitleY + 40, rightBoxW / 2 - 10);
+  drawFittedText('ஊதிய நாட்கள் இழப்பு', attMidX + 6, attTitleY + 28, rightBoxW / 2 - 12, 7.2, false);
+  drawFittedText('बिना वेतन दिन', attMidX + 6, attTitleY + 40, rightBoxW / 2 - 12, 7.2, false);
 
   // Breakdown micro-caption cleanly at bottom of Attendance cell
-  setFont(7, false);
   ctx.fillStyle = '#444444';
-  ctx.fillText(
+  drawFittedText(
     `Reg: ${slip.regularDaysPresent}d | Sun: ${slip.sundaysWorked}d (${slip.sundayPaidDays} paid) | Abs: ${slip.absentDays}d`,
     rightBoxX + 6,
     midSepY - 5,
-    rightBoxW - 12
+    rightBoxW - 12,
+    7,
+    false
   );
   ctx.fillStyle = '#000000';
 
   // Right-Lower: Payment Date
   setFont(8.8, true);
   ctx.fillText('Payment Date:', rightBoxX + 6, midSepY + 16);
-  setFont(7.5, false);
-  ctx.fillText('வழங்கிய தேதி / भुगतान तिथि', rightBoxX + 6, midSepY + 29, rightBoxW - 12);
+  drawFittedText('வழங்கிய தேதி / भुगतान तिथि', rightBoxX + 6, midSepY + 29, rightBoxW - 12, 7.5, false);
   setFont(10.5, true);
   ctx.textAlign = 'center';
   ctx.fillText(slip.paymentDateLabel, rightBoxX + rightBoxW / 2, midSepY + 58);
   ctx.textAlign = 'left';
 
   // 4. Earnings & Deductions 5-Column Table
-  const tableY = boxY + boxH + 8;
+  const tableY = boxY + boxH + 10;
   const colW = [
-    contentW * 0.355, // Earnings Components (~282)
-    contentW * 0.115, // Fixed Amount (~91)
-    contentW * 0.115, // Earned Amount (~91)
+    contentW * 0.345, // Earnings Components (~274)
+    contentW * 0.12,  // Fixed Amount (~95)
+    contentW * 0.12,  // Earned Amount (~95)
     contentW * 0.295, // Deductions Components (~234)
     contentW * 0.12   // Amount (~95)
   ];
@@ -488,11 +505,22 @@ function renderSalarySlipToDataUrl(
   ];
 
   const tHeaderH = 42;
-  const tRowH = 18;
+  const tRowH = 19;
   const hasOtherDeduction = slip.holdingAmount + slip.lopDeduction > 0;
   const numRows = hasOtherDeduction ? 4 : 3;
   const tTotalsH = 22;
   const tableH = tHeaderH + numRows * tRowH + tTotalsH;
+
+  // Subtle horizontal row dividers for easy visual tracking
+  ctx.strokeStyle = '#d1d5db';
+  ctx.beginPath();
+  for (let r = 1; r < numRows; r++) {
+    const lineY = tableY + tHeaderH + r * tRowH;
+    ctx.moveTo(marginX, lineY);
+    ctx.lineTo(marginX + contentW, lineY);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = '#000000';
 
   ctx.strokeRect(marginX, tableY, contentW, tableH);
   ctx.beginPath();
@@ -507,17 +535,13 @@ function renderSalarySlipToDataUrl(
   ctx.lineTo(marginX + contentW, totalsY);
   ctx.stroke();
 
-  // Table Headers (strict maxWidth so no text ever touches borders)
+  // Table Headers (proportionally scaled so no text is squished or touches borders)
   const drawHeaderCell = (cIdx: number, en: string, ta: string, hi: string) => {
     const cx = colX[cIdx] + colW[cIdx] / 2;
-    const maxW = colW[cIdx] - 8;
-    ctx.textAlign = 'center';
-    setFont(8.2, true);
-    ctx.fillText(en, cx, tableY + 13, maxW);
-    setFont(7.2, false);
-    ctx.fillText(ta, cx, tableY + 25, maxW);
-    setFont(7.2, false);
-    ctx.fillText(hi, cx, tableY + 37, maxW);
+    const maxW = colW[cIdx] - 10;
+    drawFittedText(en, cx, tableY + 13, maxW, 8.2, true, 'center');
+    drawFittedText(ta, cx, tableY + 25, maxW, 7.2, false, 'center');
+    drawFittedText(hi, cx, tableY + 37, maxW, 7.2, false, 'center');
   };
 
   drawHeaderCell(0, 'Earnings Components', 'ஊதிய விளக்கம்', 'आय घटक');
@@ -589,14 +613,12 @@ function renderSalarySlipToDataUrl(
 
     if (er && er.en) {
       // Proportional sub-columns inside Earnings Components (never colliding)
-      const e1 = colX[0] + 5;
-      const e2 = colX[0] + 116;
-      const e3 = colX[0] + 200;
-      setFont(7.8, true);
-      ctx.fillText(er.en, e1, ry, e2 - e1 - 4);
-      setFont(7.3, false);
-      ctx.fillText(er.ta, e2, ry, e3 - e2 - 4);
-      ctx.fillText(er.hi, e3, ry, colX[1] - e3 - 5);
+      const e1 = colX[0] + 6;
+      const e2 = colX[0] + 114;
+      const e3 = colX[0] + 196;
+      drawFittedText(er.en, e1, ry, e2 - e1 - 6, 7.8, true);
+      drawFittedText(er.ta, e2, ry, e3 - e2 - 6, 7.3, false);
+      drawFittedText(er.hi, e3, ry, colX[1] - e3 - 6, 7.3, false);
 
       setFont(8.5, false);
       ctx.textAlign = 'right';
@@ -607,14 +629,12 @@ function renderSalarySlipToDataUrl(
 
     if (dr && dr.en) {
       // Proportional sub-columns inside Deductions Components (never colliding)
-      const d1 = colX[3] + 5;
-      const d2 = colX[3] + 82;
-      const d3 = colX[3] + 174;
-      setFont(7.8, true);
-      ctx.fillText(dr.en, d1, ry, d2 - d1 - 4);
-      setFont(7.3, false);
-      ctx.fillText(dr.ta, d2, ry, d3 - d2 - 4);
-      ctx.fillText(dr.hi, d3, ry, colX[4] - d3 - 5);
+      const d1 = colX[3] + 6;
+      const d2 = colX[3] + 84;
+      const d3 = colX[3] + 170;
+      drawFittedText(dr.en, d1, ry, d2 - d1 - 6, 7.8, true);
+      drawFittedText(dr.ta, d2, ry, d3 - d2 - 6, 7.3, false);
+      drawFittedText(dr.hi, d3, ry, colX[4] - d3 - 6, 7.3, false);
 
       setFont(8.5, false);
       ctx.textAlign = 'right';
@@ -649,8 +669,8 @@ function renderSalarySlipToDataUrl(
   ctx.textAlign = 'left';
 
   // 5. Net Salary & Words Row (using measured runs so Tamil & Hindi never overlap)
-  const netY = tableY + tableH + 20;
-  drawMeasuredRuns(marginX, netY, colX[2] - marginX - 65, [
+  const netY = tableY + tableH + 22;
+  drawMeasuredRuns(marginX, netY, colX[2] - marginX - 16, [
     { text: 'Net Salary / ', size: 9, bold: true },
     { text: 'வீட்டிற்கு எடுத்துச் செல்லும் தொகை / ', size: 8.2, bold: true },
     { text: 'शुद्ध वेतन', size: 8.2, bold: false }
@@ -661,8 +681,7 @@ function renderSalarySlipToDataUrl(
   ctx.fillText(formatMoneyComma2(slip.netSalary), colX[2] + colW[2] - 6, netY);
   ctx.textAlign = 'left';
 
-  setFont(9.5, false);
-  ctx.fillText(slip.netSalaryInWords, colX[3] + 6, netY, colW[3] + colW[4] - 10);
+  drawFittedText(slip.netSalaryInWords, colX[3] + 6, netY, colW[3] + colW[4] - 12, 9.5, false);
 
   // 6. Authorized Signature Block (Bottom Right)
   const sigCenterX = marginX + contentW - 85;

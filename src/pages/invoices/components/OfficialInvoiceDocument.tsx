@@ -233,9 +233,9 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
         {/* Right Metadata Grid (5 cols ~ 42%) */}
         <div className="col-span-5 grid grid-cols-2 grid-rows-2">
           {/* Row 1, Col 1: Invoice No */}
-          <div className="p-2.5 border-r border-b border-black flex flex-col justify-between">
+          <div className="p-2.5 border-r border-b border-black flex flex-col justify-between min-w-0">
             <span className="text-[11px] font-bold text-slate-600">Invoice No.</span>
-            <span className="font-black text-xs sm:text-sm font-mono mt-1 text-black">
+            <span className="font-black text-xs sm:text-sm font-mono mt-1 text-black break-all">
               {invoice.invoiceNo || invoice.invoiceNumber || 'PTP/2026-27/0001'}
             </span>
           </div>
@@ -335,7 +335,7 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
             <tr className="border-b border-black text-center font-bold text-black uppercase text-xs bg-slate-50/70">
               <th className="border-r border-black py-2 px-2 w-10 text-center">S.No</th>
               <th className="border-r border-black py-2 px-2.5 text-left">DESCRIPTION</th>
-              <th className="border-r border-black py-2 px-2 w-20 text-center">HSN/SAC</th>
+              <th className="border-r border-black py-2 px-2 w-24 text-center whitespace-nowrap">HSN/SAC</th>
               <th className="border-r border-black py-2 px-2.5 text-left">COLOUR</th>
               <th className="border-r border-black py-2 px-2.5 text-center">PROCESS</th>
               <th className="border-r border-black py-2 px-2 w-24 text-right">QTY</th>

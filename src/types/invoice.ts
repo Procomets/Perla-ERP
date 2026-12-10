@@ -239,7 +239,7 @@ export interface InvoiceAuditLog {
   auditId: string;
   invoiceId: string;
   invoiceNo?: string;
-  action: 'draft_created' | 'draft_updated' | 'finalized' | 'cancelled' | 'pdf_generated' | 'updated';
+  action: 'draft_created' | 'draft_updated' | 'finalized' | 'cancelled' | 'pdf_generated' | 'updated' | 'revoked';
   userId: string;
   userName: string;
   timestamp: string;

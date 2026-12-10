@@ -12,6 +12,7 @@ import { InvoiceHistoryTable } from './components/InvoiceHistoryTable';
 import { InvoicePreviewModal } from './components/InvoicePreviewModal';
 import { InvoiceDetailsModal } from './components/InvoiceDetailsModal';
 import { InvoiceCancelModal } from './components/InvoiceCancelModal';
+import { InvoiceRevokeModal } from './components/InvoiceRevokeModal';
 import { InvoiceSettingsModal } from './components/InvoiceSettingsModal';
 import { InvoiceEditModal } from './components/InvoiceEditModal';
 import { InvoiceTaxChoiceModal } from './components/InvoiceTaxChoiceModal';
@@ -43,12 +44,9 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
   onAddInvoice,
   onUpdateInvoice
 }) => {
-  const { user, isDemoMode, isModuleEditLocked } = useAuth();
+  const { user, isDemoMode, isModuleEditLocked, isAdmin } = useAuth();
   const isEditLocked = isModuleEditLocked('invoices');
   const navigate = useNavigate();
-
-  const userRole = (user as any)?.role || 'Admin';
-  const isAdmin = userRole === 'Admin' || userRole === 'admin';
 
   // Navigation tab: 'eligible' (reconciliation & approval), 'generation' (ready for invoice creation), or 'history' (generated invoices)
   const [activeTab, setActiveTab] = useState<'eligible' | 'generation' | 'history'>('eligible');
@@ -78,6 +76,9 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
 
   const [invoiceToCancel, setInvoiceToCancel] = useState<Invoice | null>(null);
   const [isCancelOpen, setIsCancelOpen] = useState<boolean>(false);
+
+  const [invoiceToRevoke, setInvoiceToRevoke] = useState<Invoice | null>(null);
+  const [isRevokeOpen, setIsRevokeOpen] = useState<boolean>(false);
 
   const [invoiceToEdit, setInvoiceToEdit] = useState<Invoice | null>(null);
   const [isEditOpen, setIsEditOpen] = useState<boolean>(false);
@@ -508,6 +509,22 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
     showToast('info', `Invoice ${updated.invoiceNo} marked as cancelled.`);
   };
 
+  // 6b. Revoke Invoice (Admin Only + Access Lock Password)
+  const handleConfirmRevoke = async (invoiceId: string) => {
+    if (!isAdmin) {
+      throw new Error('Only Admin users can revoke invoices.');
+    }
+    const authUser = {
+      uid: user?.uid || 'usr-authorized',
+      displayName: user?.displayName || 'Admin User'
+    };
+
+    const revoked = await InvoiceService.revokeInvoice(invoiceId, authUser, isDemoMode);
+    setInvoicesList((prev) => prev.filter((inv) => inv.id !== invoiceId && inv.invoiceId !== invoiceId));
+    await refreshEligibleItems();
+    showToast('success', `Invoice ${revoked.invoiceNo} revoked. Colour lines returned to Invoice Generation.`);
+  };
+
   // 7. Edit Invoice (Admin Only)
   const handleOpenEdit = (inv: Invoice) => {
     if (isEditLocked) {
@@ -768,6 +785,14 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
             setInvoiceToCancel(inv);
             setIsCancelOpen(true);
           }}
+          onRevokeInvoice={
+            isAdmin
+              ? (inv) => {
+                  setInvoiceToRevoke(inv);
+                  setIsRevokeOpen(true);
+                }
+              : undefined
+          }
           onEditInvoice={handleOpenEdit}
         />
       )}
@@ -823,6 +848,18 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
         }}
         invoice={invoiceToCancel}
         onConfirmCancel={handleConfirmCancel}
+      />
+
+      {/* Modal 3b: Admin Revoke Invoice (Access Lock Password Required) */}
+      <InvoiceRevokeModal
+        isOpen={isRevokeOpen}
+        onClose={() => {
+          setIsRevokeOpen(false);
+          setInvoiceToRevoke(null);
+        }}
+        invoice={invoiceToRevoke}
+        isDemoMode={isDemoMode}
+        onConfirmRevoke={handleConfirmRevoke}
       />
 
       {/* Modal 4: Company Invoice & Tax Settings */}

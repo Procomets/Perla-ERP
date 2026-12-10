@@ -53,6 +53,7 @@ interface InvoiceHistoryTableProps {
   onPrintPdf: (invoice: Invoice) => void;
   onOpenCancel?: (invoice: Invoice) => void;
   onEditInvoice?: (invoice: Invoice) => void;
+  onRevokeInvoice?: (invoice: Invoice) => void;
 }
 
 export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
@@ -67,7 +68,8 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
   onDownloadPdf,
   onPrintPdf,
   onOpenCancel,
-  onEditInvoice
+  onEditInvoice,
+  onRevokeInvoice
 }) => {
   const { isModuleEditLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('invoices');
@@ -740,6 +742,17 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
                                 className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition-colors cursor-pointer"
                               >
                                 Edit
+                              </button>
+                            )}
+                            {isAdmin && onRevokeInvoice && (
+                              <button
+                                type="button"
+                                onClick={() => onRevokeInvoice(inv)}
+                                title="Revoke Invoice (Admin Only - Password Required)"
+                                className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold text-xs transition-colors cursor-pointer inline-flex items-center gap-1"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                Revoke
                               </button>
                             )}
                           </div>

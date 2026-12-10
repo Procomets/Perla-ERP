@@ -29,6 +29,8 @@ interface InvoiceEditModalProps {
   vendors?: Vendor[];
   onSavePermanent: (updatedInvoice: Invoice) => Promise<void>;
   onDownloadTemporary: (tempInvoice: Invoice) => Promise<void>;
+  hideSavePermanent?: boolean;
+  titleOverride?: string;
 }
 
 const QUICK_PAYMENT_TERMS = [
@@ -44,7 +46,9 @@ export const InvoiceEditModal: React.FC<InvoiceEditModalProps> = ({
   onClose,
   invoice,
   onSavePermanent,
-  onDownloadTemporary
+  onDownloadTemporary,
+  hideSavePermanent = false,
+  titleOverride
 }) => {
   const [formData, setFormData] = useState<Invoice | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -210,7 +214,7 @@ export const InvoiceEditModal: React.FC<InvoiceEditModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={isSaving ? () => {} : onClose}
-      title={`Edit Invoice • ${formData.invoiceNo || formData.invoiceNumber || 'INV'}`}
+      title={titleOverride || `Edit Invoice • ${formData.invoiceNo || formData.invoiceNumber || 'INV'}`}
       maxWidth="5xl"
     >
       <div className="space-y-5">
@@ -484,23 +488,26 @@ export const InvoiceEditModal: React.FC<InvoiceEditModalProps> = ({
 
           <div className="flex items-center gap-2">
             <Button
-              variant="outline"
+              variant={hideSavePermanent ? 'primary' : 'outline'}
               onClick={handleDownload}
               disabled={isSaving || isDownloading}
-              icon={<Download className="w-4 h-4 text-slate-600" />}
+              icon={<Download className={`w-4 h-4 ${hideSavePermanent ? 'text-white' : 'text-slate-600'}`} />}
+              className={hideSavePermanent ? 'bg-black hover:bg-neutral-800 text-white border-black shadow-xs cursor-pointer' : undefined}
             >
               {isDownloading ? 'Generating...' : 'Download PDF'}
             </Button>
 
-            <Button
-              variant="primary"
-              onClick={handleSave}
-              disabled={isSaving || isDownloading}
-              icon={isSaving ? undefined : <Save className="w-4 h-4" />}
-              className="bg-black hover:bg-neutral-800 text-white border-black shadow-xs cursor-pointer"
-            >
-              {isSaving ? 'Saving Changes...' : 'Save Changes'}
-            </Button>
+            {!hideSavePermanent && (
+              <Button
+                variant="primary"
+                onClick={handleSave}
+                disabled={isSaving || isDownloading}
+                icon={isSaving ? undefined : <Save className="w-4 h-4" />}
+                className="bg-black hover:bg-neutral-800 text-white border-black shadow-xs cursor-pointer"
+              >
+                {isSaving ? 'Saving Changes...' : 'Save Changes'}
+              </Button>
+            )}
           </div>
         </div>
       </div>

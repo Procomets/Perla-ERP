@@ -21,7 +21,8 @@ import {
   Check,
   Layers,
   Clock,
-  FileDown
+  FileDown,
+  Receipt
 } from 'lucide-react';
 
 interface StatementLedgerTableProps {
@@ -33,6 +34,10 @@ interface StatementLedgerTableProps {
   poNumber?: string;
   itemName?: string;
   onExportCsv?: () => void;
+  onGeneratePartialInvoice?: (
+    selectedOutwards: StatementOutwardRow[],
+    selectedInwards: StatementInwardRow[]
+  ) => void;
 }
 
 export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
@@ -43,7 +48,8 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
   styleNo,
   poNumber,
   itemName,
-  onExportCsv
+  onExportCsv,
+  onGeneratePartialInvoice
 }) => {
   // Section-specific filter states
   const [searchQuery, setSearchQuery] = useState('');
@@ -610,6 +616,23 @@ export const StatementLedgerTable: React.FC<StatementLedgerTableProps> = ({
                 : 'Generate Selected Statement (PDF)'}
             </span>
           </button>
+
+          {onGeneratePartialInvoice && (
+            <button
+              type="button"
+              onClick={() => onGeneratePartialInvoice(selectedOutwards, selectedInwards)}
+              disabled={totalSelectedCount === 0}
+              title={
+                totalSelectedCount > 0
+                  ? 'Generate a non-stored Partial Invoice PDF for only the selected colour(s) & quantity'
+                  : 'Select one or more rows below to generate a Partial Invoice'
+              }
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-white bg-black hover:bg-neutral-800 border border-black shadow-2xs transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed select-none"
+            >
+              <Receipt className="w-3.5 h-3.5 shrink-0" />
+              <span>Generate Partial Invoice</span>
+            </button>
+          )}
 
           {totalSelectedCount > 0 && (
             <button
