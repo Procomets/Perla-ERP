@@ -632,6 +632,7 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
         <InwardForm
           pos={pos}
           vendors={vendors}
+          inwards={inwards}
           initialInward={currentView === 'edit' ? selectedInwardDetails.inward : null}
           initialPoId={currentView === 'add' ? preselectedPoId : null}
           onSaveDraft={handleSaveDraft}

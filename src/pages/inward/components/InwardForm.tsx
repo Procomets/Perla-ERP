@@ -24,6 +24,7 @@ import {
 interface InwardFormProps {
   pos: PurchaseOrder[];
   vendors: Vendor[];
+  inwards?: InwardEntry[];
   initialInward?: InwardEntry | null;
   initialPoId?: string | null;
   onSaveDraft?: (data: any) => Promise<void>;
@@ -36,6 +37,7 @@ interface InwardFormProps {
 export const InwardForm: React.FC<InwardFormProps> = ({
   pos,
   vendors,
+  inwards = [],
   initialInward,
   initialPoId,
   onSaveDraft,
@@ -44,19 +46,64 @@ export const InwardForm: React.FC<InwardFormProps> = ({
   isSaving,
   isDemoMode = false
 }) => {
-  // Filter eligible POs: approved, in_progress, partially_received, or previously assigned
+  // Helper: check whether a PO still has remaining inward quantity on any colour line
+  const poHasRemainingInward = useMemo(() => {
+    const postedInwards = inwards.filter((inw) => String(inw.status || '').toLowerCase() === 'posted');
+
+    return (po: PurchaseOrder): boolean => {
+      const lines = po.colourLines || po.lines || [];
+      if (lines.length === 0) return true;
+
+      const poId = po.id || po.poId;
+      const poNumber = (po.poNumber || '').trim().toLowerCase();
+      const matchingInwards = postedInwards.filter(
+        (inw) =>
+          (poId && (inw.poId === poId || inw.id === poId)) ||
+          (poNumber &&
+            ((inw.poNumber || '').trim().toLowerCase() === poNumber ||
+              (inw.poNumberSnapshot || '').trim().toLowerCase() === poNumber))
+      );
+
+      const receivedByLineId: Record<string, number> = {};
+      const receivedByColour: Record<string, number> = {};
+      for (const inw of matchingInwards) {
+        for (const l of inw.lines || []) {
+          const qty = Number(l.receivedQty) || 0;
+          const lid = l.poLineId || l.lineId;
+          if (lid) receivedByLineId[lid] = (receivedByLineId[lid] || 0) + qty;
+          const col = (l.colourNameSnapshot || l.colour || '').trim().toLowerCase();
+          if (col) receivedByColour[col] = (receivedByColour[col] || 0) + qty;
+        }
+      }
+
+      return lines.some((pl) => {
+        const ordered = Number(pl.quantity) || 0;
+        const plId = pl.id || pl.lineId || '';
+        const col = (pl.colourName || (pl as any).colour || '').trim().toLowerCase();
+        const received =
+          (plId && receivedByLineId[plId] !== undefined ? receivedByLineId[plId] : undefined) ??
+          (col && receivedByColour[col] !== undefined ? receivedByColour[col] : 0);
+        return roundQty(ordered - received) > 0;
+      });
+    };
+  }, [inwards]);
+
+  // Filter eligible POs: include any active PO that still has remaining inward qty (even if status was marked fully_received before a PO edit)
   const eligiblePos = useMemo(() => {
     return pos.filter((p) => {
+      if (initialInward && (p.id === initialInward.poId || p.poId === initialInward.poId)) return true;
+      if (initialPoId && (p.id === initialPoId || p.poId === initialPoId)) return true;
+
       const s = String(p.status || '').toLowerCase();
-      return (
-        s === 'approved' ||
-        s === 'in_progress' ||
-        s === 'partially_received' ||
-        (initialInward && (p.id === initialInward.poId || p.poId === initialInward.poId)) ||
-        (initialPoId && (p.id === initialPoId || p.poId === initialPoId))
-      );
+      if (s === 'draft' || s === 'cancelled' || s === 'completed' || s === 'closed' || s === 'submitted') {
+        return false;
+      }
+      if (s === 'approved' || s === 'in_progress' || s === 'partially_received') {
+        return true;
+      }
+      return poHasRemainingInward(p);
     });
-  }, [pos, initialInward, initialPoId]);
+  }, [pos, initialInward, initialPoId, poHasRemainingInward]);
 
   // Find target preselected PO if provided
   const targetInitialPo = useMemo(() => {
@@ -187,15 +234,36 @@ export const InwardForm: React.FC<InwardFormProps> = ({
     return [...vendors].sort((a, b) => (a.companyName || '').localeCompare(b.companyName || ''));
   }, [vendors]);
 
+  // Helper: check if a PO belongs to the currently selected customer (handles vendorId, Firestore id, or companyName)
+  const poMatchesSelectedCustomer = useMemo(() => {
+    if (!selectedCustomerId) return () => true;
+    const selectedVendor = eligibleCustomers.find(
+      (c) => (c.vendorId || c.id) === selectedCustomerId || c.id === selectedCustomerId
+    );
+    const candidateIds = new Set(
+      [selectedCustomerId, selectedVendor?.id, selectedVendor?.vendorId].filter(Boolean) as string[]
+    );
+    const selectedCompanyLower = (selectedVendor?.companyName || '').trim().toLowerCase();
+
+    return (p: PurchaseOrder) => {
+      if (
+        (p.customerId && candidateIds.has(p.customerId)) ||
+        (p.customerVendorId && candidateIds.has(p.customerVendorId))
+      ) {
+        return true;
+      }
+      if (selectedCompanyLower) {
+        const poCompany = (p.customerCompanyNameSnapshot || p.customerName || '').trim().toLowerCase();
+        if (poCompany && poCompany === selectedCompanyLower) return true;
+      }
+      return false;
+    };
+  }, [selectedCustomerId, eligibleCustomers]);
+
   // If customer is selected, filter POs belonging to that customer
   const customerPOs = useMemo(() => {
-    if (!selectedCustomerId) return eligiblePos;
-    return eligiblePos.filter(
-      (p) =>
-        p.customerId === selectedCustomerId ||
-        p.customerVendorId === selectedCustomerId
-    );
-  }, [eligiblePos, selectedCustomerId]);
+    return eligiblePos.filter(poMatchesSelectedCustomer);
+  }, [eligiblePos, poMatchesSelectedCustomer]);
 
   // Set default customer / PO once on mount ONLY if initialPoId is explicitly passed
   const hasInitializedRef = useRef(false);
@@ -318,9 +386,7 @@ export const InwardForm: React.FC<InwardFormProps> = ({
     };
 
     if (selectedCustomerId) {
-      const companyPOs = eligiblePos.filter(
-        (p) => p.customerId === selectedCustomerId || p.customerVendorId === selectedCustomerId
-      );
+      const companyPOs = eligiblePos.filter(poMatchesSelectedCustomer);
 
       const currentCompanyName =
         eligibleCustomers.find((c) => (c.vendorId || c.id) === selectedCustomerId)?.companyName ||
@@ -356,7 +422,7 @@ export const InwardForm: React.FC<InwardFormProps> = ({
         options: sortedEligible.map((p) => toPoOption(p))
       }
     ];
-  }, [eligiblePos, selectedCustomerId, eligibleCustomers]);
+  }, [eligiblePos, selectedCustomerId, eligibleCustomers, poMatchesSelectedCustomer]);
 
   // Synchronize customer when PO changes
   const handlePoChange = (poId: string) => {
