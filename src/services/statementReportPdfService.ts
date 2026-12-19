@@ -15,6 +15,7 @@ export interface StatementReportPdfItem {
     orderQty: number;
     receivedQty: number;
     dispatchQty: number;
+    invoicedQty: number;
     dispatchBalance: number;
     receiveBalance: number;
     isAllThreeEqual: boolean;
@@ -22,6 +23,7 @@ export interface StatementReportPdfItem {
   totalOrderQty: number;
   totalReceivedQty: number;
   totalDispatchQty: number;
+  totalInvoicedQty: number;
   totalDispatchBalance: number;
   totalReceiveBalance: number;
   isAllThreeEqual: boolean;
@@ -124,6 +126,7 @@ export class StatementReportPdfService {
     const grandOrderQty = round2(params.items.reduce((sum, it) => sum + (Number(it.totalOrderQty) || 0), 0));
     const grandInwardQty = round2(params.items.reduce((sum, it) => sum + (Number(it.totalReceivedQty) || 0), 0));
     const grandDispatchQty = round2(params.items.reduce((sum, it) => sum + (Number(it.totalDispatchQty) || 0), 0));
+    const grandInvoicedQty = round2(params.items.reduce((sum, it) => sum + (Number(it.totalInvoicedQty) || 0), 0));
 
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(50, 50, 50);
@@ -131,7 +134,7 @@ export class StatementReportPdfService {
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(15, 23, 42);
     doc.text(
-      `Total Orders: ${totalOrders} | Colour Lines: ${totalLines} | Ordered: ${formatQty2(grandOrderQty)} | Inward: ${formatQty2(grandInwardQty)} | Dispatched: ${formatQty2(grandDispatchQty)}`,
+      `Orders: ${totalOrders} | Lines: ${totalLines} | Ordered: ${formatQty2(grandOrderQty)} | Inward: ${formatQty2(grandInwardQty)} | Dispatched: ${formatQty2(grandDispatchQty)} | Invoiced: ${formatQty2(grandInvoicedQty)}`,
       margin + 112,
       currentY + 9
     );
@@ -145,6 +148,7 @@ export class StatementReportPdfService {
       const poOrd = round2(item.totalOrderQty);
       const poRec = round2(item.totalReceivedQty);
       const poDisp = round2(item.totalDispatchQty);
+      const poInv = round2(item.totalInvoicedQty);
       const poDispBal = round2(item.totalDispatchBalance);
       const poRecBal = round2(item.totalReceiveBalance);
 
@@ -201,6 +205,10 @@ export class StatementReportPdfService {
           }
         },
         {
+          content: formatQty2(poInv),
+          styles: { fontStyle: 'bold', fillColor: [241, 245, 249], halign: 'right', textColor: [31, 78, 121] }
+        },
+        {
           content: item.isAllThreeEqual ? 'Reconciled' : 'In Progress',
           styles: {
             fontStyle: 'bold',
@@ -216,6 +224,7 @@ export class StatementReportPdfService {
         const lineOrd = round2(line.orderQty);
         const lineRec = round2(line.receivedQty);
         const lineDisp = round2(line.dispatchQty);
+        const lineInv = round2(line.invoicedQty);
         const lineDispBal = round2(line.dispatchBalance);
         const lineRecBal = round2(line.receiveBalance);
         const lineEqual = line.isAllThreeEqual || (lineOrd === lineRec && lineRec === lineDisp && lineOrd > 0);
@@ -252,6 +261,7 @@ export class StatementReportPdfService {
               textColor: lineRecBal === 0 ? [22, 101, 52] : [194, 65, 12]
             }
           },
+          { content: formatQty2(lineInv), styles: { halign: 'right', textColor: [31, 78, 121], fontStyle: 'bold' } },
           {
             content: lineEqualNote,
             styles: {
@@ -275,6 +285,7 @@ export class StatementReportPdfService {
       { content: formatQty2(grandDispatchQty), styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
       { content: formatQty2(grandDispatchBal), styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
       { content: formatQty2(grandReceiveBal), styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
+      { content: formatQty2(grandInvoicedQty), styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'right' } },
       { content: grandDispatchBal === 0 && grandReceiveBal === 0 ? 'Fully Reconciled' : 'Open Balance', styles: { fontStyle: 'bold', fillColor: [31, 78, 121], textColor: [255, 255, 255], halign: 'center' } }
     ]);
 
@@ -291,6 +302,7 @@ export class StatementReportPdfService {
           'Dispatch Qty',
           'Received Balance',
           'Order Balance',
+          'Invoiced Qty',
           'Status'
         ]
       ],
@@ -309,16 +321,17 @@ export class StatementReportPdfService {
         halign: 'center'
       },
       columnStyles: {
-        0: { cellWidth: 36 },
-        1: { cellWidth: 32 },
-        2: { cellWidth: 34 },
-        3: { cellWidth: 39 },
-        4: { cellWidth: 19, halign: 'right' },
-        5: { cellWidth: 22, halign: 'right' },
-        6: { cellWidth: 20, halign: 'right' },
-        7: { cellWidth: 22, halign: 'right' },
-        8: { cellWidth: 22, halign: 'right' },
-        9: { cellWidth: 31, halign: 'center' }
+        0: { cellWidth: 33 },
+        1: { cellWidth: 29 },
+        2: { cellWidth: 31 },
+        3: { cellWidth: 36 },
+        4: { cellWidth: 18, halign: 'right' },
+        5: { cellWidth: 20, halign: 'right' },
+        6: { cellWidth: 19, halign: 'right' },
+        7: { cellWidth: 21, halign: 'right' },
+        8: { cellWidth: 21, halign: 'right' },
+        9: { cellWidth: 19, halign: 'right' },
+        10: { cellWidth: 30, halign: 'center' }
       },
       margin: { left: margin, right: margin, bottom: margin },
       didDrawPage: (data: any) => {

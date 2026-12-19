@@ -109,10 +109,12 @@ export interface InvoiceApprovalRecord {
   unit: UnitType;
   rate: number;
   approvedQuantity: number;
+  previouslyInvoicedQtyAtApproval?: number;
   totalInwardAtApproval: number;
   totalOutwardAtApproval: number;
   status: 'approved' | 'invoiced' | 'cancelled';
   isFinalizedPO?: boolean;
+  invoiceType?: 'partial' | 'finalized';
   approvedBy: string;
   approvedByName: string;
   approvedAt: string;

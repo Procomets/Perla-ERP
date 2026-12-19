@@ -193,9 +193,9 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
     }
   };
 
-  // Handle batch approval of selected colour lines (with optional PO finalization & qty sync)
+  // Handle batch approval of selected colour lines (with optional partial qty, PO finalization & qty sync)
   const handleApproveSelectedLines = async (
-    items: { poId: string; poLineId: string; companyId?: string }[],
+    items: { poId: string; poLineId: string; companyId?: string; quantityToInvoice?: number }[],
     options: { isFinalizedPO: boolean; syncPoQtyToDispatched: boolean }
   ) => {
     try {
@@ -376,12 +376,16 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
           ? `${taxChoiceItems.length} colours (${taxChoiceItems[0].poNumber})`
           : `${taxChoiceItems[0].colour} (${taxChoiceItems[0].styleNo})`;
 
-      // Create draft with chosen GST mode
+      // Create draft with chosen GST mode (preferring taxChoiceItems which carry exact partial quantities)
+      const draftItemsPool = [
+        ...taxChoiceItems,
+        ...eligibleItems.filter((e) => !taxChoiceItems.some((t) => t.approvalId === e.approvalId))
+      ];
       const draft = await InvoiceService.createInvoiceDraft(
         approvalIds,
         authUser,
         false,
-        eligibleItems,
+        draftItemsPool,
         { isWithoutGst, gstType }
       );
 

@@ -6,6 +6,8 @@ import { POService } from '../../../services/poService';
 import { InwardService } from '../../../services/inwardService';
 import { OutwardService } from '../../../services/outwardService';
 import { VendorService } from '../../../services/vendorService';
+import { InvoiceService } from '../../../services/invoiceService';
+import { Invoice } from '../../../types/invoice';
 import { useAuth } from '../../../context/AuthContext';
 import { StatementReportPdfService } from '../../../services/statementReportPdfService';
 import { StatementReportExcelService } from '../../../services/statementReportExcelService';
@@ -49,6 +51,7 @@ export interface StatementReportColourLine {
   orderQty: number;
   receivedQty: number; // Inward Qty
   dispatchQty: number; // Outward Qty
+  invoicedQty: number; // Invoiced Qty
   dispatchBalance: number; // receivedQty - dispatchQty
   receiveBalance: number; // orderQty - receivedQty
   isAllThreeEqual: boolean;
@@ -71,6 +74,7 @@ export interface StatementReportGroup {
   totalOrderQty: number;
   totalReceivedQty: number;
   totalDispatchQty: number;
+  totalInvoicedQty: number;
   totalDispatchBalance: number;
   totalReceiveBalance: number;
   colourCount: number;
@@ -92,6 +96,7 @@ export interface FlattenedStatementRow {
   orderQty: number;
   receivedQty: number;
   dispatchQty: number;
+  invoicedQty: number;
   dispatchBalance: number;
   receiveBalance: number;
   status: string;
@@ -110,6 +115,7 @@ const STATEMENT_TABLE_COLUMNS: TableColumnConfig<FlattenedStatementRow>[] = [
   { key: 'dispatchQty', label: 'Dispatch Qty (Outward)', type: 'number', getValue: (r) => r.dispatchQty },
   { key: 'dispatchBalance', label: 'Received Balance', type: 'number', getValue: (r) => r.dispatchBalance },
   { key: 'receiveBalance', label: 'Order Balance', type: 'number', getValue: (r) => r.receiveBalance },
+  { key: 'invoicedQty', label: 'Invoiced Qty', type: 'number', getValue: (r) => r.invoicedQty },
   { key: 'status', label: 'Status', type: 'text', getValue: (r) => r.status }
 ];
 
@@ -118,6 +124,7 @@ interface StatementReportProps {
   inwards?: InwardEntry[];
   outwards?: OutwardEntry[];
   vendors?: Vendor[];
+  invoices?: Invoice[];
   onBack?: () => void;
 }
 
@@ -126,6 +133,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
   inwards: initialInwards,
   outwards: initialOutwards,
   vendors: initialVendors,
+  invoices: initialInvoices,
   onBack
 }) => {
   const { isDemoMode } = useAuth();
@@ -135,6 +143,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
   const [inwards, setInwards] = useState<InwardEntry[]>(initialInwards || []);
   const [outwards, setOutwards] = useState<OutwardEntry[]>(initialOutwards || []);
   const [vendors, setVendors] = useState<Vendor[]>(initialVendors || []);
+  const [invoices, setInvoices] = useState<Invoice[]>(initialInvoices || []);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(
     !initialPOs || initialPOs.length === 0 || !initialInwards || !initialOutwards || !initialVendors
   );
@@ -159,16 +168,18 @@ export const StatementReport: React.FC<StatementReportProps> = ({
   const reloadData = async () => {
     setIsLoadingData(true);
     try {
-      const [poRes, inwRes, outRes, vRes] = await Promise.all([
+      const [poRes, inwRes, outRes, vRes, invRes] = await Promise.all([
         POService.getPurchaseOrders({}, { page: 1, pageSize: 1000 }, isDemoMode),
         InwardService.getInwardEntries({}, { page: 1, pageSize: 1000 }, isDemoMode),
         OutwardService.getOutwardEntries({}, { page: 1, pageSize: 1000 }, isDemoMode),
-        VendorService.getVendors({}, { page: 1, pageSize: 1000 }, isDemoMode)
+        VendorService.getVendors({}, { page: 1, pageSize: 1000 }, isDemoMode),
+        InvoiceService.getInvoices({}, { page: 1, pageSize: 2000 }, isDemoMode)
       ]);
       setPos(poRes.pos || []);
       setInwards(inwRes.inwards || []);
       setOutwards(outRes.outwards || []);
       setVendors(vRes.vendors || []);
+      setInvoices(invRes.invoices || []);
     } catch (err) {
       console.error('Failed to reload statement report data:', err);
     } finally {
@@ -179,7 +190,19 @@ export const StatementReport: React.FC<StatementReportProps> = ({
   useEffect(() => {
     if (!initialPOs || initialPOs.length === 0 || !initialInwards || !initialOutwards || !initialVendors) {
       reloadData();
+    } else if (!initialInvoices) {
+      InvoiceService.getInvoices({}, { page: 1, pageSize: 2000 }, isDemoMode)
+        .then((res) => setInvoices(res.invoices || []))
+        .catch((err) => console.warn('Failed to load invoices for statement report:', err));
     }
+
+    const handleInvoicesUpdated = () => {
+      InvoiceService.getInvoices({}, { page: 1, pageSize: 2000 }, isDemoMode)
+        .then((res) => setInvoices(res.invoices || []))
+        .catch(() => {});
+    };
+    window.addEventListener('perla:invoices-updated', handleInvoicesUpdated);
+    return () => window.removeEventListener('perla:invoices-updated', handleInvoicesUpdated);
   }, [isDemoMode]);
 
   // Vendor Lookup Maps
@@ -208,6 +231,9 @@ export const StatementReport: React.FC<StatementReportProps> = ({
     );
     const postedOutwards = outwards.filter(
       (out) => (out.status || '').toLowerCase() === 'posted' || !out.status
+    );
+    const activeInvoices = invoices.filter(
+      (inv) => (inv.status || '').toLowerCase() !== 'cancelled'
     );
 
     return pos.map((po) => {
@@ -308,6 +334,39 @@ export const StatementReport: React.FC<StatementReportProps> = ({
         const roundedOrderQty = round2(orderQty);
         const roundedReceivedQty = round2(receivedQty);
         const roundedDispatchQty = round2(dispatchQty);
+
+        // Cumulative Invoiced Qty for this colour line (across active/non-cancelled invoices)
+        let invoicedQty = 0;
+        activeInvoices.forEach((inv) => {
+          const invPoNum = (inv.poNumber || '').trim().toLowerCase();
+          const invPoNums = (inv.poNumbers || []).map((p) => p.trim().toLowerCase());
+          const invPoIds = inv.purchaseOrderIds || [];
+          const invMatchesPo =
+            (poKeyId && invPoIds.includes(poKeyId)) ||
+            (poKeyNum && (invPoNum === poKeyNum || invPoNums.includes(poKeyNum)));
+
+          (inv.lines || []).forEach((l: any) => {
+            const linePoId = l.purchaseOrderId || '';
+            const linePoNum = (l.poNumber || '').trim().toLowerCase();
+            const lBelongsToPo =
+              (poKeyId && linePoId === poKeyId) ||
+              (poKeyNum && linePoNum === poKeyNum) ||
+              (!linePoId && !linePoNum && invMatchesPo);
+
+            const matchesLineId =
+              Boolean(lineId) &&
+              (l.sourcePoLineId === lineId || l.poLineId === lineId) &&
+              (lBelongsToPo || (!linePoId && !linePoNum));
+            const lColour = (l.colour || l.colourSnapshot || '').trim().toLowerCase();
+            const matchesColour = lBelongsToPo && lColour === colourLower;
+
+            if (matchesLineId || matchesColour) {
+              invoicedQty += Number(l.qty ?? l.quantity) || 0;
+            }
+          });
+        });
+        const roundedInvoicedQty = round2(invoicedQty);
+
         const dispatchBalance = round2(roundedReceivedQty - roundedDispatchQty); // Inward - Outward
         const receiveBalance = round2(roundedOrderQty - roundedReceivedQty); // Order - Inward
         const isAllThreeEqual = roundedOrderQty === roundedReceivedQty && roundedReceivedQty === roundedDispatchQty && roundedOrderQty > 0;
@@ -323,6 +382,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
           orderQty: roundedOrderQty,
           receivedQty: roundedReceivedQty,
           dispatchQty: roundedDispatchQty,
+          invoicedQty: roundedInvoicedQty,
           dispatchBalance,
           receiveBalance,
           isAllThreeEqual,
@@ -333,6 +393,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
       const totalOrderQty = round2(lines.reduce((sum, l) => sum + l.orderQty, 0));
       const totalReceivedQty = round2(lines.reduce((sum, l) => sum + l.receivedQty, 0));
       const totalDispatchQty = round2(lines.reduce((sum, l) => sum + l.dispatchQty, 0));
+      const totalInvoicedQty = round2(lines.reduce((sum, l) => sum + l.invoicedQty, 0));
       const totalDispatchBalance = round2(totalReceivedQty - totalDispatchQty);
       const totalReceiveBalance = round2(totalOrderQty - totalReceivedQty);
       const isAllThreeEqual = totalOrderQty === totalReceivedQty && totalReceivedQty === totalDispatchQty && totalOrderQty > 0;
@@ -354,6 +415,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
         totalOrderQty,
         totalReceivedQty,
         totalDispatchQty,
+        totalInvoicedQty,
         totalDispatchBalance,
         totalReceiveBalance,
         colourCount: lines.length,
@@ -361,7 +423,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
         isReconciled
       };
     });
-  }, [pos, inwards, outwards, vendorMap]);
+  }, [pos, inwards, outwards, invoices, vendorMap]);
 
   // Extract unique styles and PO numbers for dropdown filters
   const uniqueStyles = useMemo(() => {
@@ -447,6 +509,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
             orderQty: group.totalOrderQty,
             receivedQty: group.totalReceivedQty,
             dispatchQty: group.totalDispatchQty,
+            invoicedQty: group.totalInvoicedQty,
             dispatchBalance: group.totalDispatchBalance,
             receiveBalance: group.totalReceiveBalance,
             status: group.isAllThreeEqual ? 'Reconciled' : 'In Progress',
@@ -469,6 +532,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
         orderQty: l.orderQty,
         receivedQty: l.receivedQty,
         dispatchQty: l.dispatchQty,
+        invoicedQty: l.invoicedQty,
         dispatchBalance: l.dispatchBalance,
         receiveBalance: l.receiveBalance,
         status: l.isAllThreeEqual ? 'Reconciled' : 'In Progress',
@@ -513,18 +577,21 @@ export const StatementReport: React.FC<StatementReportProps> = ({
     let totalOrdered = 0;
     let totalInward = 0;
     let totalDispatched = 0;
+    let totalInvoiced = 0;
     let reconciledCount = 0;
 
     effectiveGroups.forEach((g) => {
       totalOrdered += g.totalOrderQty;
       totalInward += g.totalReceivedQty;
       totalDispatched += g.totalDispatchQty;
+      totalInvoiced += g.totalInvoicedQty;
       if (g.isAllThreeEqual) reconciledCount++;
     });
 
     const roundedTotalOrdered = round2(totalOrdered);
     const roundedTotalInward = round2(totalInward);
     const roundedTotalDispatched = round2(totalDispatched);
+    const roundedTotalInvoiced = round2(totalInvoiced);
     const dispatchBalance = round2(roundedTotalInward - roundedTotalDispatched);
     const receiveBalance = round2(roundedTotalOrdered - roundedTotalInward);
 
@@ -533,6 +600,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
       totalOrdered: roundedTotalOrdered,
       totalInward: roundedTotalInward,
       totalDispatched: roundedTotalDispatched,
+      totalInvoiced: roundedTotalInvoiced,
       dispatchBalance,
       receiveBalance,
       reconciledCount
@@ -621,6 +689,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
             orderQty: l.orderQty,
             receivedQty: l.receivedQty,
             dispatchQty: l.dispatchQty,
+            invoicedQty: l.invoicedQty,
             dispatchBalance: l.dispatchBalance,
             receiveBalance: l.receiveBalance,
             isAllThreeEqual: l.isAllThreeEqual
@@ -628,6 +697,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
           totalOrderQty: g.totalOrderQty,
           totalReceivedQty: g.totalReceivedQty,
           totalDispatchQty: g.totalDispatchQty,
+          totalInvoicedQty: g.totalInvoicedQty,
           totalDispatchBalance: g.totalDispatchBalance,
           totalReceiveBalance: g.totalReceiveBalance,
           isAllThreeEqual: g.isAllThreeEqual
@@ -669,6 +739,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
             orderQty: l.orderQty,
             receivedQty: l.receivedQty,
             dispatchQty: l.dispatchQty,
+            invoicedQty: l.invoicedQty,
             dispatchBalance: l.dispatchBalance,
             receiveBalance: l.receiveBalance,
             isAllThreeEqual: l.isAllThreeEqual
@@ -676,6 +747,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
           totalOrderQty: g.totalOrderQty,
           totalReceivedQty: g.totalReceivedQty,
           totalDispatchQty: g.totalDispatchQty,
+          totalInvoicedQty: g.totalInvoicedQty,
           totalDispatchBalance: g.totalDispatchBalance,
           totalReceiveBalance: g.totalReceiveBalance,
           isAllThreeEqual: g.isAllThreeEqual
@@ -698,7 +770,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
   return (
     <div className="space-y-6">
       {/* 1. Header Metrics Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Purchase Orders</div>
           <div className="text-xl font-bold text-slate-900 mt-1">{summaryMetrics.totalOrders}</div>
@@ -721,6 +793,12 @@ export const StatementReport: React.FC<StatementReportProps> = ({
           <div className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Dispatched Outward</div>
           <div className="text-xl font-bold text-emerald-700 mt-1">{summaryMetrics.totalDispatched.toLocaleString()}</div>
           <div className="text-[10px] text-emerald-500 mt-0.5">Finished dispatches</div>
+        </div>
+
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+          <div className="text-[11px] font-semibold text-[#1F4E79] uppercase tracking-wider">Invoiced Qty</div>
+          <div className="text-xl font-bold text-[#1F4E79] mt-1">{summaryMetrics.totalInvoiced.toLocaleString()}</div>
+          <div className="text-[10px] text-blue-600 mt-0.5">Billed across invoices</div>
         </div>
 
         <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -1164,6 +1242,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                                 <th style={{ backgroundColor: '#EEF5FB', color: '#1F4E79' }} className="py-2.5 px-3 border border-slate-300 text-right whitespace-nowrap">Dispatch Qty</th>
                                 <th style={{ backgroundColor: '#EEF5FB', color: '#1F4E79' }} className="py-2.5 px-3 border border-slate-300 text-right whitespace-nowrap">Received Balance</th>
                                 <th style={{ backgroundColor: '#EEF5FB', color: '#1F4E79' }} className="py-2.5 px-3 border border-slate-300 text-right whitespace-nowrap">Order Balance</th>
+                                <th style={{ backgroundColor: '#EEF5FB', color: '#1F4E79' }} className="py-2.5 px-3 border border-slate-300 text-right whitespace-nowrap">Invoiced Qty</th>
                                 <th style={{ backgroundColor: '#EEF5FB', color: '#1F4E79' }} className="py-2.5 px-3 border border-slate-300 text-center whitespace-nowrap">Reconciliation Status</th>
                               </tr>
                             </thead>
@@ -1214,6 +1293,9 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                                     >
                                       {line.receiveBalance.toLocaleString()}
                                     </span>
+                                  </td>
+                                  <td className="py-2.5 px-3 border border-slate-200 text-right font-bold text-[#1F4E79] tabular-nums whitespace-nowrap">
+                                    {line.invoicedQty.toLocaleString()}
                                   </td>
                                   <td className="py-2.5 px-3 border border-slate-200 text-center whitespace-nowrap">
                                     {line.isAllThreeEqual ? (
@@ -1380,6 +1462,17 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                   <div className="flex items-center justify-end gap-1.5">
                     <span>Receive Bal</span>
                     {tableControls.renderSortIcon('receiveBalance')}
+                  </div>
+                </th>
+
+                <th
+                  style={{ backgroundColor: '#EEF5FB', color: '#1F4E79' }}
+                  onClick={() => tableControls.handleSort('invoicedQty')}
+                  className="p-2.5 border border-slate-300 text-right min-w-[105px] whitespace-nowrap cursor-pointer hover:bg-[#DCEBF8] transition sticky top-0 z-20 bg-[#EEF5FB]"
+                >
+                  <div className="flex items-center justify-end gap-1.5">
+                    <span>Invoiced Qty</span>
+                    {tableControls.renderSortIcon('invoicedQty')}
                   </div>
                 </th>
 
@@ -1768,6 +1861,40 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                     </div>
                   </th>
 
+                  {/* 10b. Invoiced Qty Filter */}
+                  <th className="p-1.5 border border-slate-300 bg-slate-100 font-normal sticky top-[41px] z-20">
+                    <div className="relative flex items-center">
+                      <input
+                        type="text"
+                        placeholder="Invoiced..."
+                        value={tableControls.columnFilters['invoicedQty'] || ''}
+                        onChange={(e) =>
+                          tableControls.setColumnFilters((prev) => ({
+                            ...prev,
+                            invoicedQty: e.target.value
+                          }))
+                        }
+                        className="w-full h-7 px-2 text-[11px] font-normal bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-right tabular-nums"
+                      />
+                      {tableControls.columnFilters['invoicedQty'] && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            tableControls.setColumnFilters((prev) => {
+                              const next = { ...prev };
+                              delete next['invoicedQty'];
+                              return next;
+                            })
+                          }
+                          className="absolute right-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                          title="Clear filter"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </th>
+
                   {/* 11. Status Filter & Master Clear Action */}
                   <th className="p-1.5 pr-12 border border-slate-300 bg-slate-100 font-normal text-center sticky top-[41px] z-20">
                     <div className="flex items-center justify-center gap-1">
@@ -1844,6 +1971,9 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                             {row.receiveBalance.toLocaleString()}
                           </span>
                         </td>
+                        <td className="p-2.5 border border-slate-200 text-right font-bold text-[#1F4E79] tabular-nums whitespace-nowrap">
+                          {row.invoicedQty.toLocaleString()}
+                        </td>
                         <td className="p-2.5 border border-slate-200 text-center whitespace-nowrap">
                           {row.isAllThreeEqual ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
@@ -1906,6 +2036,12 @@ export const StatementReport: React.FC<StatementReportProps> = ({
                         className="p-2.5 border border-slate-300 text-right text-orange-700 tabular-nums whitespace-nowrap sticky bottom-0 z-20 bg-[#EEF5FB]"
                       >
                         {round2(tableControls.processedData.reduce((s, r) => s + r.receiveBalance, 0)).toLocaleString()}
+                      </td>
+                      <td
+                        style={{ backgroundColor: '#EEF5FB' }}
+                        className="p-2.5 border border-slate-300 text-right text-[#1F4E79] tabular-nums whitespace-nowrap sticky bottom-0 z-20 bg-[#EEF5FB]"
+                      >
+                        {round2(tableControls.processedData.reduce((s, r) => s + r.invoicedQty, 0)).toLocaleString()}
                       </td>
                       <td
                         style={{ backgroundColor: '#EEF5FB' }}

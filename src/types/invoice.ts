@@ -275,6 +275,7 @@ export interface InvoiceReadinessLine {
   previouslyInvoicedQty?: number;
   pendingApprovedQty?: number;
   readyForInvoiceQty?: number;
+  isFinalizedPO?: boolean;
   approvalId?: string;
   approvedAt?: string;
   approvedByName?: string;

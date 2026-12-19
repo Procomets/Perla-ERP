@@ -23,7 +23,7 @@ export class StatementReportExcelService {
     });
 
     // 1. Company Header Banner
-    worksheet.mergeCells('A1:N1');
+    worksheet.mergeCells('A1:O1');
     const titleCell = worksheet.getCell('A1');
     titleCell.value = 'PERLA TEXTILES PROCESSOR - STATEMENT RECONCILIATION & ORDER AUDIT REPORT';
     titleCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -35,7 +35,7 @@ export class StatementReportExcelService {
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
     worksheet.getRow(1).height = 28;
 
-    worksheet.mergeCells('A2:N2');
+    worksheet.mergeCells('A2:O2');
     const subTitleCell = worksheet.getCell('A2');
     subTitleCell.value = 'Factory: No. 48/2, SIDCO Industrial Estate, Thirumudivakkam, Chennai - 600044, Tamil Nadu.';
     subTitleCell.font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF555555' } };
@@ -68,7 +68,7 @@ export class StatementReportExcelService {
     worksheet.getCell('I3').value = `Date Range: ${dateRangeStr}`;
     worksheet.getCell('I3').font = { name: 'Calibri', size: 10, bold: true };
 
-    worksheet.mergeCells('L3:N3');
+    worksheet.mergeCells('L3:O3');
     worksheet.getCell('L3').value = `Generated On: ${formatDate(new Date().toISOString())}`;
     worksheet.getCell('L3').font = { name: 'Calibri', size: 10 };
     worksheet.getCell('L3').alignment = { horizontal: 'right' };
@@ -91,6 +91,7 @@ export class StatementReportExcelService {
       'Dispatch Qty (Outward)',
       'Received Balance',
       'Order Balance',
+      'Invoiced Qty',
       'Reconciliation Status'
     ];
 
@@ -115,6 +116,7 @@ export class StatementReportExcelService {
     let grandOrderQty = 0;
     let grandInwardQty = 0;
     let grandDispatchQty = 0;
+    let grandInvoicedQty = 0;
 
     // 4. Populate Rows
     params.items.forEach((item) => {
@@ -122,6 +124,7 @@ export class StatementReportExcelService {
         const ord = round2(line.orderQty);
         const rec = round2(line.receivedQty);
         const disp = round2(line.dispatchQty);
+        const inv = round2(line.invoicedQty);
         const dispBal = round2(line.dispatchBalance);
         const recBal = round2(line.receiveBalance);
         const isEqual = line.isAllThreeEqual || (ord === rec && rec === disp && ord > 0);
@@ -129,6 +132,7 @@ export class StatementReportExcelService {
         grandOrderQty += ord;
         grandInwardQty += rec;
         grandDispatchQty += disp;
+        grandInvoicedQty += inv;
 
         const statusText = isEqual
           ? `Equal (${formatQty2(ord)} / ${formatQty2(rec)} / ${formatQty2(disp)})`
@@ -152,6 +156,7 @@ export class StatementReportExcelService {
           disp,
           dispBal,
           recBal,
+          inv,
           statusText
         ]);
 
@@ -167,18 +172,18 @@ export class StatementReportExcelService {
             right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
           };
 
-          // Numerics: Columns 9..13
-          if (colNumber >= 9 && colNumber <= 13) {
+          // Numerics: Columns 9..14
+          if (colNumber >= 9 && colNumber <= 14) {
             cell.alignment = { horizontal: 'right', vertical: 'middle' };
             cell.numFmt = '#,##0.##';
-          } else if (colNumber === 8 || colNumber === 14) {
+          } else if (colNumber === 8 || colNumber === 15) {
             cell.alignment = { horizontal: 'center', vertical: 'middle' };
           } else {
             cell.alignment = { horizontal: 'left', vertical: 'middle' };
           }
 
           // Highlight status
-          if (colNumber === 14 && line.isAllThreeEqual) {
+          if (colNumber === 15 && line.isAllThreeEqual) {
             cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FF15803D' } };
           }
         });
@@ -189,6 +194,7 @@ export class StatementReportExcelService {
     const roundedGrandOrder = round2(grandOrderQty);
     const roundedGrandInward = round2(grandInwardQty);
     const roundedGrandDispatch = round2(grandDispatchQty);
+    const roundedGrandInvoiced = round2(grandInvoicedQty);
     const grandDispatchBal = round2(roundedGrandInward - roundedGrandDispatch);
     const grandReceiveBal = round2(roundedGrandOrder - roundedGrandInward);
 
@@ -206,6 +212,7 @@ export class StatementReportExcelService {
       roundedGrandDispatch,
       grandDispatchBal,
       grandReceiveBal,
+      roundedGrandInvoiced,
       grandDispatchBal === 0 && grandReceiveBal === 0 ? 'Fully Reconciled' : 'Open Balance'
     ]);
 
@@ -226,12 +233,12 @@ export class StatementReportExcelService {
         right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
       };
 
-      if (colNumber >= 9 && colNumber <= 13) {
+      if (colNumber >= 9 && colNumber <= 14) {
         cell.alignment = { horizontal: 'right', vertical: 'middle' };
         cell.numFmt = '#,##0.##';
       } else if (colNumber === 1) {
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
-      } else if (colNumber === 14) {
+      } else if (colNumber === 15) {
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
       }
     });
@@ -251,6 +258,7 @@ export class StatementReportExcelService {
       { width: 20 }, // Dispatch Qty (Outward)
       { width: 16 }, // Dispatch Balance
       { width: 16 }, // Receive Balance
+      { width: 16 }, // Invoiced Qty
       { width: 26 }  // Status
     ];
 

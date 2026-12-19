@@ -185,16 +185,24 @@ export class StatementService {
       const outPoNum = (outw.poNumberSnapshot || outw.poNumber || '').trim().toLowerCase();
       return (outPoId && poIds.has(outPoId)) || (outPoNum && poNumbers.has(outPoNum));
     });
-    const approvalMap = new Map<string, InvoiceApprovalRecord>();
+    const approvalsByKey = new Map<string, InvoiceApprovalRecord[]>();
+    const addApprovalKey = (key: string, app: InvoiceApprovalRecord) => {
+      const existing = approvalsByKey.get(key) || [];
+      if (!existing.some((e) => e.approvalId === app.approvalId)) {
+        existing.push(app);
+        approvalsByKey.set(key, existing);
+      }
+    };
     approvals.forEach((app) => {
+      if (app.status === 'cancelled') return;
       if (app.poColourLineId) {
-        approvalMap.set(app.poColourLineId, app);
+        addApprovalKey(app.poColourLineId, app);
       }
       if (app.purchaseOrderId && app.colourName) {
-        approvalMap.set(`${app.purchaseOrderId}:::${app.colourName.trim().toLowerCase()}`, app);
+        addApprovalKey(`${app.purchaseOrderId}:::${app.colourName.trim().toLowerCase()}`, app);
       }
       if (app.poNumber && app.colourName) {
-        approvalMap.set(`${app.poNumber.trim().toLowerCase()}:::${app.colourName.trim().toLowerCase()}`, app);
+        addApprovalKey(`${app.poNumber.trim().toLowerCase()}:::${app.colourName.trim().toLowerCase()}`, app);
       }
     });
 
@@ -350,20 +358,37 @@ export class StatementService {
         cumulativeOutward = round2(cumulativeOutward);
         const balanceQty = round2(cumulativeInward - cumulativeOutward);
         const orderedQty = round2(Number(line.quantity) || 0);
-        const approvalRecord =
-          approvalMap.get(lineId) ||
-          approvalMap.get(`${po.id}:::${lineColourName.trim().toLowerCase()}`) ||
-          approvalMap.get(`${(po.poNumber || '').trim().toLowerCase()}:::${lineColourName.trim().toLowerCase()}`);
-        const isApprovedForInvoice = Boolean(approvalRecord && approvalRecord.status === 'approved');
-        const isInvoiced = Boolean(approvalRecord && approvalRecord.status === 'invoiced');
+        const colourLower = lineColourName.trim().toLowerCase();
+        const poNumLower = (po.poNumber || '').trim().toLowerCase();
+        const candidateApprovals = [
+          ...(approvalsByKey.get(lineId) || []),
+          ...(approvalsByKey.get(`${po.id}:::${colourLower}`) || []),
+          ...(approvalsByKey.get(`${poNumLower}:::${colourLower}`) || [])
+        ];
+        const lineApprovalsMap = new Map<string, InvoiceApprovalRecord>();
+        candidateApprovals.forEach((app) => lineApprovalsMap.set(app.approvalId, app));
+        const lineApprovals = Array.from(lineApprovalsMap.values());
+
+        const pendingApprovals = lineApprovals.filter((a) => a.status === 'approved' && !a.invoiceId);
+        const invoicedApprovals = lineApprovals.filter((a) => a.status === 'invoiced' || Boolean(a.invoiceId));
+        const previouslyInvoicedQty = round2(
+          invoicedApprovals.reduce((sum, a) => sum + (Number(a.approvedQuantity) || 0), 0)
+        );
+        const pendingApprovedQty = round2(
+          pendingApprovals.reduce((sum, a) => sum + (Number(a.approvedQuantity) || 0), 0)
+        );
+        const readyForInvoiceQty = round2(Math.max(0, cumulativeOutward - previouslyInvoicedQty - pendingApprovedQty));
+        const approvalRecord = pendingApprovals[0] || invoicedApprovals[0];
+
+        const isApprovedForInvoice = pendingApprovals.length > 0;
+        const isInvoiced = invoicedApprovals.length > 0 && !isApprovedForInvoice && readyForInvoiceQty <= 0;
 
         // Invoice Eligibility Rule:
-        // cumulativeInward > 0 AND cumulativeInward === cumulativeOutward AND not already approved or invoiced
+        // cumulativeInward > 0 AND cumulativeInward === cumulativeOutward AND remaining ready qty > 0
         const isReadyForInvoice =
           cumulativeInward > 0 &&
           Math.abs(cumulativeInward - cumulativeOutward) < 0.0001 &&
-          !isApprovedForInvoice &&
-          !isInvoiced;
+          readyForInvoiceQty > 0;
 
         colourLines.push({
           poId: po.id,
@@ -385,6 +410,9 @@ export class StatementService {
           isReadyForInvoice,
           isApprovedForInvoice,
           isInvoiced,
+          previouslyInvoicedQty,
+          pendingApprovedQty,
+          readyForInvoiceQty,
           approvalId: approvalRecord?.approvalId,
           approvedAt: approvalRecord?.approvedAt,
           invoiceId: approvalRecord?.invoiceId,
@@ -497,6 +525,7 @@ export class StatementService {
       poLineId: string;
       companyId?: string;
       isFinalizedPO?: boolean;
+      quantityToInvoice?: number;
     },
     user: { uid: string; displayName?: string },
     isDemo: boolean = false
@@ -537,27 +566,45 @@ export class StatementService {
           (a.poNumber === line.poNumber && a.colourName?.toLowerCase() === line.colour?.toLowerCase()))
     );
 
-    const pendingApproval = lineApprovals.find((a) => a.status === 'approved' && !a.invoiceId);
-    if (pendingApproval) {
-      throw new Error('This colour line already has a pending approval in Invoice Generation.');
-    }
-
     const previouslyInvoicedQty = round2(
       lineApprovals
         .filter((a) => a.status === 'invoiced' || Boolean(a.invoiceId))
         .reduce((sum, a) => sum + (Number(a.approvedQuantity) || 0), 0)
     );
 
-    const incrementalReadyQty = round2(Math.max(0, (Number(line.cumulativeOutward) || 0) - previouslyInvoicedQty));
-    if (incrementalReadyQty <= 0) {
+    const pendingApprovedQty = round2(
+      lineApprovals
+        .filter((a) => a.status === 'approved' && !a.invoiceId)
+        .reduce((sum, a) => sum + (Number(a.approvedQuantity) || 0), 0)
+    );
+
+    const availableReadyQty = round2(
+      Math.max(0, (Number(line.cumulativeOutward) || 0) - previouslyInvoicedQty - pendingApprovedQty)
+    );
+
+    if (availableReadyQty <= 0) {
       const lastInv = lineApprovals.find((a) => a.status === 'invoiced' || Boolean(a.invoiceId));
       throw new Error(
-        `All dispatched quantity (${line.cumulativeOutward} ${line.unit}) is already invoiced${lastInv?.invoiceNo ? ` (Invoice: ${lastInv.invoiceNo})` : ''}.`
+        `All dispatched quantity (${line.cumulativeOutward} ${line.unit}) is already invoiced or queued in Invoice Generation${lastInv?.invoiceNo ? ` (Invoice: ${lastInv.invoiceNo})` : ''}.`
       );
     }
 
+    let qtyToApprove = availableReadyQty;
+    if (params.quantityToInvoice !== undefined) {
+      const requestedQty = round2(Number(params.quantityToInvoice) || 0);
+      if (requestedQty <= 0) {
+        throw new Error(`Quantity to invoice for ${line.colour} must be greater than 0.`);
+      }
+      if (requestedQty > availableReadyQty + 0.0001) {
+        throw new Error(
+          `Requested quantity (${requestedQty} ${line.unit}) exceeds available ready quantity (${availableReadyQty} ${line.unit}) for ${line.colour}.`
+        );
+      }
+      qtyToApprove = round2(Math.min(requestedQty, availableReadyQty));
+    }
+
     const now = new Date().toISOString();
-    // Unique approval ID per incremental batch so multiple mid-PO invoices can be approved for the same colour line
+    // Unique approval ID per incremental batch so multiple mid-PO / partial invoices can be approved for the same colour line
     const approvalId = `appr_${line.poId}_${params.poLineId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`.replace(/[^a-zA-Z0-9_-]/g, '_');
 
     const approvalRecord: InvoiceApprovalRecord = {
@@ -573,11 +620,13 @@ export class StatementService {
       hsnNo: (line as any).hsnNo || undefined,
       unit: line.unit,
       rate: line.rate,
-      approvedQuantity: incrementalReadyQty,
+      approvedQuantity: qtyToApprove,
+      previouslyInvoicedQtyAtApproval: previouslyInvoicedQty,
       totalInwardAtApproval: line.cumulativeInward,
       totalOutwardAtApproval: line.cumulativeOutward,
       status: 'approved',
       isFinalizedPO: Boolean(params.isFinalizedPO),
+      invoiceType: params.isFinalizedPO ? 'finalized' : 'partial',
       approvedBy: user.uid,
       approvedByName: user.displayName || 'Authorized User',
       approvedAt: now,
@@ -608,7 +657,7 @@ export class StatementService {
    */
   static async approveSelectedLinesForInvoice(
     params: {
-      items: { poId: string; poLineId: string; companyId?: string }[];
+      items: { poId: string; poLineId: string; companyId?: string; quantityToInvoice?: number }[];
       isFinalizedPO: boolean;
       syncPoQtyToDispatched?: boolean;
     },
@@ -667,7 +716,8 @@ export class StatementService {
           poId: item.poId,
           poLineId: item.poLineId,
           companyId: item.companyId,
-          isFinalizedPO: params.isFinalizedPO
+          isFinalizedPO: params.isFinalizedPO,
+          quantityToInvoice: item.quantityToInvoice
         },
         user,
         isDemo
@@ -815,15 +865,19 @@ export class StatementService {
     isDemo: boolean = false
   ): Promise<void> {
     const list = getLocalApprovals();
-    const poLineIds = new Set(items.map((i) => i.poLineId).filter(Boolean));
+    const poLineIdsWithoutApprovalId = new Set(
+      items.filter((i) => !i.approvalId && i.poLineId).map((i) => i.poLineId as string)
+    );
     const approvalIds = new Set(items.map((i) => i.approvalId).filter(Boolean));
 
     const updated = list.map((app) => {
       const matchesByApprovalId = Boolean(app.approvalId && approvalIds.has(app.approvalId));
       const matchesPendingByLineId =
         app.status === 'approved' &&
-        ((app.poColourLineId && poLineIds.has(app.poColourLineId)) ||
-          (app.approvalId && items.some((i) => i.poLineId && app.approvalId.includes(i.poLineId))));
+        poLineIdsWithoutApprovalId.size > 0 &&
+        ((app.poColourLineId && poLineIdsWithoutApprovalId.has(app.poColourLineId)) ||
+          (app.approvalId &&
+            items.some((i) => !i.approvalId && i.poLineId && app.approvalId.includes(i.poLineId))));
 
       if (matchesByApprovalId || matchesPendingByLineId) {
         return {

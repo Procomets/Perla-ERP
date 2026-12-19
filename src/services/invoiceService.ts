@@ -211,6 +211,7 @@ export class InvoiceService {
       );
 
       const poLines: InvoiceReadinessLine[] = [];
+      const approvedLines: InvoiceReadinessLine[] = [];
 
       for (const line of rawLines) {
         const lineId = line.id || line.lineId;
@@ -268,7 +269,7 @@ export class InvoiceService {
         });
         const lineApprovals = Array.from(lineApprovalsMap.values());
 
-        const pendingApproval = lineApprovals.find((a) => a.status === 'approved' && !a.invoiceId);
+        const pendingApprovals = lineApprovals.filter((a) => a.status === 'approved' && !a.invoiceId);
         const invoicedApprovals = lineApprovals.filter((a) => a.status === 'invoiced' || Boolean(a.invoiceId));
         const previouslyInvoicedQty = round2(
           invoicedApprovals.reduce(
@@ -276,23 +277,27 @@ export class InvoiceService {
             0
           )
         );
-        const pendingApprovedQty = round2(pendingApproval ? Number(pendingApproval.approvedQuantity) || 0 : 0);
+        const pendingApprovedQty = round2(
+          pendingApprovals.reduce(
+            (sum, a) => sum + (Number(a.approvedQuantity) || 0),
+            0
+          )
+        );
         const readyForInvoiceQty = round2(Math.max(0, cumulativeOutward - previouslyInvoicedQty - pendingApprovedQty));
 
-        const approvalRecord = pendingApproval || invoicedApprovals[0];
+        const approvalRecord = pendingApprovals[0] || invoicedApprovals[0];
 
-        const isApprovedForInvoice = Boolean(pendingApproval);
+        const isApprovedForInvoice = pendingApprovals.length > 0;
         const isInvoiced = invoicedApprovals.length > 0 && !isApprovedForInvoice && readyForInvoiceQty <= 0;
 
         const isReadyForInvoice =
           cumulativeInward > 0 &&
           Math.abs(cumulativeInward - cumulativeOutward) < 0.0001 &&
-          !isApprovedForInvoice &&
           readyForInvoiceQty > 0;
 
         const isUnfinished = !isReadyForInvoice && !isApprovedForInvoice && !isInvoiced;
 
-        poLines.push({
+        const baseLine: InvoiceReadinessLine = {
           poId: po.id,
           poNumber: po.poNumber,
           customerPoNumber: po.customerPoNumber || null,
@@ -324,16 +329,32 @@ export class InvoiceService {
           previouslyInvoicedQty,
           pendingApprovedQty,
           readyForInvoiceQty,
+          isFinalizedPO: Boolean(approvalRecord?.isFinalizedPO),
           approvalId: approvalRecord?.approvalId,
           approvedAt: approvalRecord?.approvedAt,
           approvedByName: approvalRecord?.approvedByName,
           invoiceId: approvalRecord?.invoiceId,
           invoiceNo: approvalRecord?.invoiceNo
+        };
+
+        poLines.push(baseLine);
+
+        pendingApprovals.forEach((pa) => {
+          approvedLines.push({
+            ...baseLine,
+            isApprovedForInvoice: true,
+            pendingApprovedQty: round2(Number(pa.approvedQuantity) || 0),
+            previouslyInvoicedQty,
+            readyForInvoiceQty,
+            isFinalizedPO: Boolean(pa.isFinalizedPO),
+            approvalId: pa.approvalId,
+            approvedAt: pa.approvedAt,
+            approvedByName: pa.approvedByName
+          });
         });
       }
 
       const eligibleLines = poLines.filter((l) => l.isReadyForInvoice);
-      const approvedLines = poLines.filter((l) => l.isApprovedForInvoice);
       const unfinishedLines = poLines.filter((l) => l.isUnfinished);
 
       // Only include POs that have at least one eligible line or approved line ready for invoice!
@@ -391,17 +412,20 @@ export class InvoiceService {
 
     const pos = poResult.pos || [];
 
-    // 2. Map into InvoiceEligibleItem with strict deduplication
+    // 2. Precompute previously invoiced totals per line/colour from invoiced approvals
+    const invoicedApprovals = approvals.filter(
+      (a) => a.status !== 'cancelled' && (a.status === 'invoiced' || Boolean(a.invoiceId))
+    );
+
+    // 3. Map into InvoiceEligibleItem with deduplication by approvalId (supports multiple partial batches)
     const eligible: InvoiceEligibleItem[] = [];
-    const seenLineKeys = new Set<string>();
+    const seenApprovalIds = new Set<string>();
 
     for (const app of approvedLines) {
-      const lineKey = `${app.purchaseOrderId || app.poNumber}:::${(app.colourName || '').trim().toLowerCase()}`;
-      if (seenLineKeys.has(lineKey) || (app.poColourLineId && seenLineKeys.has(app.poColourLineId))) {
+      if (app.approvalId && seenApprovalIds.has(app.approvalId)) {
         continue;
       }
-      seenLineKeys.add(lineKey);
-      if (app.poColourLineId) seenLineKeys.add(app.poColourLineId);
+      if (app.approvalId) seenApprovalIds.add(app.approvalId);
 
       const po = pos.find((p) => p.id === app.purchaseOrderId || p.poNumber === app.poNumber);
       const poLine = po?.lines?.find((l) => l.lineId === app.poColourLineId)
@@ -418,7 +442,17 @@ export class InvoiceService {
 
       const rate = safeRound(Number(app.rate || poLine?.rate || 0), 2);
       const approvedQuantity = round2(Number(app.approvedQuantity || 0));
-      const previouslyInvoicedQty = 0; // Fresh approved lines
+      const appColourLower = (app.colourName || '').trim().toLowerCase();
+      const previouslyInvoicedQty = round2(
+        invoicedApprovals
+          .filter(
+            (invApp) =>
+              (app.poColourLineId && invApp.poColourLineId === app.poColourLineId) ||
+              (invApp.purchaseOrderId === app.purchaseOrderId &&
+                (invApp.colourName || '').trim().toLowerCase() === appColourLower)
+          )
+          .reduce((sum, invApp) => sum + (Number(invApp.approvedQuantity) || 0), 0)
+      );
       const remainingApprovedQty = approvedQuantity;
 
       const estimatedTaxableAmount = calculateLineAmount(
