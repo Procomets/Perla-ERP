@@ -135,15 +135,16 @@ export const POList: React.FC<POListProps> = ({
   const [showColumnFilters, setShowColumnFilters] = useState<boolean>(false);
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
 
-  // Eligible customer vendors (Main company customers only)
-  const eligibleCustomers = vendors.filter(
-    (v) =>
-      (!v.vendorCategory || v.vendorCategory === 'main_company') &&
-      (v.vendorType === 'customer' ||
-        v.vendorType === 'both' ||
-        v.roles?.includes('Customer') ||
-        v.roles?.includes('Both'))
-  );
+  // Eligible customer vendors (Customer / Both vendor types, irrespective of vendorCategory)
+  const eligibleCustomers = vendors.filter((v) => {
+    const vType = String(v.vendorType || '').toLowerCase();
+    return (
+      vType === 'customer' ||
+      vType === 'both' ||
+      v.roles?.includes('Customer') ||
+      v.roles?.includes('Both')
+    );
+  });
 
   // Dynamic list of all statuses present in data plus standard PO lifecycle statuses
   const dynamicStatusOptions = useMemo(() => {

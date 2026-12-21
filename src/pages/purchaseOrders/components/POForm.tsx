@@ -122,18 +122,16 @@ export const POForm: React.FC<POFormProps> = ({
     };
   }, []);
 
-  // Filter strictly: Company Category: main_company, Vendor Type: customer / both
+  // Filter strictly by Vendor Type: customer / both (irrespective of vendorCategory)
   const eligibleCustomers = useMemo(() => {
     return allVendors.filter((v) => {
-      const cat = String(v.vendorCategory || (v as any).category || '').toLowerCase().replace(/[\s-]+/g, '_');
-      const isMainCompany = cat === 'main_company' || !cat;
       const vType = String(v.vendorType || '').toLowerCase();
-      const isCustomer =
+      return (
         vType === 'customer' ||
         vType === 'both' ||
         v.roles?.includes('Customer') ||
-        v.roles?.includes('Both');
-      return isMainCompany && isCustomer;
+        v.roles?.includes('Both')
+      );
     });
   }, [allVendors]);
 
@@ -142,7 +140,7 @@ export const POForm: React.FC<POFormProps> = ({
     if (eligibleCustomers.length === 0) return [];
     return [
       {
-        title: 'Main Company Customers',
+        title: 'Customer Companies',
         options: eligibleCustomers.map((c) => {
           const idVal = c.vendorId || c.id || c.vendorCode || c.companyName;
           return {
@@ -1152,13 +1150,13 @@ export const POForm: React.FC<POFormProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Customer Selection: Strictly Main Company Customers */}
+          {/* Customer Selection: Customer & Both Vendor Types */}
           <div className="md:col-span-1 space-y-1.5 relative z-20">
             <div className="flex items-center justify-between">
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
                 Customer Company <span className="text-rose-500">*</span>
               </label>
-              <span className="text-[10px] text-slate-400 font-medium">Main Companies Only</span>
+              <span className="text-[10px] text-slate-400 font-medium">Customer &amp; Both</span>
             </div>
             <SearchableSelect
               value={selectedCustomer ? (selectedCustomer.vendorId || selectedCustomer.id || selectedCustomer.vendorCode || selectedCustomer.companyName) : selectedCustomerId}

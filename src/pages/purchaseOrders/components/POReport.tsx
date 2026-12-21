@@ -94,12 +94,16 @@ export const POReport: React.FC<POReportProps> = ({
   // Expanded PO Cards state (for grouped view)
   const [expandedPOs, setExpandedPOs] = useState<Record<string, boolean>>({});
 
-  // Filter Vendors to only Customer / Main companies
+  // Filter Vendors to Customer / Both types (irrespective of vendorCategory)
   const customerList = useMemo(() => {
     return vendors.filter((v) => {
       const type = (v.vendorType || '').toLowerCase();
-      const isSub = v.vendorCategory === 'subcompany' || !!v.parentVendorId;
-      return (type === 'customer' || type === 'both') && !isSub;
+      return (
+        type === 'customer' ||
+        type === 'both' ||
+        v.roles?.includes('Customer') ||
+        v.roles?.includes('Both')
+      );
     });
   }, [vendors]);
 

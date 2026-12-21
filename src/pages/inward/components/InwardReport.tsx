@@ -99,12 +99,16 @@ export const InwardReport: React.FC<InwardReportProps> = ({
   // Expanded Inward Cards state (for grouped view)
   const [expandedInwards, setExpandedInwards] = useState<Record<string, boolean>>({});
 
-  // 1. Filter Vendors to Customers
+  // 1. Filter Vendors to Customers (Customer / Both types, irrespective of vendorCategory)
   const customerList = useMemo(() => {
     return vendors.filter((v) => {
       const type = (v.vendorType || '').toLowerCase();
-      const isSub = v.vendorCategory === 'subcompany' || !!v.parentVendorId;
-      return (type === 'customer' || type === 'both') && !isSub;
+      return (
+        type === 'customer' ||
+        type === 'both' ||
+        v.roles?.includes('Customer') ||
+        v.roles?.includes('Both')
+      );
     });
   }, [vendors]);
 

@@ -218,8 +218,12 @@ export const StatementReport: React.FC<StatementReportProps> = ({
   const customerList = useMemo(() => {
     return vendors.filter((v) => {
       const type = (v.vendorType || '').toLowerCase();
-      const isSub = v.vendorCategory === 'subcompany' || !!v.parentVendorId;
-      return (type === 'customer' || type === 'both') && !isSub;
+      return (
+        type === 'customer' ||
+        type === 'both' ||
+        v.roles?.includes('Customer') ||
+        v.roles?.includes('Both')
+      );
     });
   }, [vendors]);
 
