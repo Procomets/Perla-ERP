@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from 'react';
 import { Card } from '../../../components/ui/Card';
-import { Button } from '../../../components/ui/Button';
 import { StatusChip } from '../../../components/ui/StatusChip';
 import {
   TableMaximizeWrapper,
@@ -9,15 +8,11 @@ import {
 import { Invoice } from '../../../types/invoice';
 import { formatCurrency, formatDate } from '../../../utils/formatters';
 import {
-  FileText,
-  Download,
-  Printer,
-  Eye,
   Clock,
   CheckCircle2,
   AlertOctagon,
-  Pencil,
   Search,
+  Calendar,
   ChevronDown,
   ChevronUp,
   ArrowUpDown,
@@ -50,6 +45,7 @@ interface InvoiceHistoryTableProps {
   onPageChange: (newPage: number) => void;
   onViewInvoice: (invoice: Invoice) => void;
   onDownloadPdf: (invoice: Invoice) => void;
+  onDownloadStatement?: (invoice: Invoice) => void;
   onPrintPdf: (invoice: Invoice) => void;
   onOpenCancel?: (invoice: Invoice) => void;
   onEditInvoice?: (invoice: Invoice) => void;
@@ -66,6 +62,7 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
   onPageChange,
   onViewInvoice,
   onDownloadPdf,
+  onDownloadStatement,
   onPrintPdf,
   onOpenCancel,
   onEditInvoice,
@@ -73,7 +70,14 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
 }) => {
   const { isModuleEditLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('invoices');
-  // Column filter states
+  // Top filter bar & inline column filter states
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [companyFilter, setCompanyFilter] = useState<string>('all');
+  const [gstFilter, setGstFilter] = useState<'all' | 'with_gst' | 'without_gst'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'finalized' | 'partial_scope' | 'finalized_scope' | 'cancelled'>('all');
+  const [fromDate, setFromDate] = useState<string>('');
+  const [toDate, setToDate] = useState<string>('');
+
   const [showColumnFilters, setShowColumnFilters] = useState<boolean>(false);
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
 
@@ -97,12 +101,24 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
   };
 
   const handleResetFilters = () => {
+    setSearchQuery('');
+    setCompanyFilter('all');
+    setGstFilter('all');
+    setStatusFilter('all');
+    setFromDate('');
+    setToDate('');
     setColumnFilters({});
     setSortField(null);
     setSortDirection(null);
   };
 
   const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    companyFilter !== 'all' ||
+    gstFilter !== 'all' ||
+    statusFilter !== 'all' ||
+    Boolean(fromDate) ||
+    Boolean(toDate) ||
     Object.values(columnFilters).some((v) => (v || '').trim() !== '') ||
     Boolean(sortField);
 
@@ -118,10 +134,55 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
     });
   }, [invoices]);
 
-  // Client-side filtering for inline column filters
+  // Distinct company options available in generated invoices
+  const availableCompanies = useMemo(() => {
+    const set = new Set<string>();
+    uniqueInvoices.forEach((inv) => {
+      const name = (inv.customerSnapshot?.companyName || '').trim();
+      if (name) set.add(name);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [uniqueInvoices]);
+
+  // Client-side filtering across search, company, GST mode, scope/status, date range & inline column filters
   const filteredInvoices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
     return uniqueInvoices.filter((inv) => {
-      // Inline Column Filters
+      // 1. Quick Search
+      if (q) {
+        const lineText = (inv.lines || [])
+          .map((l) => `${l.colour || ''} ${l.process || ''} ${l.poNumber || ''} ${l.styleNoSnapshot || ''}`)
+          .join(' ');
+        const combined = `${inv.invoiceNo || inv.invoiceNumber || ''} ${inv.customerSnapshot?.companyName || ''} ${inv.poNumber || ''} ${(inv.poNumbers || []).join(' ')} ${inv.styleNo || ''} ${inv.invoiceDate || ''} ${inv.finalTotal || inv.grandTotal || ''} ${lineText}`.toLowerCase();
+        if (!combined.includes(q)) return false;
+      }
+
+      // 2. Company filter
+      if (companyFilter !== 'all') {
+        if ((inv.customerSnapshot?.companyName || '').trim() !== companyFilter) return false;
+      }
+
+      // 3. GST Mode filter
+      const isNoGst = Boolean(
+        inv.isWithoutGst ||
+        inv.gstType === 'without_gst' ||
+        (Number(inv.totalCgst) === 0 && Number(inv.totalSgst) === 0 && Number(inv.totalIgst) === 0 && Number(inv.cgstRate) === 0)
+      );
+      if (gstFilter === 'with_gst' && isNoGst) return false;
+      if (gstFilter === 'without_gst' && !isNoGst) return false;
+
+      // 4. Status / PO Scope filter
+      if (statusFilter === 'finalized' && (inv.status || '').toLowerCase() !== 'finalized') return false;
+      if (statusFilter === 'cancelled' && (inv.status || '').toLowerCase() !== 'cancelled') return false;
+      if (statusFilter === 'partial_scope' && inv.invoiceScope !== 'partial') return false;
+      if (statusFilter === 'finalized_scope' && inv.invoiceScope !== 'finalized') return false;
+
+      // 5. Date Range filter
+      if (fromDate && (!inv.invoiceDate || inv.invoiceDate < fromDate)) return false;
+      if (toDate && (!inv.invoiceDate || inv.invoiceDate > toDate)) return false;
+
+      // 6. Inline Column Filters
       for (const [colKey, rawVal] of Object.entries(columnFilters)) {
         const needle = (rawVal || '').trim().toLowerCase();
         if (!needle) continue;
@@ -161,7 +222,7 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
 
       return true;
     });
-  }, [invoices, columnFilters]);
+  }, [uniqueInvoices, searchQuery, companyFilter, gstFilter, statusFilter, fromDate, toDate, columnFilters]);
 
   const sortedInvoices = useMemo(() => {
     if (!sortField || !sortDirection) {
@@ -381,6 +442,92 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
                     title="Reset Filters"
                   >
                     <RotateCcw className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Filter Toolbar: Search, Company, GST Mode, Status/Scope, Date Range */}
+            <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+              {/* Quick Search */}
+              <div className="relative min-w-[220px] flex-1 max-w-xs">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search Invoice #, Company, PO #, Style..."
+                  className="w-full h-8 pl-8 pr-3 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+
+              {/* Company Filter */}
+              <select
+                value={companyFilter}
+                onChange={(e) => setCompanyFilter(e.target.value)}
+                className="h-8 px-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-slate-900 cursor-pointer max-w-[220px]"
+              >
+                <option value="all">All Companies ({availableCompanies.length})</option>
+                {availableCompanies.map((comp) => (
+                  <option key={comp} value={comp}>
+                    {comp}
+                  </option>
+                ))}
+              </select>
+
+              {/* GST Mode Filter */}
+              <select
+                value={gstFilter}
+                onChange={(e) => setGstFilter(e.target.value as any)}
+                className="h-8 px-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="all">All Tax Modes</option>
+                <option value="with_gst">With GST</option>
+                <option value="without_gst">Without GST</option>
+              </select>
+
+              {/* Scope / Status Filter */}
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as any)}
+                className="h-8 px-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="all">All Status / Type</option>
+                <option value="finalized">Finalized</option>
+                <option value="partial_scope">Partial PO Invoice</option>
+                <option value="finalized_scope">Finalized PO Invoice</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+
+              {/* Date Range Filter */}
+              <div className="flex items-center gap-1.5 h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-xs">
+                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  title="From Date"
+                  className="text-xs text-slate-700 bg-transparent focus:outline-hidden cursor-pointer"
+                />
+                <span className="text-slate-400">to</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  title="To Date"
+                  className="text-xs text-slate-700 bg-transparent focus:outline-hidden cursor-pointer"
+                />
+                {(fromDate || toDate) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFromDate('');
+                      setToDate('');
+                    }}
+                    className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                    title="Clear Date Filter"
+                  >
+                    <X className="w-3 h-3" />
                   </button>
                 )}
               </div>
@@ -714,10 +861,21 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
                             <button
                               type="button"
                               onClick={() => onDownloadPdf(inv)}
+                              title="Download Invoice PDF"
                               className="px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-xs transition-colors cursor-pointer"
                             >
-                              Download
+                              Invoice PDF
                             </button>
+                            {onDownloadStatement && (
+                              <button
+                                type="button"
+                                onClick={() => onDownloadStatement(inv)}
+                                title="Download Statement PDF for this Invoice"
+                                className="px-2.5 py-1 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-xs transition-colors cursor-pointer"
+                              >
+                                Statement PDF
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => onViewInvoice(inv)}
@@ -734,14 +892,14 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
                             >
                               Print
                             </button>
-                            {isAdmin && !isEditLocked && (
+                            {!isEditLocked && onEditInvoice && (
                               <button
                                 type="button"
-                                onClick={() => onEditInvoice?.(inv)}
-                                title="Edit Invoice Data (Admin Only)"
+                                onClick={() => onEditInvoice(inv)}
+                                title="Edit Invoice ID or Date"
                                 className="px-2.5 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold text-xs transition-colors cursor-pointer"
                               >
-                                Edit
+                                Edit ID / Date
                               </button>
                             )}
                             {isAdmin && onRevokeInvoice && (

@@ -27,7 +27,7 @@ import {
   InvoiceReadinessLine,
   InvoiceReadinessPOGroup
 } from '../types/invoice';
-import { InvoiceApprovalRecord } from '../types/statement';
+import { InvoiceApprovalRecord, StatementInwardRow, StatementOutwardRow } from '../types/statement';
 import { StatementService } from './statementService';
 import { VendorService } from './vendorService';
 import { POService } from './poService';
@@ -120,21 +120,77 @@ export class InvoiceService {
    * already-approved lines (ready for invoice generation), and unfinished colour lines.
    */
   static async getInvoiceReadinessLedger(
-    filters?: { companyId?: string; poNumber?: string; styleNo?: string },
+    filters?: { companyId?: string; poNumber?: string; styleNo?: string; includeAllForReport?: boolean },
     isDemo: boolean = false
   ): Promise<InvoiceReadinessPOGroup[]> {
-    const [poRes, inwRes, outRes, approvals, vendorsRes] = await Promise.all([
+    const [poRes, inwRes, outRes, approvals, vendorsRes, invoicesRes] = await Promise.all([
       POService.getPurchaseOrders({}, { page: 1, pageSize: 1000 }, isDemo),
       InwardService.getInwardEntries({ status: 'posted' }, { page: 1, pageSize: 1000 }, isDemo),
       OutwardService.getOutwardEntries({ status: 'posted' }, { page: 1, pageSize: 1000 }, isDemo),
       StatementService.getInvoiceApprovals(undefined, isDemo),
-      VendorService.getVendors({}, { page: 1, pageSize: 1000 }, isDemo)
+      VendorService.getVendors({}, { page: 1, pageSize: 1000 }, isDemo),
+      this.getInvoices({}, { page: 1, pageSize: 1000 }, isDemo)
     ]);
 
     const pos = poRes.pos || [];
     const inwards = inwRes.inwards || [];
     const outwards = outRes.outwards || [];
     const vendors = vendorsRes.vendors || [];
+    const activeInvoices = (invoicesRes.invoices || []).filter(
+      (inv) => (inv.status || '').toLowerCase() !== 'cancelled'
+    );
+
+    // Aggregate invoiced quantities directly from active invoices to support both legacy approvals and direct DC invoicing
+    const activeInvoiceIds = new Set<string>();
+    const finalizedPoIds = new Set<string>();
+    const consumedInwardIdsGlobal = new Set<string>();
+    const consumedOutwardIdsGlobal = new Set<string>();
+    const invoicedFromInvoicesByLineId = new Map<string, number>();
+    const invoicedFromInvoicesByPoCol = new Map<string, number>();
+    const latestInvoiceByPoLine = new Map<string, { invoiceId: string; invoiceNo: string }>();
+
+    activeInvoices.forEach((inv) => {
+      if (inv.id) activeInvoiceIds.add(inv.id);
+      if (inv.invoiceId) activeInvoiceIds.add(inv.invoiceId);
+      if (inv.invoiceScope === 'finalized') {
+        (inv.purchaseOrderIds || []).forEach((pid) => finalizedPoIds.add(pid));
+      }
+      (inv.consumedInwardIds || []).forEach((id) => consumedInwardIdsGlobal.add(id));
+      (inv.consumedOutwardIds || []).forEach((id) => consumedOutwardIdsGlobal.add(id));
+      (inv.statementSnapshot?.inwards || []).forEach((r: any) => {
+        if (r?.id) consumedInwardIdsGlobal.add(r.id);
+      });
+      (inv.statementSnapshot?.outwards || []).forEach((r: any) => {
+        if (r?.id) consumedOutwardIdsGlobal.add(r.id);
+      });
+      (inv.lines || []).forEach((line) => {
+        const q = round2(Number(line.quantity ?? line.qty) || 0);
+        if (q <= 0) return;
+        const invMeta = { invoiceId: inv.id || inv.invoiceId, invoiceNo: inv.invoiceNo || inv.invoiceNumber || '' };
+        if (line.sourcePoLineId) {
+          invoicedFromInvoicesByLineId.set(
+            line.sourcePoLineId,
+            round2((invoicedFromInvoicesByLineId.get(line.sourcePoLineId) || 0) + q)
+          );
+          latestInvoiceByPoLine.set(line.sourcePoLineId, invMeta);
+        }
+        const col = (line.colourSnapshot || line.colour || '').trim().toLowerCase();
+        const pid = line.purchaseOrderId || (inv.purchaseOrderIds && inv.purchaseOrderIds[0]) || '';
+        const pnum = (line.poNumber || inv.poNumber || '').trim().toLowerCase();
+        if (pid && col) {
+          const k = `${pid}:::${col}`;
+          invoicedFromInvoicesByPoCol.set(k, round2((invoicedFromInvoicesByPoCol.get(k) || 0) + q));
+          latestInvoiceByPoLine.set(k, invMeta);
+        }
+        if (pnum && col) {
+          const k = `${pnum}:::${col}`;
+          if (!pid) {
+            invoicedFromInvoicesByPoCol.set(k, round2((invoicedFromInvoicesByPoCol.get(k) || 0) + q));
+          }
+          latestInvoiceByPoLine.set(k, invMeta);
+        }
+      });
+    });
 
     const vendorMap = new Map<string, string>();
     vendors.forEach((v) => {
@@ -271,26 +327,56 @@ export class InvoiceService {
 
         const pendingApprovals = lineApprovals.filter((a) => a.status === 'approved' && !a.invoiceId);
         const invoicedApprovals = lineApprovals.filter((a) => a.status === 'invoiced' || Boolean(a.invoiceId));
-        const previouslyInvoicedQty = round2(
-          invoicedApprovals.reduce(
-            (sum, a) => sum + (Number(a.approvedQuantity) || 0),
-            0
-          )
-        );
+        const uncountedApprovalQty = invoicedApprovals
+          .filter((a) => !a.invoiceId || !activeInvoiceIds.has(a.invoiceId))
+          .reduce((sum, a) => sum + (Number(a.approvedQuantity) || 0), 0);
+
+        const directInvoicedQty =
+          invoicedFromInvoicesByLineId.get(lineId) ??
+          invoicedFromInvoicesByPoCol.get(`${poKeyId}:::${colourLower}`) ??
+          invoicedFromInvoicesByPoCol.get(`${poKeyNum}:::${colourLower}`) ??
+          0;
+
+        const previouslyInvoicedQty = round2(directInvoicedQty + uncountedApprovalQty);
         const pendingApprovedQty = round2(
           pendingApprovals.reduce(
             (sum, a) => sum + (Number(a.approvedQuantity) || 0),
             0
           )
         );
-        const readyForInvoiceQty = round2(Math.max(0, cumulativeOutward - previouslyInvoicedQty - pendingApprovedQty));
+        const isLineOrPoFinalized = Boolean(
+          po.isFinalized ||
+          po.status === 'Completed' ||
+          finalizedPoIds.has(po.id) ||
+          finalizedPoIds.has(poKeyId) ||
+          invoicedApprovals.some((a) => Boolean(a.isFinalizedPO))
+        );
+        const readyForInvoiceQty = isLineOrPoFinalized
+          ? 0
+          : round2(Math.max(0, cumulativeOutward - previouslyInvoicedQty - pendingApprovedQty));
+        const furtherToInvoiceQty = isLineOrPoFinalized
+          ? 0
+          : round2(Math.max(0, Math.max(orderedQty, cumulativeOutward) - previouslyInvoicedQty));
 
         const approvalRecord = pendingApprovals[0] || invoicedApprovals[0];
+        const latestInvMeta =
+          latestInvoiceByPoLine.get(lineId) ||
+          latestInvoiceByPoLine.get(`${poKeyId}:::${colourLower}`) ||
+          latestInvoiceByPoLine.get(`${poKeyNum}:::${colourLower}`);
 
         const isApprovedForInvoice = pendingApprovals.length > 0;
-        const isInvoiced = invoicedApprovals.length > 0 && !isApprovedForInvoice && readyForInvoiceQty <= 0;
+        const isInvoiced =
+          (previouslyInvoicedQty > 0 &&
+            !isApprovedForInvoice &&
+            readyForInvoiceQty <= 0 &&
+            (isLineOrPoFinalized ||
+              previouslyInvoicedQty >= orderedQty ||
+              (cumulativeInward > 0 &&
+                Math.abs(cumulativeInward - cumulativeOutward) < 0.0001 &&
+                previouslyInvoicedQty >= cumulativeOutward)));
 
         const isReadyForInvoice =
+          !isLineOrPoFinalized &&
           cumulativeInward > 0 &&
           Math.abs(cumulativeInward - cumulativeOutward) < 0.0001 &&
           readyForInvoiceQty > 0;
@@ -329,12 +415,13 @@ export class InvoiceService {
           previouslyInvoicedQty,
           pendingApprovedQty,
           readyForInvoiceQty,
-          isFinalizedPO: Boolean(approvalRecord?.isFinalizedPO),
+          furtherToInvoiceQty,
+          isFinalizedPO: isLineOrPoFinalized,
           approvalId: approvalRecord?.approvalId,
           approvedAt: approvalRecord?.approvedAt,
           approvedByName: approvalRecord?.approvedByName,
-          invoiceId: approvalRecord?.invoiceId,
-          invoiceNo: approvalRecord?.invoiceNo
+          invoiceId: approvalRecord?.invoiceId || latestInvMeta?.invoiceId,
+          invoiceNo: approvalRecord?.invoiceNo || latestInvMeta?.invoiceNo
         };
 
         poLines.push(baseLine);
@@ -357,8 +444,97 @@ export class InvoiceService {
       const eligibleLines = poLines.filter((l) => l.isReadyForInvoice);
       const unfinishedLines = poLines.filter((l) => l.isUnfinished);
 
-      // Only include POs that have at least one eligible line or approved line ready for invoice!
-      if (eligibleLines.length > 0 || approvedLines.length > 0) {
+      // Compute whether this PO has un-invoiced Inward & Outward DCs that can match Inward === Outward per colour
+      const isPoClosedOrFinalized = Boolean(
+        po.isFinalized ||
+        po.status === 'Completed' ||
+        po.status === 'Cancelled' ||
+        finalizedPoIds.has(po.id) ||
+        finalizedPoIds.has(poKeyId)
+      );
+
+      let hasEligibleUninvoicedDCs = false;
+      if (!isPoClosedOrFinalized) {
+        if (eligibleLines.length > 0) {
+          hasEligibleUninvoicedDCs = true;
+        } else {
+          const unconsumedInwByCol = new Map<string, number[]>();
+          const unconsumedOutByCol = new Map<string, number[]>();
+
+          matchingInwards.forEach((inEntry) => {
+            if (inEntry.lines && inEntry.lines.length > 0) {
+              inEntry.lines.forEach((l) => {
+                const rowId = `${inEntry.id}_${(l as any).inwardLineId || l.poLineId}`;
+                if (consumedInwardIdsGlobal.has(rowId) || consumedInwardIdsGlobal.has(inEntry.id)) return;
+                const q = round2(Number(l.receivedQty) || 0);
+                if (q <= 0) return;
+                const col = (l.colourNameSnapshot || l.colour || 'Standard').trim().toLowerCase();
+                if (!unconsumedInwByCol.has(col)) unconsumedInwByCol.set(col, []);
+                unconsumedInwByCol.get(col)!.push(q);
+              });
+            }
+          });
+
+          matchingOutwards.forEach((outEntry) => {
+            if (outEntry.lines && outEntry.lines.length > 0) {
+              outEntry.lines.forEach((l) => {
+                const rowId = `${outEntry.id}_${(l as any).outwardLineId || l.poLineId}`;
+                if (consumedOutwardIdsGlobal.has(rowId) || consumedOutwardIdsGlobal.has(outEntry.id)) return;
+                const q = round2(Number(l.dispatchQty) || 0);
+                if (q <= 0) return;
+                const col = (l.colourNameSnapshot || l.colour || 'Standard').trim().toLowerCase();
+                if (!unconsumedOutByCol.has(col)) unconsumedOutByCol.set(col, []);
+                unconsumedOutByCol.get(col)!.push(q);
+              });
+            }
+          });
+
+          const collectSubsetSums = (vals: number[]): Set<number> => {
+            let sums = new Set<number>([0]);
+            const capped = vals.slice(0, 14);
+            for (const v of capped) {
+              const cents = Math.round(v * 100);
+              const next = new Set<number>(sums);
+              sums.forEach((s) => next.add(s + cents));
+              sums = next;
+              if (sums.size > 4000) break;
+            }
+            sums.delete(0);
+            return sums;
+          };
+
+          for (const [col, inwVals] of unconsumedInwByCol.entries()) {
+            const outVals = unconsumedOutByCol.get(col);
+            if (!outVals || outVals.length === 0) continue;
+            const totalInwCents = Math.round(inwVals.reduce((s, x) => s + x, 0) * 100);
+            const totalOutCents = Math.round(outVals.reduce((s, x) => s + x, 0) * 100);
+            if (totalInwCents > 0 && totalInwCents === totalOutCents) {
+              hasEligibleUninvoicedDCs = true;
+              break;
+            }
+            const inwSums = collectSubsetSums(inwVals);
+            const outSums = collectSubsetSums(outVals);
+            for (const val of inwSums) {
+              if (outSums.has(val)) {
+                hasEligibleUninvoicedDCs = true;
+                break;
+              }
+            }
+            if (hasEligibleUninvoicedDCs) break;
+          }
+        }
+      }
+
+      const hasReportActivity = poLines.some(
+        (l) =>
+          l.orderedQty > 0 ||
+          l.cumulativeInward > 0 ||
+          l.cumulativeOutward > 0 ||
+          (l.previouslyInvoicedQty || 0) > 0
+      );
+
+      // Include all active/invoiced POs when building Invoice Report; otherwise only eligible/approved POs
+      if (filters?.includeAllForReport ? hasReportActivity : (eligibleLines.length > 0 || approvedLines.length > 0)) {
         groups.push({
           poId: po.id,
           poNumber: po.poNumber,
@@ -371,6 +547,7 @@ export class InvoiceService {
           eligibleLines,
           approvedLines,
           unfinishedLines,
+          hasEligibleUninvoicedDCs,
           hasMultipleColours: poLines.length > 1,
           latestActivityAt: po.orderDate || po.createdAt
         });
@@ -742,6 +919,411 @@ export class InvoiceService {
   }
 
   /**
+   * Builds a draft Invoice directly from selected Inward & Outward DC rows in Section 1: Generate Invoice
+   * Supports Partial vs Finalized PO flag, With GST (9%+9% SGST/CGST or 18% IGST or custom %) vs Without GST,
+   * and attaches consumed Inward/Outward row IDs + Statement PDF snapshot.
+   */
+  static async createDirectInvoiceDraft(params: {
+    po: any;
+    companyId: string;
+    companyName: string;
+    selectedInwards: StatementInwardRow[];
+    selectedOutwards: StatementOutwardRow[];
+    invoiceScope: 'partial' | 'finalized';
+    gstMode: 'with_gst' | 'without_gst';
+    gstSupplyType: 'state' | 'igst';
+    cgstRate: number;
+    sgstRate: number;
+    igstRate: number;
+    customTaxEnabled?: boolean;
+    enableRoundOff?: boolean;
+    invoiceNo: string;
+    invoiceDate: string;
+    paymentTerms: string;
+    user: { uid: string; displayName?: string };
+    isDemo?: boolean;
+  }): Promise<Invoice> {
+    const {
+      po,
+      companyId,
+      companyName,
+      selectedInwards,
+      selectedOutwards,
+      invoiceScope,
+      gstMode,
+      gstSupplyType,
+      cgstRate,
+      sgstRate,
+      igstRate,
+      customTaxEnabled = false,
+      enableRoundOff = true,
+      invoiceNo,
+      invoiceDate,
+      paymentTerms,
+      user,
+      isDemo = false
+    } = params;
+
+    if (!selectedInwards.length || !selectedOutwards.length) {
+      throw new Error('Select matching Inward and Outward entries first.');
+    }
+
+    const totalInward = round2(selectedInwards.reduce((s, r) => s + (Number(r.qtyReceived) || 0), 0));
+    const totalOutward = round2(selectedOutwards.reduce((s, r) => s + (Number(r.qtyDispatched) || 0), 0));
+    if (totalInward <= 0 || Math.abs(totalInward - totalOutward) > 0.0001) {
+      throw new Error('Selected Inward and Outward quantities must match (Difference = 0).');
+    }
+
+    // Enforce per-colour equality: every selected colour must have Inward qty === Outward qty
+    const inwByCol = new Map<string, number>();
+    const outByCol = new Map<string, number>();
+    const colLabelMap = new Map<string, string>();
+    selectedInwards.forEach((r) => {
+      const k = (r.colour || 'Standard').trim().toLowerCase();
+      colLabelMap.set(k, (r.colour || 'Standard').trim());
+      inwByCol.set(k, round2((inwByCol.get(k) || 0) + (Number(r.qtyReceived) || 0)));
+    });
+    selectedOutwards.forEach((r) => {
+      const k = (r.colour || 'Standard').trim().toLowerCase();
+      if (!colLabelMap.has(k)) colLabelMap.set(k, (r.colour || 'Standard').trim());
+      outByCol.set(k, round2((outByCol.get(k) || 0) + (Number(r.qtyDispatched) || 0)));
+    });
+    const allColourKeys = new Set([...inwByCol.keys(), ...outByCol.keys()]);
+    for (const k of allColourKeys) {
+      const inwQty = inwByCol.get(k) || 0;
+      const outQty = outByCol.get(k) || 0;
+      if (inwQty <= 0 || outQty <= 0 || Math.abs(inwQty - outQty) > 0.0001) {
+        const label = colLabelMap.get(k) || k;
+        throw new Error(
+          `Inward (${inwQty}) and Outward (${outQty}) must be equal for colour "${label}".`
+        );
+      }
+    }
+
+    const [vendorsResult, settings] = await Promise.all([
+      VendorService.getVendors({}, { page: 1, pageSize: 500 }, isDemo),
+      InvoiceSettingsService.getSettings(isDemo)
+    ]);
+
+    const customer = vendorsResult.vendors?.find(
+      (v) => v.id === companyId || v.vendorId === companyId
+    );
+
+    const customerAddress =
+      typeof customer?.address === 'object'
+        ? `${customer.address.addressLine1 || ''} ${customer.address.addressLine2 || ''}`.trim()
+        : (customer as any)?.address || 'Registered Address';
+
+    const customerCity =
+      typeof customer?.address === 'object' ? customer.address.city || '' : (customer as any)?.city || 'Chennai';
+    const customerState =
+      typeof customer?.address === 'object'
+        ? customer.address.state || 'Tamil Nadu'
+        : (customer as any)?.state || 'Tamil Nadu';
+    const customerStateCode =
+      typeof customer?.address === 'object'
+        ? customer.address.gstStateCode || '33'
+        : (customer as any)?.stateCode || '33';
+    const customerGstin = customer?.taxDetails?.gstin || (customer as any)?.gstin || '33AAACA1234A1Z5';
+    const customerPan = customer?.taxDetails?.pan || (customer as any)?.pan || '';
+
+    const rawPoLines: any[] = po?.colourLines || po?.lines || [];
+    const findPoLine = (poLineId: string, colour: string) => {
+      if (poLineId) {
+        const byId = rawPoLines.find((l) => l.id === poLineId || l.lineId === poLineId);
+        if (byId) return byId;
+      }
+      const colLower = (colour || '').trim().toLowerCase();
+      return rawPoLines.find(
+        (l) => (l.colourName || l.colour || '').trim().toLowerCase() === colLower
+      );
+    };
+
+    // Group selected Outward rows by (poLineId || colour) so each colour bills at its PO line rate
+    const groupedMap = new Map<
+      string,
+      { poLineId: string; colour: string; qty: number; unit: string; poLine: any }
+    >();
+    selectedOutwards.forEach((outRow) => {
+      const colName = (outRow.colour || 'Standard').trim();
+      const matchedLine = findPoLine(outRow.poLineId, colName);
+      const resolvedPoLineId = matchedLine?.id || matchedLine?.lineId || outRow.poLineId || colName;
+      const key = `${resolvedPoLineId}:::${colName.toLowerCase()}`;
+      const existing = groupedMap.get(key);
+      if (existing) {
+        existing.qty = round2(existing.qty + (Number(outRow.qtyDispatched) || 0));
+      } else {
+        groupedMap.set(key, {
+          poLineId: resolvedPoLineId,
+          colour: matchedLine?.colourName || matchedLine?.colour || colName,
+          qty: round2(Number(outRow.qtyDispatched) || 0),
+          unit: matchedLine?.unit || outRow.unit || 'piece',
+          poLine: matchedLine
+        });
+      }
+    });
+
+    const isWithoutGstOption = gstMode === 'without_gst';
+    const isIntraState = gstSupplyType === 'state';
+    const appliedCgstRate = !isWithoutGstOption && isIntraState ? safeRound(Number(cgstRate) || 0, 2) : 0;
+    const appliedSgstRate = !isWithoutGstOption && isIntraState ? safeRound(Number(sgstRate) || 0, 2) : 0;
+    const appliedIgstRate = !isWithoutGstOption && !isIntraState ? safeRound(Number(igstRate) || 0, 2) : 0;
+
+    let subtotal = 0;
+    const styleNo = po?.styleNo || po?.styleNumber || selectedOutwards[0]?.styleNo || selectedInwards[0]?.styleNo || 'N/A';
+    const itemName = po?.itemName || 'Garments';
+    const poNumber = po?.poNumber || selectedOutwards[0]?.poNumber || '';
+    const poId = po?.id || po?.poId || selectedOutwards[0]?.poId || '';
+
+    const lines: InvoiceLine[] = Array.from(groupedMap.values()).map((grp, idx) => {
+      const rawBasis = String(grp.poLine?.rateBasis || grp.unit || '').toLowerCase();
+      const rateBasis: RateBasis = rawBasis.includes('kg')
+        ? 'per_kg'
+        : rawBasis.includes('meter')
+          ? 'per_meter'
+          : 'per_piece';
+      const cleanRate = safeRound(Number(grp.poLine?.rate) || 0, 2);
+      const cleanQty = round2(grp.qty);
+      const lineTaxable = calculateLineAmount(cleanQty, cleanRate, rateBasis);
+      subtotal = safeRound(subtotal + lineTaxable, 2);
+
+      const cgstAmount = safeRound(lineTaxable * (appliedCgstRate / 100), 2);
+      const sgstAmount = safeRound(lineTaxable * (appliedSgstRate / 100), 2);
+      const igstAmount = safeRound(lineTaxable * (appliedIgstRate / 100), 2);
+      const washType = grp.poLine?.processType || 'Textile Processing';
+      const hsnSac = grp.poLine?.hsnNo || settings.defaultHsnSacCode || '998821';
+
+      return {
+        lineId: `line_${Date.now()}_${idx}`,
+        sourcePoLineId: grp.poLineId,
+        purchaseOrderId: poId,
+        poNumber,
+        statementApprovalId: '',
+        styleNoSnapshot: styleNo,
+        itemNameSnapshot: itemName,
+        colourSnapshot: grp.colour,
+        processCategorySnapshot: washType,
+        washTypeSnapshot: washType,
+        description: `Textile processing – ${washType} – Style ${styleNo} – Colour ${grp.colour}`,
+        hsnSac,
+        colour: grp.colour,
+        process: washType,
+        qty: cleanQty,
+        quantity: cleanQty,
+        unit: grp.unit,
+        rateBasis,
+        rate: cleanRate,
+        amount: lineTaxable,
+        taxableAmount: lineTaxable,
+        cgstRate: appliedCgstRate,
+        cgstAmount,
+        sgstRate: appliedSgstRate,
+        sgstAmount,
+        igstRate: appliedIgstRate,
+        igstAmount,
+        lineTotal: safeRound(lineTaxable + cgstAmount + sgstAmount + igstAmount, 2)
+      };
+    });
+
+    const taxTotals = isWithoutGstOption
+      ? (() => {
+          const rounded = enableRoundOff ? Math.round(subtotal) : subtotal;
+          const rOff = enableRoundOff ? safeRound(rounded - subtotal, 2) : 0;
+          return {
+            subtotal,
+            taxableAmount: subtotal,
+            cgstRate: 0,
+            cgstAmount: 0,
+            sgstRate: 0,
+            sgstAmount: 0,
+            igstRate: 0,
+            igstAmount: 0,
+            roundOff: rOff,
+            finalTotal: rounded
+          };
+        })()
+      : calculateInvoiceTaxes(subtotal, {
+          isIntraState,
+          cgstRate: appliedCgstRate,
+          sgstRate: appliedSgstRate,
+          igstRate: appliedIgstRate,
+          enableRoundOff
+        });
+
+    const effectiveDate = invoiceDate || new Date().toISOString().split('T')[0];
+    const financialYear = getFinancialYear(effectiveDate);
+    const now = new Date();
+    const tempId = `draft_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+    const cleanInvoiceNo = (invoiceNo || '').trim();
+    const selectedColours = Array.from(
+      new Set(
+        [...selectedInwards.map((r) => r.colour), ...selectedOutwards.map((r) => r.colour)]
+          .map((c) => (c || '').trim())
+          .filter(Boolean)
+      )
+    );
+
+    const draftInvoice: Invoice = {
+      id: tempId,
+      invoiceId: tempId,
+      invoiceNo: cleanInvoiceNo,
+      invoiceNumber: cleanInvoiceNo,
+      financialYear,
+      invoiceDate: effectiveDate,
+      poNumber,
+      poNumbers: poNumber ? [poNumber] : [],
+      purchaseOrderIds: poId ? [poId] : [],
+      customerPoNumber: po?.customerPoNumber || null,
+      woNumber: po?.customerPoNumber || null,
+      styleNo,
+      styleNumbers: styleNo ? [styleNo] : [],
+      customerId: companyId,
+      companyId,
+      customerSnapshot: {
+        companyName: customer?.companyName || companyName,
+        address: customerAddress,
+        city: customerCity,
+        state: customerState,
+        stateCode: customerStateCode,
+        gstin: customerGstin,
+        pan: customerPan,
+        phone: (customer?.communication as any)?.officePhone || (customer?.communication as any)?.phone || '',
+        email: (customer?.communication as any)?.officialEmail || (customer?.communication as any)?.email || ''
+      },
+      issuerSnapshot: {
+        companyName: settings.companyName,
+        tagline: settings.tagline,
+        addressLine1: settings.addressLine1,
+        addressLine2: settings.addressLine2,
+        city: settings.city,
+        state: settings.state,
+        stateCode: settings.stateCode,
+        pincode: settings.pincode,
+        tin: settings.tin || '',
+        cst: settings.cst || '',
+        gstin: settings.gstin,
+        pan: settings.pan || '',
+        phone: settings.phone,
+        email: settings.email
+      },
+      lines,
+      currency: 'INR',
+      subtotal: taxTotals.subtotal,
+      taxableAmount: taxTotals.taxableAmount,
+      discountAmount: 0,
+      cgstRate: taxTotals.cgstRate,
+      totalCgst: taxTotals.cgstAmount,
+      sgstRate: taxTotals.sgstRate,
+      totalSgst: taxTotals.sgstAmount,
+      igstRate: taxTotals.igstRate,
+      totalIgst: taxTotals.igstAmount,
+      otherCharges: 0,
+      roundOff: taxTotals.roundOff,
+      finalTotal: taxTotals.finalTotal,
+      grandTotal: taxTotals.finalTotal,
+      amountInWords: convertNumberToIndianWords(taxTotals.finalTotal),
+      modeOfPayment: paymentTerms || 'Against Delivery / 30 Days',
+      paymentTerms: paymentTerms || 'Against Delivery / 30 Days',
+      isWithoutGst: isWithoutGstOption,
+      gstType: isWithoutGstOption ? 'without_gst' : 'with_gst',
+      isFirebaseOnly: isWithoutGstOption,
+      invoiceScope,
+      gstSupplyType: isWithoutGstOption ? 'none' : gstSupplyType,
+      customTaxEnabled,
+      consumedInwardIds: selectedInwards.map((r) => r.id),
+      consumedOutwardIds: selectedOutwards.map((r) => r.id),
+      statementSnapshot: JSON.parse(
+        JSON.stringify({
+          companyName: customer?.companyName || companyName,
+          statementDate: effectiveDate,
+          styleNo,
+          poNumber,
+          itemName,
+          inwards: selectedInwards,
+          outwards: selectedOutwards,
+          selectedColours
+        })
+      ),
+      bankDetailsSnapshot: {
+        bankName: settings.bankName,
+        accountName: settings.accountName,
+        accountNumber: settings.accountNumber,
+        ifscCode: settings.ifscCode,
+        branch: settings.bankBranch,
+        upiId: settings.upiId
+      },
+      declarationSnapshot: settings.declaration,
+      termsAndConditions: settings.termsAndConditions,
+      status: 'draft',
+      createdAt: now.toISOString(),
+      createdBy: user.uid,
+      createdByName: user.displayName || 'Authorized User'
+    };
+
+    return draftInvoice;
+  }
+
+  /**
+   * Read-only preview of the next invoice number without mutating Firestore/local counters.
+   * Ensures editable Invoice No inputs pre-fill accurately without burning sequence numbers on cancel.
+   */
+  static async peekNextInvoiceNumber(
+    financialYear: string,
+    isDemo: boolean = false,
+    isDomestic: boolean = false
+  ): Promise<string> {
+    const prefix = isDomestic ? 'DOM' : 'PTP';
+    const counterDocId = isDomestic
+      ? `invoice_domestic_${financialYear}`
+      : `invoice_${financialYear}`;
+
+    let minSeq = 0;
+    try {
+      const localExisting = getLocalInvoices();
+      const seriesRegex = new RegExp(`^${prefix}\\/${financialYear.replace('-', '\\-')}\\/(\\d+)$`, 'i');
+      for (const inv of localExisting) {
+        const m = (inv?.invoiceNo || inv?.invoiceNumber || '').trim().match(seriesRegex);
+        if (m) minSeq = Math.max(minSeq, parseInt(m[1], 10) || 0);
+      }
+      if (!isDomestic && typeof localStorage !== 'undefined') {
+        const smpRaw = localStorage.getItem('perla_sample_invoices_cache_v1');
+        if (smpRaw) {
+          const smpList = JSON.parse(smpRaw);
+          if (Array.isArray(smpList)) {
+            for (const s of smpList) {
+              const m = (s?.invoiceNo || '').trim().match(seriesRegex);
+              if (m) minSeq = Math.max(minSeq, parseInt(m[1], 10) || 0);
+            }
+          }
+        }
+      }
+    } catch {}
+
+    if (!isDemo) {
+      try {
+        const counterRef = doc(db, 'invoice_counters', counterDocId);
+        const snap = await getDoc(counterRef);
+        const current = snap.exists() ? (snap.data().currentSequence || 0) : 0;
+        const next = Math.max(current, minSeq) + 1;
+        return `${prefix}/${financialYear}/${String(next).padStart(4, '0')}`;
+      } catch (err) {
+        console.warn('Firestore peek invoice counter failed, falling back to local counter:', err);
+      }
+    }
+
+    const key = isDomestic
+      ? `perla_inv_domestic_counter_${financialYear}`
+      : `perla_inv_counter_${financialYear}`;
+    let currentLocal = 0;
+    try {
+      const stored = safeGetStorage(key);
+      if (stored) currentLocal = parseInt(stored, 10) || 0;
+    } catch {}
+    const nextLocal = Math.max(currentLocal, minSeq) + 1;
+    return `${prefix}/${financialYear}/${String(nextLocal).padStart(4, '0')}`;
+  }
+
+  /**
    * Generates next atomic unique invoice number for the given financial year
    * Export (With GST): PTP/2026-27/0001
    * Domestic (Without GST): DOM/2026-27/0001
@@ -850,6 +1432,45 @@ export class InvoiceService {
       userChosenInvoiceNo || (await this.getNextInvoiceNumber(financialYear, isDemo, isWithoutGst));
     const finalInvoiceId = `inv_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
 
+    // If user accepted or entered a numbered invoice in our standard series, ensure counter advances cleanly
+    if (userChosenInvoiceNo) {
+      const seriesPrefix = isWithoutGst ? 'DOM' : 'PTP';
+      const match = userChosenInvoiceNo
+        .trim()
+        .match(new RegExp(`^${seriesPrefix}\\/${financialYear.replace('-', '\\-')}\\/(\\d+)$`, 'i'));
+      if (match) {
+        const usedSeq = parseInt(match[1], 10) || 0;
+        if (usedSeq > 0) {
+          const counterDocId = isWithoutGst
+            ? `invoice_domestic_${financialYear}`
+            : `invoice_${financialYear}`;
+          if (!isDemo) {
+            try {
+              const counterRef = doc(db, 'invoice_counters', counterDocId);
+              await runTransaction(db, async (txn) => {
+                const snap = await txn.get(counterRef);
+                const curr = snap.exists() ? (snap.data().currentSequence || 0) : 0;
+                if (usedSeq > curr) {
+                  txn.set(
+                    counterRef,
+                    { currentSequence: usedSeq, financialYear, series: seriesPrefix, updatedAt: Timestamp.now() },
+                    { merge: true }
+                  );
+                }
+              });
+            } catch {}
+          }
+          const key = isWithoutGst
+            ? `perla_inv_domestic_counter_${financialYear}`
+            : `perla_inv_counter_${financialYear}`;
+          try {
+            const currLocal = parseInt(safeGetStorage(key) || '0', 10) || 0;
+            if (usedSeq > currLocal) safeSetStorage(key, String(usedSeq));
+          } catch {}
+        }
+      }
+    }
+
     const finalizedInvoice: Invoice = {
       ...draftInvoice,
       id: finalInvoiceId,
@@ -868,9 +1489,9 @@ export class InvoiceService {
       totalSgst: isWithoutGst ? 0 : draftInvoice.totalSgst,
       igstRate: isWithoutGst ? 0 : draftInvoice.igstRate,
       totalIgst: isWithoutGst ? 0 : draftInvoice.totalIgst,
-      roundOff: isWithoutGst ? 0 : draftInvoice.roundOff,
-      finalTotal: isWithoutGst ? Number(draftInvoice.subtotal) || 0 : draftInvoice.finalTotal,
-      grandTotal: isWithoutGst ? Number(draftInvoice.subtotal) || 0 : draftInvoice.grandTotal,
+      roundOff: draftInvoice.roundOff ?? 0,
+      finalTotal: draftInvoice.finalTotal ?? (Number(draftInvoice.subtotal) || 0),
+      grandTotal: draftInvoice.grandTotal ?? draftInvoice.finalTotal ?? (Number(draftInvoice.subtotal) || 0),
       status: 'finalized',
       finalizedBy: user.uid,
       finalizedByName: user.displayName || 'Authorized User',
@@ -882,33 +1503,69 @@ export class InvoiceService {
     if (!isDemo) {
       try {
         const invDocRef = doc(db, 'invoices', finalInvoiceId);
-        await setDoc(invDocRef, finalizedInvoice);
+        await setDoc(invDocRef, JSON.parse(JSON.stringify(finalizedInvoice)));
 
         // Subcollection: lines
         for (const line of finalizedInvoice.lines) {
           const lineDocRef = doc(db, 'invoices', finalInvoiceId, 'lines', line.lineId);
-          await setDoc(lineDocRef, {
-            ...line,
-            invoiceId: finalInvoiceId,
-            createdAt: now.toISOString()
-          });
+          await setDoc(
+            lineDocRef,
+            JSON.parse(
+              JSON.stringify({
+                ...line,
+                invoiceId: finalInvoiceId,
+                createdAt: now.toISOString()
+              })
+            )
+          );
         }
       } catch (err) {
         console.warn('Failed to save finalized invoice in Firestore:', err);
       }
     }
 
-    // 3. Mark all lines as invoiced in Statement approvals in an atomic batch
-    await StatementService.markApprovalsBatch(
-      finalizedInvoice.lines.map((l) => ({
+    // 3. Mark approval lines as invoiced if linked to Statement approvals
+    const approvalMappings = finalizedInvoice.lines
+      .filter((l) => Boolean(l.statementApprovalId))
+      .map((l) => ({
         poLineId: l.sourcePoLineId,
         approvalId: l.statementApprovalId
-      })),
-      finalInvoiceId,
-      finalInvoiceNo,
-      finalizedInvoice.invoiceDate,
-      isDemo
-    );
+      }));
+    if (approvalMappings.length > 0) {
+      await StatementService.markApprovalsBatch(
+        approvalMappings,
+        finalInvoiceId,
+        finalInvoiceNo,
+        finalizedInvoice.invoiceDate,
+        isDemo
+      );
+    }
+
+    // 3b. If Finalized Invoice for the PO, mark PO completed and locked
+    if (finalizedInvoice.invoiceScope === 'finalized' && finalizedInvoice.purchaseOrderIds?.length) {
+      for (const poId of finalizedInvoice.purchaseOrderIds) {
+        try {
+          await POService.updatePurchaseOrder(
+            poId,
+            {
+              status: 'Completed',
+              isFinalized: true,
+              finalizedAt: now.toISOString(),
+              finalizedBy: user.uid,
+              finalizedByName: user.displayName || 'Authorized User'
+            },
+            user,
+            isDemo
+          );
+        } catch (err) {
+          console.warn('Could not mark PO finalized after invoice submit:', err);
+        }
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('perla:invoices-updated'));
+    }
 
     // 4. Save to Local Storage cache
     const existing = getLocalInvoices().filter((inv) => inv.id !== draftInvoice.id);
@@ -1173,6 +1830,25 @@ export class InvoiceService {
     // 3. Remove from local storage cache
     const remaining = getLocalInvoices().filter((inv) => inv.id !== invoiceId && inv.invoiceId !== invoiceId);
     saveLocalInvoices(remaining);
+
+    // 3b. If this was a finalized-PO invoice, unlock PO if no other active finalized invoice covers it
+    if (target.invoiceScope === 'finalized' && target.purchaseOrderIds?.length) {
+      for (const poId of target.purchaseOrderIds) {
+        const stillFinalized = remaining.some(
+          (inv) =>
+            inv.status !== 'cancelled' &&
+            inv.invoiceScope === 'finalized' &&
+            inv.purchaseOrderIds?.includes(poId)
+        );
+        if (!stillFinalized) {
+          try {
+            await POService.updatePurchaseOrder(poId, { isFinalized: false, status: 'In Progress' }, user, isDemo);
+          } catch (err) {
+            console.warn('Could not unlock PO on invoice revoke:', err);
+          }
+        }
+      }
+    }
 
     // 4. Notify listeners (e.g. POLockService)
     if (typeof window !== 'undefined') {

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   PurchaseOrder,
   POStatus,
@@ -156,6 +157,17 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
       setLoading(false);
     }
   }, [initialPOs]);
+
+  // Support opening directly to edit a PO via /erp/po?editPoId=<id>
+  const [searchParams] = useSearchParams();
+  const editPoIdParam = searchParams.get('editPoId');
+  const handledDeepLinkRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!editPoIdParam || handledDeepLinkRef.current === editPoIdParam) return;
+    if (isEditLocked) return;
+    handledDeepLinkRef.current = editPoIdParam;
+    handleEditPO(editPoIdParam);
+  }, [editPoIdParam, isEditLocked]);
 
   // Compute Dashboard Metrics for KPI Strip
   const poMetrics = useMemo<PODashboardMetrics>(() => {

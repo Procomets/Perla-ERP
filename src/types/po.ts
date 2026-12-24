@@ -105,6 +105,10 @@ export interface PurchaseOrder {
 
   status: POStatus;
   revision: number;
+  isFinalized?: boolean;
+  finalizedAt?: string;
+  finalizedBy?: string;
+  finalizedByName?: string;
 
   createdBy: string;
   createdById?: string;

@@ -96,6 +96,7 @@ export function calculateInvoiceTaxes(
     igstRate?: number;
     discountAmount?: number;
     otherCharges?: number;
+    enableRoundOff?: boolean;
   }
 ): TaxCalculationResult {
   const discountAmount = safeRound(options.discountAmount || 0, 2);
@@ -121,9 +122,9 @@ export function calculateInvoiceTaxes(
 
   const totalTax = safeRound(cgstAmount + sgstAmount + igstAmount, 2);
   const rawTotal = safeRound(taxableAmount + totalTax + otherCharges, 2);
-  const roundedIntegerTotal = Math.round(rawTotal);
-  const roundOff = safeRound(roundedIntegerTotal - rawTotal, 2);
-  const finalTotal = roundedIntegerTotal;
+  const shouldRound = options.enableRoundOff !== false;
+  const finalTotal = shouldRound ? Math.round(rawTotal) : rawTotal;
+  const roundOff = shouldRound ? safeRound(finalTotal - rawTotal, 2) : 0;
 
   return {
     subtotal: taxableSubtotal,

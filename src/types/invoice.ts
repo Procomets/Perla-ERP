@@ -134,6 +134,21 @@ export interface Invoice {
   isWithoutGst?: boolean;
   gstType?: 'with_gst' | 'without_gst';
   isFirebaseOnly?: boolean;
+  invoiceScope?: 'partial' | 'finalized';
+  gstSupplyType?: 'state' | 'igst' | 'custom' | 'none';
+  customTaxEnabled?: boolean;
+  consumedInwardIds?: string[];
+  consumedOutwardIds?: string[];
+  statementSnapshot?: {
+    companyName: string;
+    statementDate?: string;
+    styleNo?: string;
+    poNumber?: string;
+    itemName?: string;
+    inwards: any[];
+    outwards: any[];
+    selectedColours?: string[];
+  };
   status: InvoiceStatus;
   paidAmount?: number;
   paymentStatus?: InvoicePaymentStatus;
@@ -275,6 +290,7 @@ export interface InvoiceReadinessLine {
   previouslyInvoicedQty?: number;
   pendingApprovedQty?: number;
   readyForInvoiceQty?: number;
+  furtherToInvoiceQty?: number;
   isFinalizedPO?: boolean;
   approvalId?: string;
   approvedAt?: string;
@@ -295,6 +311,7 @@ export interface InvoiceReadinessPOGroup {
   eligibleLines: InvoiceReadinessLine[];
   approvedLines: InvoiceReadinessLine[];
   unfinishedLines: InvoiceReadinessLine[];
+  hasEligibleUninvoicedDCs?: boolean;
   hasMultipleColours: boolean;
   latestActivityAt?: string;
 }
