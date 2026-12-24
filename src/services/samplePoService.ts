@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { roundQty } from '../utils/formatters';
+import { NumberingSeriesService } from './numberingSeriesService';
 import {
   SamplePoInward,
   SamplePoItem,
@@ -196,6 +197,8 @@ export class SamplePoService {
    */
   static async generateNextEntryNumber(): Promise<string> {
     const year = new Date().getFullYear();
+    const cfg = await NumberingSeriesService.getConfig('sample_inward');
+    const regex = NumberingSeriesService.buildMatchRegex(cfg, { year });
     const counterDocId = `smp_inw_${year}`;
     const counterRef = doc(db, SAMPLE_COUNTERS_COLLECTION, counterDocId);
 
@@ -219,11 +222,11 @@ export class SamplePoService {
       // 2. Cross-check against existing items in cache/collection to avoid collision
       const cached = this.getCache();
       const existingSeqs = cached
-        .filter((c) => c.entryNumber && c.entryNumber.startsWith(`SMP-INW-${year}-`))
         .map((c) => {
-          const match = c.entryNumber.match(/SMP-INW-\d+-(\d+)/i);
+          const match = (c.entryNumber || '').match(regex);
           return match ? parseInt(match[1], 10) : 0;
-        });
+        })
+        .filter((n) => n > 0);
 
       const maxExisting = existingSeqs.length > 0 ? Math.max(...existingSeqs) : 0;
       if (nextSeq <= maxExisting) {
@@ -234,18 +237,18 @@ export class SamplePoService {
         } catch {}
       }
 
-      return `SMP-INW-${year}-${String(nextSeq).padStart(4, '0')}`;
+      return NumberingSeriesService.formatNumber(cfg, nextSeq, { year });
     } catch (err) {
       console.warn('Failed atomic sequence generation in sample_counters, using local fallback:', err);
       const cached = this.getCache();
       const existingSeqs = cached
-        .filter((c) => c.entryNumber && c.entryNumber.startsWith(`SMP-INW-${year}-`))
         .map((c) => {
-          const match = c.entryNumber.match(/SMP-INW-\d+-(\d+)/i);
+          const match = (c.entryNumber || '').match(regex);
           return match ? parseInt(match[1], 10) : 0;
-        });
+        })
+        .filter((n) => n > 0);
       const nextSeq = (existingSeqs.length > 0 ? Math.max(...existingSeqs) : 5) + 1;
-      return `SMP-INW-${year}-${String(nextSeq).padStart(4, '0')}`;
+      return NumberingSeriesService.formatNumber(cfg, nextSeq, { year });
     }
   }
 
@@ -621,6 +624,8 @@ export class SamplePoService {
    */
   static async generateNextOutwardEntryNumber(): Promise<string> {
     const year = new Date().getFullYear();
+    const cfg = await NumberingSeriesService.getConfig('sample_outward');
+    const regex = NumberingSeriesService.buildMatchRegex(cfg, { year });
     const counterDocId = `smp_dsp_${year}`;
     const counterRef = doc(db, SAMPLE_COUNTERS_COLLECTION, counterDocId);
 
@@ -643,11 +648,11 @@ export class SamplePoService {
       // 2. Cross-check against existing items in cache to avoid collision
       const cached = this.getOutwardCache();
       const existingSeqs = cached
-        .filter((c) => c.entryNumber && c.entryNumber.startsWith(`SMP-DSP-${year}-`))
         .map((c) => {
-          const match = c.entryNumber.match(/SMP-DSP-\d+-(\d+)/i);
+          const match = (c.entryNumber || '').match(regex);
           return match ? parseInt(match[1], 10) : 0;
-        });
+        })
+        .filter((n) => n > 0);
 
       const maxExisting = existingSeqs.length > 0 ? Math.max(...existingSeqs) : 0;
       if (nextSeq <= maxExisting) {
@@ -657,18 +662,18 @@ export class SamplePoService {
         } catch {}
       }
 
-      return `SMP-DSP-${year}-${String(nextSeq).padStart(4, '0')}`;
+      return NumberingSeriesService.formatNumber(cfg, nextSeq, { year });
     } catch (err) {
       console.warn('Failed atomic sequence generation in sample_counters for outward, using local fallback:', err);
       const cached = this.getOutwardCache();
       const existingSeqs = cached
-        .filter((c) => c.entryNumber && c.entryNumber.startsWith(`SMP-DSP-${year}-`))
         .map((c) => {
-          const match = c.entryNumber.match(/SMP-DSP-\d+-(\d+)/i);
+          const match = (c.entryNumber || '').match(regex);
           return match ? parseInt(match[1], 10) : 0;
-        });
+        })
+        .filter((n) => n > 0);
       const nextSeq = (existingSeqs.length > 0 ? Math.max(...existingSeqs) : 5) + 1;
-      return `SMP-DSP-${year}-${String(nextSeq).padStart(4, '0')}`;
+      return NumberingSeriesService.formatNumber(cfg, nextSeq, { year });
     }
   }
 

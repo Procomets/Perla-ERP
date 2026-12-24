@@ -18,6 +18,7 @@ import {
   EBReadingFilterOptions
 } from '../types/ebMonitoring';
 import { EBSettingsService } from './ebSettingsService';
+import { NumberingSeriesService } from './numberingSeriesService';
 
 const EB_READINGS_CACHE_KEY = 'perla_eb_readings_cache_v1';
 
@@ -252,8 +253,9 @@ export class EBMonitoringService {
 
     const counterDocRef = doc(db, 'eb_counters', `reading_seq_${year}`);
     const readingDocRef = doc(collection(db, 'eb_readings'));
+    const ebCfg = await NumberingSeriesService.getConfig('eb_reading');
 
-    let readingNumber = `EB-${year}-0001`;
+    let readingNumber = NumberingSeriesService.formatNumber(ebCfg, 1, { year });
 
     try {
       readingNumber = await runTransaction(db, async (txn) => {
@@ -263,7 +265,7 @@ export class EBMonitoringService {
           nextSeq = (counterSnap.data()?.currentSeq || 0) + 1;
         }
 
-        const generatedNumber = `EB-${year}-${String(nextSeq).padStart(4, '0')}`;
+        const generatedNumber = NumberingSeriesService.formatNumber(ebCfg, nextSeq, { year });
 
         txn.set(counterDocRef, { currentSeq: nextSeq, updatedAt: now }, { merge: true });
 
@@ -295,7 +297,7 @@ export class EBMonitoringService {
       console.warn('Firestore transaction failed, fallback direct write:', txnErr);
       const existing = this.getCache();
       const yearCount = existing.filter((r) => r.date?.startsWith(String(year))).length;
-      readingNumber = `EB-${year}-${String(yearCount + 1).padStart(4, '0')}`;
+      readingNumber = NumberingSeriesService.formatNumber(ebCfg, yearCount + 1, { year });
 
       const record: EBReadingRecord = {
         id: readingDocRef.id,

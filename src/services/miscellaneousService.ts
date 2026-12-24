@@ -14,6 +14,7 @@ import {
   UpdateMiscEntryPayload,
   MiscFilterOptions
 } from '../types/miscellaneous';
+import { NumberingSeriesService } from './numberingSeriesService';
 
 const MISC_ENTRIES_CACHE_KEY = 'perla_miscellaneous_entries_v1';
 const COLLECTION_NAME = 'miscellaneous_entries';
@@ -171,8 +172,9 @@ export class MiscellaneousService {
 
     const docRef = doc(collection(db, COLLECTION_NAME));
     const counterDocRef = doc(db, 'misc_counters', `entry_seq_${year}`);
+    const miscCfg = await NumberingSeriesService.getConfig('misc_entry', isDemo);
 
-    let entryNumber = `MSC-${year}-0001`;
+    let entryNumber = NumberingSeriesService.formatNumber(miscCfg, 1, { year });
     let createdRecord: MiscEntryRecord;
 
     if (!isDemo) {
@@ -184,7 +186,7 @@ export class MiscellaneousService {
             nextSeq = (counterSnap.data()?.currentSeq || 0) + 1;
           }
 
-          const generatedNumber = `MSC-${year}-${String(nextSeq).padStart(4, '0')}`;
+          const generatedNumber = NumberingSeriesService.formatNumber(miscCfg, nextSeq, { year });
           txn.set(counterDocRef, { currentSeq: nextSeq, updatedAt: now }, { merge: true });
 
           const record: MiscEntryRecord = {
@@ -224,7 +226,7 @@ export class MiscellaneousService {
         console.warn('Firestore transaction failed, saving to local cache fallback:', txnErr);
         const cached = this.getCache();
         const yearCount = cached.filter((e) => e.date?.startsWith(String(year))).length;
-        entryNumber = `MSC-${year}-${String(yearCount + 1).padStart(4, '0')}`;
+        entryNumber = NumberingSeriesService.formatNumber(miscCfg, yearCount + 1, { year });
         createdRecord = {
           id: docRef.id,
           entryNumber,
@@ -243,7 +245,7 @@ export class MiscellaneousService {
     } else {
       const cached = this.getCache();
       const yearCount = cached.filter((e) => e.date?.startsWith(String(year))).length;
-      entryNumber = `MSC-${year}-${String(yearCount + 1).padStart(4, '0')}`;
+      entryNumber = NumberingSeriesService.formatNumber(miscCfg, yearCount + 1, { year });
       createdRecord = {
         id: `demo_msc_${Date.now()}`,
         entryNumber,

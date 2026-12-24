@@ -28,6 +28,7 @@ import { POLockService } from './poLockService';
 import { PurchaseOrder } from '../types/po';
 import { Vendor } from '../types/vendor';
 import { calculateInwardTotalsByUnit } from '../schemas/inwardSchema';
+import { NumberingSeriesService } from './numberingSeriesService';
 import { roundQty } from '../utils/formatters';
 import { cleanFirestoreData, VendorService } from './vendorService';
 import { POService } from './poService';
@@ -148,12 +149,12 @@ export class InwardService {
    */
   static async generateInwardNumber(receiptDate?: string, isDemo: boolean = false): Promise<string> {
     const fyString = getFYString(receiptDate);
-    const defaultPrefix = `INW/${fyString}`;
+    const cfg = await NumberingSeriesService.getConfig('inward', isDemo);
+    const seqRegex = NumberingSeriesService.buildMatchRegex(cfg, { fy: fyString });
 
     let maxSeq = 0;
     try {
       const local = getLocalInwards();
-      const seqRegex = new RegExp(`^INW\\/${fyString}\\/(\\d+)$`);
       for (const entry of local) {
         const m = entry.inwardNo?.match(seqRegex);
         if (m) {
@@ -179,7 +180,7 @@ export class InwardService {
             nextSeq = Math.max(last, maxSeq) + 1;
           }
 
-          allocated = `${defaultPrefix}/${String(nextSeq).padStart(4, '0')}`;
+          allocated = NumberingSeriesService.formatNumber(cfg, nextSeq, { fy: fyString });
           transaction.set(
             counterRef,
             {
@@ -204,7 +205,7 @@ export class InwardService {
             const last = Number(data?.currentValue ?? data?.lastSequence ?? 0);
             nextSeq = Math.max(last, maxSeq) + 1;
           }
-          const allocated = `${defaultPrefix}/${String(nextSeq).padStart(4, '0')}`;
+          const allocated = NumberingSeriesService.formatNumber(cfg, nextSeq, { fy: fyString });
           await setDoc(
             counterRef,
             {
@@ -218,12 +219,12 @@ export class InwardService {
           return allocated;
         } catch (directErr) {
           console.warn('Direct counter failed, generating in-memory sequence:', directErr);
-          return `${defaultPrefix}/${String(maxSeq + 1).padStart(4, '0')}`;
+          return NumberingSeriesService.formatNumber(cfg, maxSeq + 1, { fy: fyString });
         }
       }
     }
 
-    return `${defaultPrefix}/${String(maxSeq + 1).padStart(4, '0')}`;
+    return NumberingSeriesService.formatNumber(cfg, maxSeq + 1, { fy: fyString });
   }
 
   /**

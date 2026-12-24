@@ -29,6 +29,7 @@ import {
 } from '../types/invoice';
 import { InvoiceApprovalRecord, StatementInwardRow, StatementOutwardRow } from '../types/statement';
 import { StatementService } from './statementService';
+import { NumberingSeriesService } from './numberingSeriesService';
 import { VendorService } from './vendorService';
 import { POService } from './poService';
 import { InwardService } from './inwardService';
@@ -1272,7 +1273,11 @@ export class InvoiceService {
     isDemo: boolean = false,
     isDomestic: boolean = false
   ): Promise<string> {
-    const prefix = isDomestic ? 'DOM' : 'PTP';
+    const cfg = await NumberingSeriesService.getConfig(
+      isDomestic ? 'invoice_domestic' : 'invoice_gst',
+      isDemo
+    );
+    const seriesRegex = NumberingSeriesService.buildMatchRegex(cfg, { fy: financialYear });
     const counterDocId = isDomestic
       ? `invoice_domestic_${financialYear}`
       : `invoice_${financialYear}`;
@@ -1280,7 +1285,6 @@ export class InvoiceService {
     let minSeq = 0;
     try {
       const localExisting = getLocalInvoices();
-      const seriesRegex = new RegExp(`^${prefix}\\/${financialYear.replace('-', '\\-')}\\/(\\d+)$`, 'i');
       for (const inv of localExisting) {
         const m = (inv?.invoiceNo || inv?.invoiceNumber || '').trim().match(seriesRegex);
         if (m) minSeq = Math.max(minSeq, parseInt(m[1], 10) || 0);
@@ -1305,7 +1309,7 @@ export class InvoiceService {
         const snap = await getDoc(counterRef);
         const current = snap.exists() ? (snap.data().currentSequence || 0) : 0;
         const next = Math.max(current, minSeq) + 1;
-        return `${prefix}/${financialYear}/${String(next).padStart(4, '0')}`;
+        return NumberingSeriesService.formatNumber(cfg, next, { fy: financialYear });
       } catch (err) {
         console.warn('Firestore peek invoice counter failed, falling back to local counter:', err);
       }
@@ -1320,20 +1324,24 @@ export class InvoiceService {
       if (stored) currentLocal = parseInt(stored, 10) || 0;
     } catch {}
     const nextLocal = Math.max(currentLocal, minSeq) + 1;
-    return `${prefix}/${financialYear}/${String(nextLocal).padStart(4, '0')}`;
+    return NumberingSeriesService.formatNumber(cfg, nextLocal, { fy: financialYear });
   }
 
   /**
    * Generates next atomic unique invoice number for the given financial year
-   * Export (With GST): PTP/2026-27/0001
-   * Domestic (Without GST): DOM/2026-27/0001
    */
   static async getNextInvoiceNumber(
     financialYear: string,
     isDemo: boolean = false,
     isDomestic: boolean = false
   ): Promise<string> {
-    const prefix = isDomestic ? 'DOM' : 'PTP';
+    const cfg = await NumberingSeriesService.getConfig(
+      isDomestic ? 'invoice_domestic' : 'invoice_gst',
+      isDemo
+    );
+    const resolvedPrefix = NumberingSeriesService.resolveTokens(cfg.prefix, { fy: financialYear });
+    const seriesLabel = resolvedPrefix.replace(/\/+$/, '');
+    const seriesRegex = NumberingSeriesService.buildMatchRegex(cfg, { fy: financialYear });
     const counterDocId = isDomestic
       ? `invoice_domestic_${financialYear}`
       : `invoice_${financialYear}`;
@@ -1347,9 +1355,8 @@ export class InvoiceService {
             if (smpRaw) {
               const smpList = JSON.parse(smpRaw);
               if (Array.isArray(smpList)) {
-                const ptpRegex = new RegExp(`^PTP\\/${financialYear.replace('-', '\\-')}\\/(\\d+)$`, 'i');
                 for (const s of smpList) {
-                  const m = (s?.invoiceNo || '').trim().match(ptpRegex);
+                  const m = (s?.invoiceNo || '').trim().match(seriesRegex);
                   if (m) minSeq = Math.max(minSeq, parseInt(m[1], 10) || 0);
                 }
               }
@@ -1367,14 +1374,13 @@ export class InvoiceService {
           const next = Math.max(current, minSeq) + 1;
           txn.set(
             counterRef,
-            { currentSequence: next, financialYear, series: prefix, updatedAt: Timestamp.now() },
+            { currentSequence: next, financialYear, series: seriesLabel, updatedAt: Timestamp.now() },
             { merge: true }
           );
           return next;
         });
 
-        const padded = String(newCount).padStart(4, '0');
-        return `${prefix}/${financialYear}/${padded}`;
+        return NumberingSeriesService.formatNumber(cfg, newCount, { fy: financialYear });
       } catch (err) {
         console.warn('Firestore atomic invoice counter failed, falling back to local counter:', err);
       }
@@ -1395,7 +1401,7 @@ export class InvoiceService {
       count = getLocalInvoices().length + 1;
     }
 
-    return `${prefix}/${financialYear}/${String(count).padStart(4, '0')}`;
+    return NumberingSeriesService.formatNumber(cfg, count, { fy: financialYear });
   }
 
   /**
@@ -1432,12 +1438,16 @@ export class InvoiceService {
       userChosenInvoiceNo || (await this.getNextInvoiceNumber(financialYear, isDemo, isWithoutGst));
     const finalInvoiceId = `inv_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
 
-    // If user accepted or entered a numbered invoice in our standard series, ensure counter advances cleanly
+    // If user accepted or entered a numbered invoice in our configured series, ensure counter advances cleanly
     if (userChosenInvoiceNo) {
-      const seriesPrefix = isWithoutGst ? 'DOM' : 'PTP';
+      const cfg = await NumberingSeriesService.getConfig(
+        isWithoutGst ? 'invoice_domestic' : 'invoice_gst',
+        isDemo
+      );
+      const seriesLabel = NumberingSeriesService.resolveTokens(cfg.prefix, { fy: financialYear }).replace(/\/+$/, '');
       const match = userChosenInvoiceNo
         .trim()
-        .match(new RegExp(`^${seriesPrefix}\\/${financialYear.replace('-', '\\-')}\\/(\\d+)$`, 'i'));
+        .match(NumberingSeriesService.buildMatchRegex(cfg, { fy: financialYear }));
       if (match) {
         const usedSeq = parseInt(match[1], 10) || 0;
         if (usedSeq > 0) {
@@ -1453,7 +1463,7 @@ export class InvoiceService {
                 if (usedSeq > curr) {
                   txn.set(
                     counterRef,
-                    { currentSequence: usedSeq, financialYear, series: seriesPrefix, updatedAt: Timestamp.now() },
+                    { currentSequence: usedSeq, financialYear, series: seriesLabel, updatedAt: Timestamp.now() },
                     { merge: true }
                   );
                 }

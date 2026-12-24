@@ -23,6 +23,7 @@ import {
 import { MasterItem } from '../types/item';
 import { ItemService } from './itemService';
 import { Vendor } from '../types/vendor';
+import { NumberingSeriesService } from './numberingSeriesService';
 import { VendorService } from './vendorService';
 import { PurchaseOrder } from '../types/po';
 import { POService } from './poService';
@@ -468,6 +469,11 @@ export class ChemicalEntryService {
       payload.entryType === 'Consumption' ||
       (payload.entryType === 'Purchase' && Boolean(payload.isReceived));
 
+    const [entryCfg, txCfg] = await Promise.all([
+      NumberingSeriesService.getConfig(isWood ? 'wood_entry' : 'chemical_entry'),
+      NumberingSeriesService.getConfig('stock_tx')
+    ]);
+
     const createdRecord = await runTransaction(db, async (txn) => {
       // 1. ALL READS FIRST (Firestore requires all reads to be executed before any writes)
       const [itemSnap, stockSnap, counterSnap, stockCounterSnap] = await Promise.all([
@@ -525,7 +531,7 @@ export class ChemicalEntryService {
         if (stockCounterSnap.exists()) {
           nextTxSeq = (stockCounterSnap.data()?.currentSeq || 0) + 1;
         }
-        txNumber = `TX-${year}-${String(nextTxSeq).padStart(4, '0')}`;
+        txNumber = NumberingSeriesService.formatNumber(txCfg, nextTxSeq, { year });
       }
 
       // Entry Number sequence (WD-YYYY-XXXX for wood, CHM-YYYY-XXXX for chemical)
@@ -533,8 +539,7 @@ export class ChemicalEntryService {
       if (counterSnap.exists()) {
         nextEntrySeq = (counterSnap.data()?.currentSeq || 0) + 1;
       }
-      const entryPrefix = isWood ? 'WD' : 'CHM';
-      const entryNumber = `${entryPrefix}-${year}-${String(nextEntrySeq).padStart(4, '0')}`;
+      const entryNumber = NumberingSeriesService.formatNumber(entryCfg, nextEntrySeq, { year });
 
       // Determine effective rate, total amount and stock valuation (normalized to warehouseBaseUnit)
       const stockAvgRate = Number(stockSnap.data()?.averageRate || itemData?.defaultPurchaseRate || (itemData as any)?.lastPurchaseRate || 0);
@@ -746,6 +751,7 @@ export class ChemicalEntryService {
     const entryDocRef = doc(db, 'chemical_entries', entryId);
     const stockCounterDocRef = doc(db, 'stock_counters', 'transaction_seq');
     const txDocRef = doc(collection(db, 'stock_transactions'));
+    const txCfg = await NumberingSeriesService.getConfig('stock_tx');
 
     const updatedRecord = await runTransaction(db, async (txn) => {
       const entrySnap = await txn.get(entryDocRef);
@@ -790,7 +796,7 @@ export class ChemicalEntryService {
         nextTxSeq = (stockCounterSnap.data()?.currentSeq || 0) + 1;
       }
       txn.set(stockCounterDocRef, { currentSeq: nextTxSeq, updatedAt: now }, { merge: true });
-      const txNumber = `TX-${year}-${String(nextTxSeq).padStart(4, '0')}`;
+      const txNumber = NumberingSeriesService.formatNumber(txCfg, nextTxSeq, { year });
 
       // Update warehouse_stock & items
       txn.set(

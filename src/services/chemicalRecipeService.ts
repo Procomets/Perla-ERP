@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { ChemicalRecipe, SaveChemicalRecipePayload } from '../types/chemicalRecipe';
+import { NumberingSeriesService } from './numberingSeriesService';
 
 const RECIPES_CACHE_KEY = 'perla_chemical_recipes_cache_v1';
 const RECIPES_COLLECTION = 'chemical_recipes';
@@ -82,7 +83,8 @@ export class ChemicalRecipeService {
 
   private static getNextLocalRecipeNumber(existing: ChemicalRecipe[]): string {
     const year = new Date().getFullYear();
-    const regex = new RegExp(`^RCP-${year}-(\\d+)$`, 'i');
+    const cfg = NumberingSeriesService.getConfigSync('chemical_recipe');
+    const regex = NumberingSeriesService.buildMatchRegex(cfg, { year });
     let maxSeq = 0;
     existing.forEach((r) => {
       const match = (r.recipeNumber || '').match(regex);
@@ -90,11 +92,12 @@ export class ChemicalRecipeService {
         maxSeq = Math.max(maxSeq, parseInt(match[1], 10) || 0);
       }
     });
-    return `RCP-${year}-${String(maxSeq + 1).padStart(4, '0')}`;
+    return NumberingSeriesService.formatNumber(cfg, maxSeq + 1, { year });
   }
 
   private static async allocateRecipeNumber(existing: ChemicalRecipe[]): Promise<string> {
     const year = new Date().getFullYear();
+    const cfg = await NumberingSeriesService.getConfig('chemical_recipe');
     try {
       const counterRef = doc(db, 'chemical_recipe_counters', `recipe_seq_${year}`);
       const nextSeq = await runTransaction(db, async (txn) => {
@@ -104,7 +107,7 @@ export class ChemicalRecipeService {
         txn.set(counterRef, { currentSeq: next, updatedAt: new Date().toISOString() }, { merge: true });
         return next;
       });
-      return `RCP-${year}-${String(nextSeq).padStart(4, '0')}`;
+      return NumberingSeriesService.formatNumber(cfg, nextSeq, { year });
     } catch {
       return this.getNextLocalRecipeNumber(existing);
     }

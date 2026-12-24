@@ -13,6 +13,7 @@ import {
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../config/firebase';
 import { EmployeeMaster, EmployeeMasterFormData } from '../types/employee';
+import { NumberingSeriesService } from './numberingSeriesService';
 
 export const EMPLOYEE_COLLECTION = 'employeeMaster';
 
@@ -103,12 +104,15 @@ export class EmployeeService {
    * (e.g. EMP0001, EMP0002, EMP0003...)
    */
   static generateNextEmployeeId(existingEmployees: EmployeeMaster[]): string {
-    let maxNum = 0;
+    void NumberingSeriesService.ensureLoaded();
+    const cfg = NumberingSeriesService.getConfigSync('employee');
+    const regex = NumberingSeriesService.buildMatchRegex(cfg);
+    let maxNum = cfg.currentCounter || 0;
     existingEmployees.forEach((emp) => {
       if (emp.employeeId) {
-        const match = emp.employeeId.match(/\d+/);
+        const match = emp.employeeId.match(regex);
         if (match) {
-          const num = parseInt(match[0], 10);
+          const num = parseInt(match[1], 10);
           if (!isNaN(num) && num > maxNum) {
             maxNum = num;
           }
@@ -117,7 +121,7 @@ export class EmployeeService {
     });
 
     const nextNum = maxNum + 1;
-    return `EMP${nextNum.toString().padStart(4, '0')}`;
+    return NumberingSeriesService.formatNumber(cfg, nextNum);
   }
 
   /**
@@ -140,6 +144,14 @@ export class EmployeeService {
 
     try {
       await setDoc(docRef, newEmployee);
+      const empCfg = NumberingSeriesService.getConfigSync('employee');
+      const empMatch = String(formData.employeeId || '').match(NumberingSeriesService.buildMatchRegex(empCfg));
+      if (empMatch) {
+        const createdSeq = parseInt(empMatch[1], 10);
+        if (!isNaN(createdSeq) && createdSeq > 0) {
+          void NumberingSeriesService.bumpEmployeeCounter(createdSeq);
+        }
+      }
     } catch (err) {
       console.error('Failed to create employee in Firestore:', err);
     }

@@ -28,6 +28,7 @@ import { POLockService } from './poLockService';
 import { PurchaseOrder } from '../types/po';
 import { Vendor } from '../types/vendor';
 import { calculateOutwardTotalsByUnit } from '../schemas/outwardSchema';
+import { NumberingSeriesService } from './numberingSeriesService';
 import { roundQty } from '../utils/formatters';
 import { InwardService } from './inwardService';
 import { POService } from './poService';
@@ -113,12 +114,12 @@ export class OutwardService {
    */
   static async generateOutwardNumber(dispatchDate?: string, isDemo: boolean = false): Promise<string> {
     const fyString = getFYString(dispatchDate);
-    const defaultPrefix = `OUT/${fyString}`;
+    const cfg = await NumberingSeriesService.getConfig('outward', isDemo);
+    const seqRegex = NumberingSeriesService.buildMatchRegex(cfg, { fy: fyString });
 
     let maxSeq = 0;
     try {
       const local = getLocalOutwards();
-      const seqRegex = new RegExp(`^OUT\\/${fyString}\\/(\\d+)$`);
       for (const entry of local) {
         const m = entry.outwardNo?.match(seqRegex);
         if (m) {
@@ -144,7 +145,7 @@ export class OutwardService {
             nextSeq = Math.max(last, maxSeq) + 1;
           }
 
-          allocated = `${defaultPrefix}/${String(nextSeq).padStart(4, '0')}`;
+          allocated = NumberingSeriesService.formatNumber(cfg, nextSeq, { fy: fyString });
           transaction.set(
             counterRef,
             {
@@ -179,7 +180,7 @@ export class OutwardService {
             },
             { merge: true }
           );
-          return `${defaultPrefix}/${String(nextVal).padStart(4, '0')}`;
+          return NumberingSeriesService.formatNumber(cfg, nextVal, { fy: fyString });
         } catch (e2) {
           console.warn('Direct outward_counters write failed, fallback to local sequence:', e2);
         }
@@ -187,19 +188,21 @@ export class OutwardService {
     }
 
     // Local sequence fallback
-    const nextLocalVal = maxSeq + 1;
-    return `${defaultPrefix}/${String(nextLocalVal).padStart(4, '0')}`;
+    return NumberingSeriesService.formatNumber(cfg, maxSeq + 1, { fy: fyString });
   }
 
   /**
-   * Generates a unique Internal Delivery Challan Number (DC-PERLA-XXXX)
+   * Generates a unique Internal Delivery Challan Number
    */
   static async generateOurDcNumber(dispatchDate?: string, isDemo: boolean = false): Promise<string> {
+    const fyString = getFYString(dispatchDate);
+    const cfg = await NumberingSeriesService.getConfig('our_dc', isDemo);
+    const matchRegex = NumberingSeriesService.buildMatchRegex(cfg, { fy: fyString });
     const local = getLocalOutwards();
     let maxDc = 1040;
     for (const o of local) {
       if (o.ourDcNo) {
-        const match = o.ourDcNo.match(/DC-PERLA-(\d+)/i);
+        const match = o.ourDcNo.match(matchRegex);
         if (match) {
           const val = parseInt(match[1], 10);
           if (!isNaN(val) && val > maxDc) maxDc = val;
@@ -225,13 +228,13 @@ export class OutwardService {
           },
           { merge: true }
         );
-        return `DC-PERLA-${nextVal}`;
+        return NumberingSeriesService.formatNumber(cfg, nextVal, { fy: fyString });
       } catch (err) {
         // ignore fallback
       }
     }
 
-    return `DC-PERLA-${maxDc + 1}`;
+    return NumberingSeriesService.formatNumber(cfg, maxDc + 1, { fy: fyString });
   }
 
   /**

@@ -25,6 +25,7 @@ import {
   VendorStatus
 } from '../types/vendor';
 import { validateParentRelationship } from '../schemas/vendorSchema';
+import { NumberingSeriesService } from './numberingSeriesService';
 
 /**
  * Recursively removes undefined fields from objects/arrays so Firestore never throws unsupported field value error.
@@ -714,6 +715,7 @@ export class VendorService {
     const vendorRef = doc(collection(db, 'vendors'));
     const vendorId = vendorRef.id;
 
+    const cfg = await NumberingSeriesService.getConfig('vendor');
     let vendorCode = '';
 
     // Atomic Vendor Code generation using Firestore Transaction with safe fallback
@@ -722,7 +724,7 @@ export class VendorService {
         const counterRef = doc(db, 'vendor_counters', 'vendor_code');
         const counterDoc = await transaction.get(counterRef);
 
-        let nextVal = 1;
+        let nextVal = (cfg.currentCounter || 0) + 1;
         if (counterDoc.exists()) {
           nextVal = (counterDoc.data()?.currentValue || 0) + 1;
         }
@@ -732,17 +734,17 @@ export class VendorService {
           { counterKey: 'vendor_code', currentValue: nextVal, updatedAt: now },
           { merge: true }
         );
-        vendorCode = `VND-${String(nextVal).padStart(6, '0')}`;
+        vendorCode = NumberingSeriesService.formatNumber(cfg, nextVal);
       });
     } catch (err) {
       console.warn('Firestore counter transaction failed, falling back to counting vendor docs:', err);
       try {
         const snap = await getDocs(collection(db, 'vendors'));
         const nextNumber = snap.size + 1;
-        vendorCode = `VND-${String(nextNumber).padStart(6, '0')}`;
+        vendorCode = NumberingSeriesService.formatNumber(cfg, nextNumber);
       } catch {
         const existing = getLocalDemoVendors();
-        vendorCode = `VND-${String(existing.length + 1).padStart(6, '0')}`;
+        vendorCode = NumberingSeriesService.formatNumber(cfg, existing.length + 1);
       }
     }
 

@@ -41,6 +41,7 @@ import { EBSettingsPanel } from './components/EBSettingsPanel';
 import { MachineMasterSettings } from './components/MachineMasterSettings';
 import { DriverMasterSettings } from './components/DriverMasterSettings';
 import { OperatorMasterSettings } from './components/OperatorMasterSettings';
+import { IdNumberingSettings } from './components/IdNumberingSettings';
 
 export const GeneralSettingsPage: React.FC = () => {
   const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
@@ -50,7 +51,7 @@ export const GeneralSettingsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Valid tabs in General Settings
-  const validTabs: Array<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators'> = [
+  const validTabs: Array<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators' | 'numbering'> = [
     'colours',
     'processes',
     'categories',
@@ -60,7 +61,8 @@ export const GeneralSettingsPage: React.FC = () => {
     'eb',
     'machines',
     'drivers',
-    'operators'
+    'operators',
+    'numbering'
   ];
 
   const resolveTab = (raw: string | null): typeof validTabs[number] => {
@@ -75,14 +77,15 @@ export const GeneralSettingsPage: React.FC = () => {
     if (lower === 'process') return 'processes';
     if (lower === 'category') return 'categories';
     if (lower === 'poitems' || lower === 'po-items' || lower === 'item-for-po') return 'poItems';
+    if (lower === 'counters' || lower === 'id-numbering' || lower === 'prefix' || lower === 'prefixes') return 'numbering';
     return 'colours';
   };
 
-  const [activeTab, setActiveTab] = useState<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators'>(
+  const [activeTab, setActiveTab] = useState<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators' | 'numbering'>(
     resolveTab(searchParams.get('tab'))
   );
 
-  const handleSelectTab = (tab: 'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators') => {
+  const handleSelectTab = (tab: 'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators' | 'numbering') => {
     setActiveTab(tab);
     setSearchParams({ tab });
   };
@@ -670,6 +673,17 @@ export const GeneralSettingsPage: React.FC = () => {
               <UserCog className="w-4 h-4 shrink-0" />
               <span>Operator Master</span>
             </button>
+            <button
+              onClick={() => handleSelectTab('numbering')}
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+                activeTab === 'numbering'
+                  ? 'bg-black text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Hash className="w-4 h-4 shrink-0" />
+              <span>ID Numbering & Counters</span>
+            </button>
           </nav>
         </aside>
 
@@ -1182,6 +1196,16 @@ export const GeneralSettingsPage: React.FC = () => {
       {/* ========================================================== */}
       {activeTab === 'operators' && (
         <OperatorMasterSettings
+          currentUserId={currentUserId}
+          onNotify={showNotification}
+        />
+      )}
+
+      {/* ========================================================== */}
+      {/* TAB 10: ID NUMBERING & COUNTERS */}
+      {/* ========================================================== */}
+      {activeTab === 'numbering' && (
+        <IdNumberingSettings
           currentUserId={currentUserId}
           onNotify={showNotification}
         />

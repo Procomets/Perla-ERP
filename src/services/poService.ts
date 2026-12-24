@@ -28,6 +28,7 @@ import { calculateLineAmount, calculatePOTotals } from '../schemas/poSchema';
 import { Vendor } from '../types/vendor';
 import { cleanFirestoreData } from './vendorService';
 import { POLockService } from './poLockService';
+import { NumberingSeriesService } from './numberingSeriesService';
 
 // Initial sample POs for Perla Textiles Processor (including the exact live sample provided by user)
 export const initialMockPurchaseOrders: PurchaseOrder[] = [
@@ -514,13 +515,14 @@ export class POService {
     const fyStart = month >= 4 ? year : year - 1;
     const fyEnd = (fyStart + 1) % 100;
     const fyString = `${fyStart}-${String(fyEnd).padStart(2, '0')}`;
-    const defaultPrefix = `PO/${fyString}`;
+    const cfg = await NumberingSeriesService.getConfig('po');
+    const resolvedPrefix = NumberingSeriesService.resolveTokens(cfg.prefix, { fy: fyString });
+    const seqRegex = NumberingSeriesService.buildMatchRegex(cfg, { fy: fyString });
 
     // Inspect existing local/cached POs to discover the current max sequence
     let maxExistingSeq = 0;
     try {
       const existingLocal = getLocalDemoPOs();
-      const seqRegex = new RegExp(`^PO\\/${fyString}\\/(\\d+)$`);
       for (const p of existingLocal) {
         const m = p.poNumber?.match(seqRegex);
         if (m) {
@@ -539,25 +541,20 @@ export class POService {
       await runTransaction(db, async (transaction) => {
         const counterSnap = await transaction.get(counterRef);
         let nextSeq = maxExistingSeq + 1;
-        let prefix = defaultPrefix;
 
         if (counterSnap.exists()) {
           const data = counterSnap.data();
-          if (data?.prefix) {
-            prefix = data.prefix;
-          }
           const lastSeq = Number(data?.lastSequence ?? data?.currentValue ?? 0);
           nextSeq = Math.max(lastSeq, maxExistingSeq) + 1;
         }
 
-        const padded = String(nextSeq).padStart(4, '0');
-        allocatedNumber = `${prefix}/${padded}`;
+        allocatedNumber = NumberingSeriesService.formatNumber(cfg, nextSeq, { fy: fyString });
 
         transaction.set(
           counterRef,
           {
             financialYear: fyString,
-            prefix: prefix,
+            prefix: resolvedPrefix.replace(/\/+$/, ''),
             lastSequence: nextSeq,
             updatedAt: Timestamp.now()
           },
@@ -571,24 +568,21 @@ export class POService {
       try {
         const counterRef = doc(db, 'po_counters', fyString);
         const counterSnap = await getDoc(counterRef);
-        let prefix = defaultPrefix;
         let nextSeq = maxExistingSeq + 1;
 
         if (counterSnap.exists()) {
           const data = counterSnap.data();
-          if (data?.prefix) prefix = data.prefix;
           const lastSeq = Number(data?.lastSequence ?? data?.currentValue ?? 0);
           nextSeq = Math.max(lastSeq, maxExistingSeq) + 1;
         }
 
-        const padded = String(nextSeq).padStart(4, '0');
-        const allocatedNumber = `${prefix}/${padded}`;
+        const allocatedNumber = NumberingSeriesService.formatNumber(cfg, nextSeq, { fy: fyString });
 
         await setDoc(
           counterRef,
           {
             financialYear: fyString,
-            prefix: prefix,
+            prefix: resolvedPrefix.replace(/\/+$/, ''),
             lastSequence: nextSeq,
             updatedAt: Timestamp.now()
           },
@@ -598,8 +592,7 @@ export class POService {
         return allocatedNumber;
       } catch (directErr) {
         console.warn('Direct counter update failed, generating fallback sequence:', directErr);
-        const count = maxExistingSeq + 1;
-        return `${defaultPrefix}/${String(count).padStart(4, '0')}`;
+        return NumberingSeriesService.formatNumber(cfg, maxExistingSeq + 1, { fy: fyString });
       }
     }
   }

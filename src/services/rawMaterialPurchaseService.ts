@@ -23,6 +23,7 @@ import {
   WeighbridgeDetails
 } from '../types/purchase';
 import { WarehouseService } from './warehouseService';
+import { NumberingSeriesService } from './numberingSeriesService';
 import { convertQuantity } from '../utils/unitConversion';
 
 const PURCHASES_STORAGE_KEY = 'perla_raw_material_purchases';
@@ -174,6 +175,7 @@ export class RawMaterialPurchaseService {
    * Generates next purchase number atomically
    */
   private static async generatePurchaseNumber(year: number): Promise<string> {
+    const cfg = await NumberingSeriesService.getConfig('purchase');
     const counterDocRef = doc(db, 'purchase_counters', `pur_${year}`);
     return await runTransaction(db, async (txn) => {
       const counterSnap = await txn.get(counterDocRef);
@@ -191,7 +193,7 @@ export class RawMaterialPurchaseService {
         },
         { merge: true }
       );
-      return `PUR-${year}-${String(nextVal).padStart(4, '0')}`;
+      return NumberingSeriesService.formatNumber(cfg, nextVal, { year });
     });
   }
 

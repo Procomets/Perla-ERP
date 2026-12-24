@@ -14,6 +14,7 @@ import {
 import { db } from '../config/firebase';
 import { SampleInvoice } from '../types/sampleInvoice';
 import { parseFirestoreTimestamp } from './samplePoService';
+import { NumberingSeriesService } from './numberingSeriesService';
 
 export const SAMPLE_INVOICE_COLLECTION = 'sample_invoices';
 export const SAMPLE_INVOICE_CACHE_KEY = 'perla_sample_invoices_cache_v1';
@@ -97,7 +98,23 @@ export class SampleInvoiceService {
    */
   static async peekNextInvoiceNo(): Promise<string> {
     const fy = getCurrentIndianFY();
+    const cfg = await NumberingSeriesService.getConfig('invoice_gst');
+    const seriesRegex = NumberingSeriesService.buildMatchRegex(cfg, { fy });
     let maxSeq = this.getMaxLocalSeqForFY(fy);
+
+    // Also match custom prefix/suffix against local sample invoices
+    try {
+      const raw = localStorage.getItem(SAMPLE_INVOICE_CACHE_KEY);
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          for (const inv of list) {
+            const m = (inv?.invoiceNo || '').trim().match(seriesRegex);
+            if (m) maxSeq = Math.max(maxSeq, parseInt(m[1], 10) || 0);
+          }
+        }
+      }
+    } catch {}
 
     try {
       const counterRef = doc(db, 'invoice_counters', `invoice_${fy}`);
@@ -110,14 +127,15 @@ export class SampleInvoiceService {
     }
 
     const nextSeq = maxSeq + 1;
-    return `PTP/${fy}/${String(nextSeq).padStart(4, '0')}`;
+    return NumberingSeriesService.formatNumber(cfg, nextSeq, { fy });
   }
 
   /**
-   * Generates next atomic running Invoice Number shared with Main Tax Invoices: "PTP/2026-27/0008"
+   * Generates next atomic running Invoice Number shared with Main Tax Invoices
    */
   static async generateNextInvoiceNo(): Promise<string> {
     const fy = getCurrentIndianFY();
+    const cfg = await NumberingSeriesService.getConfig('invoice_gst');
     const counterRef = doc(db, 'invoice_counters', `invoice_${fy}`);
     const localMax = this.getMaxLocalSeqForFY(fy);
 
@@ -129,7 +147,12 @@ export class SampleInvoiceService {
         nextSeq = Math.max(firestoreCurrent, localMax) + 1;
         txn.set(
           counterRef,
-          { currentSequence: nextSeq, financialYear: fy, series: 'PTP', updatedAt: Timestamp.now() },
+          {
+            currentSequence: nextSeq,
+            financialYear: fy,
+            series: NumberingSeriesService.resolveTokens(cfg.prefix, { fy }).replace(/\/+$/, ''),
+            updatedAt: Timestamp.now()
+          },
           { merge: true }
         );
       });
@@ -140,7 +163,7 @@ export class SampleInvoiceService {
         } catch {}
       }
 
-      return `PTP/${fy}/${String(nextSeq).padStart(4, '0')}`;
+      return NumberingSeriesService.formatNumber(cfg, nextSeq, { fy });
     } catch (err) {
       console.warn('Failed atomic sequence generation for sample invoice, using local fallback:', err);
       const nextSeq = localMax + 1;
@@ -149,7 +172,7 @@ export class SampleInvoiceService {
           localStorage.setItem(`perla_inv_counter_${fy}`, String(nextSeq));
         } catch {}
       }
-      return `PTP/${fy}/${String(nextSeq).padStart(4, '0')}`;
+      return NumberingSeriesService.formatNumber(cfg, nextSeq, { fy });
     }
   }
 

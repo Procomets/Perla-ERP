@@ -17,6 +17,7 @@ import {
   VehicleExpenseCategory,
   VehicleFuelType
 } from '../types/vehicle';
+import { NumberingSeriesService } from './numberingSeriesService';
 
 const VEHICLE_DAILY_CACHE_KEY = 'perla_vehicle_daily_entries_cache_v2';
 
@@ -407,13 +408,15 @@ export class VehicleMonitoringService {
     const timeTaken = payload.timeTaken || payload.timeTakenFormatted || timeDiff.formatted;
     const vehicleNumber = (payload.vehicleNumber || payload.vehicleNo || '').trim().toUpperCase();
 
+    const cfg = await NumberingSeriesService.getConfig('vehicle_log');
+    const regex = NumberingSeriesService.buildMatchRegex(cfg, { year });
     const cachedEntries = this.getCache();
     const maxCachedSeq = cachedEntries.reduce((max, e) => {
-      const m = (e.entryNumber || e.entryId || '').match(new RegExp(`^VLOG-${year}-(\\d+)$`, 'i'));
+      const m = (e.entryNumber || e.entryId || '').match(regex);
       return m ? Math.max(max, parseInt(m[1], 10) || 0) : max;
     }, 0);
 
-    let entryNumber = payload.entryNumber || `VLOG-${year}-${String(maxCachedSeq + 1).padStart(4, '0')}`;
+    let entryNumber = payload.entryNumber || NumberingSeriesService.formatNumber(cfg, maxCachedSeq + 1, { year });
 
     try {
       entryNumber = await runTransaction(db, async (txn) => {
@@ -421,7 +424,7 @@ export class VehicleMonitoringService {
         const firestoreSeq = counterSnap.exists() ? Number(counterSnap.data()?.currentSeq || 0) : 0;
         const nextSeq = Math.max(firestoreSeq, maxCachedSeq) + 1;
 
-        const generatedId = `VLOG-${year}-${String(nextSeq).padStart(4, '0')}`;
+        const generatedId = NumberingSeriesService.formatNumber(cfg, nextSeq, { year });
         txn.set(counterDocRef, { currentSeq: nextSeq, year, updatedAt: serverTimestamp() }, { merge: true });
 
         // Document matching exact Firestore schema
@@ -461,7 +464,7 @@ export class VehicleMonitoringService {
       });
     } catch (txnErr) {
       console.warn('Firestore transaction failed, fallback write:', txnErr);
-      entryNumber = `VLOG-${year}-${String(maxCachedSeq + 1).padStart(4, '0')}`;
+      entryNumber = NumberingSeriesService.formatNumber(cfg, maxCachedSeq + 1, { year });
 
       const docRecord = {
         id: entryDocRef.id,
