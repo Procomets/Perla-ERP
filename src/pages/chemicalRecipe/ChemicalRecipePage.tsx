@@ -138,7 +138,7 @@ function doesEntryMatchPo(entry: { poId?: string; poNumberSnapshot?: string; poN
 }
 
 export const ChemicalRecipePage: React.FC = () => {
-  const { user, isDemoMode, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, isDemoMode, canView, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('chemical-recipe');
   const isDeleteLocked = isModuleDeleteLocked('chemical-recipe');
 
@@ -1201,6 +1201,7 @@ export const ChemicalRecipePage: React.FC = () => {
       </div>
 
       {/* Summary KPI Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
           <div className="flex items-center justify-between text-xs text-slate-500 font-bold uppercase tracking-wider mb-1">
@@ -1229,6 +1230,7 @@ export const ChemicalRecipePage: React.FC = () => {
           <div className="text-[11px] text-slate-400 mt-0.5">Active chemicals fetched from Item Master</div>
         </div>
       </div>
+      )}
 
       {/* Controls Bar */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">

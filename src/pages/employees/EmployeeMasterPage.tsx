@@ -23,7 +23,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 
 export const EmployeeMasterPage: React.FC = () => {
-  const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, canView, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('employees');
   const isDeleteLocked = isModuleDeleteLocked('employees');
   const currentUserEmail = user?.email || 'admin@perlatextiles.com';
@@ -300,6 +300,7 @@ export const EmployeeMasterPage: React.FC = () => {
       </div>
 
       {/* Metric Summary Strip - Ultra-Minimal */}
+      {canView('module-dashboards') && (
       <div className="flex items-center flex-wrap gap-4 px-5 py-3 bg-white rounded-2xl border border-slate-200/80 text-xs">
         <div className="flex items-center gap-2">
           <span className="text-slate-400">Total:</span>
@@ -321,6 +322,7 @@ export const EmployeeMasterPage: React.FC = () => {
           <span className="font-semibold text-slate-800">{stats.labour}</span>
         </div>
       </div>
+      )}
 
       {/* Filter Bar - Clean & Seamless */}
       <div className="bg-white p-3 rounded-2xl border border-slate-200/80">

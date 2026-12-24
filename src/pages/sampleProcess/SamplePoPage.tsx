@@ -131,7 +131,7 @@ function formatDisplayDate(dateStr?: string): string {
 }
 
 export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
-  const { user, isDemoMode, isAdmin, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, isDemoMode, isAdmin, canView, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('sample-po');
   const isDeleteLocked = isModuleDeleteLocked('sample-po');
   const userIsAdmin = Boolean(isAdmin || isUserAdmin(user));
@@ -1331,6 +1331,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
       ) : (
         <>
           {/* KPI Summary Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
         {/* Total Sample POs */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
@@ -1392,6 +1393,7 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
           </div>
         </div>
       </div>
+      )}
 
       {/* Main Table Card with All Table Controls */}
       <TableMaximizeWrapper

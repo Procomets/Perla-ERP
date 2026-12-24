@@ -5,6 +5,7 @@ import { AttendanceRecord } from '../../../types/attendance';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../../components/ui/TableMaximizeWrapper';
 import { AttendanceService, calculateWorkingHours, formatTime24To12 } from '../../../services/attendanceService';
 import { EmployeePdfModal } from './EmployeePdfModal';
+import { useAuth } from '../../../context/AuthContext';
 
 interface EmployeeMonitorProps {
   employees: EmployeeMaster[];
@@ -12,6 +13,7 @@ interface EmployeeMonitorProps {
 }
 
 export const EmployeeMonitor: React.FC<EmployeeMonitorProps> = ({ employees, currentYear }) => {
+  const { canView } = useAuth();
   const [selectedEmpId, setSelectedEmpId] = useState<string>(employees[0]?.employeeId || '');
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -182,6 +184,7 @@ export const EmployeeMonitor: React.FC<EmployeeMonitorProps> = ({ employees, cur
       </div>
 
       {/* KPI Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
         <div className="p-3.5 bg-white rounded-xl border border-slate-200 shadow-2xs">
           <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Working Days</span>
@@ -207,6 +210,7 @@ export const EmployeeMonitor: React.FC<EmployeeMonitorProps> = ({ employees, cur
           <span className="text-xl font-bold text-blue-700 mt-1 block">{totals.percent}%</span>
         </div>
       </div>
+      )}
 
       {/* 12 Months Breakdown Table */}
       <TableMaximizeWrapper

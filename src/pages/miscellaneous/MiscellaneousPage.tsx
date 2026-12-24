@@ -67,7 +67,7 @@ const MISC_TABLE_COLUMNS: TableColumnConfig<MiscEntryRecord>[] = [
 ];
 
 export const MiscellaneousPage: React.FC = () => {
-  const { user, isDemoMode, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, isDemoMode, canView, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('miscellaneous');
   const isDeleteLocked = isModuleDeleteLocked('miscellaneous');
   const userIsAdmin = isUserAdmin(user);
@@ -631,6 +631,7 @@ export const MiscellaneousPage: React.FC = () => {
       </div>
 
       {/* KPI Summary Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
           <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -685,6 +686,7 @@ export const MiscellaneousPage: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
 
       {/* Main Grid Table Card with Full Table Controls */}
       <TableMaximizeWrapper

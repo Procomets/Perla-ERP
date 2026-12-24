@@ -42,7 +42,7 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
   onAddOutward,
   onUpdateOutward
 }) => {
-  const { user, activeRole, isDemoMode, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, activeRole, isDemoMode, canView, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('outward');
   const isDeleteLocked = isModuleDeleteLocked('outward');
   const canManage = activeRole === 'Admin' || activeRole === 'Manager' || canEdit('outward');
@@ -535,8 +535,8 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
         </div>
       )}
 
-      {/* 1. Dashboard Metrics (Visible on List view) */}
-      {currentView === 'list' && (
+      {/* 1. Dashboard Metrics (controlled via User Management -> Module Dashboards) */}
+      {currentView === 'list' && canView('module-dashboards') && (
         <OutwardDashboard
           metrics={metrics}
           onFilterStatus={(st) => setFilters((prev) => ({ ...prev, status: st as any }))}

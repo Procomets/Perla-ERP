@@ -2,6 +2,7 @@ export type UserRole = 'Admin' | 'Manager' | 'Supervisor' | string;
 
 export type ModuleId =
   | 'dashboard'
+  | 'module-dashboards'
   | 'po'
   | 'sample-po'
   | 'sample-outward'

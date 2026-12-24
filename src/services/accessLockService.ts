@@ -14,7 +14,9 @@ export interface ModuleLockEntry {
 
 export type ModuleLocksMap = Record<string, ModuleLockEntry>;
 
-export const LOCKABLE_MODULES = ERP_MODULES.filter((m) => m.id !== 'dashboard');
+export const LOCKABLE_MODULES = ERP_MODULES.filter(
+  (m) => m.id !== 'dashboard' && m.id !== 'module-dashboards'
+);
 
 export function createEmptyModuleLocks(
   defaultEdit: boolean = false,

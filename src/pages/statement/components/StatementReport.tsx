@@ -136,7 +136,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
   invoices: initialInvoices,
   onBack
 }) => {
-  const { isDemoMode } = useAuth();
+  const { isDemoMode, canView } = useAuth();
 
   // Data states
   const [pos, setPos] = useState<PurchaseOrder[]>(initialPOs || []);
@@ -774,6 +774,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
   return (
     <div className="space-y-6">
       {/* 1. Header Metrics Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Purchase Orders</div>
@@ -820,6 +821,7 @@ export const StatementReport: React.FC<StatementReportProps> = ({
           <div className="text-[10px] text-emerald-600 mt-0.5">All 3 quantities equal</div>
         </div>
       </div>
+      )}
 
       {/* 2. Basic Filters & Export Actions Strip */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-4">

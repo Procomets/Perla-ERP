@@ -12,6 +12,7 @@ import {
   downloadCombinedSalarySlipsPdf,
   SalarySlipData
 } from '../utils/salarySlipPdfExport';
+import { useAuth } from '../../../context/AuthContext';
 
 interface GenerateSalarySlipViewProps {
   employees: EmployeeMaster[];
@@ -36,6 +37,7 @@ export const GenerateSalarySlipView: React.FC<GenerateSalarySlipViewProps> = ({
   currentMonth,
   onNotify
 }) => {
+  const { canView } = useAuth();
   const [staffFilter, setStaffFilter] = useState<'ALL' | 'Monthly Salary' | 'Labour'>('ALL');
   const [paymentDate, setPaymentDate] = useState<string>(() =>
     getDefaultPaymentDate(currentYear, currentMonth)
@@ -205,6 +207,7 @@ export const GenerateSalarySlipView: React.FC<GenerateSalarySlipViewProps> = ({
       </div>
 
       {/* Summary Chips */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white border border-slate-200 rounded-xl p-3">
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
@@ -238,6 +241,7 @@ export const GenerateSalarySlipView: React.FC<GenerateSalarySlipViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Report Table */}
       <TableMaximizeWrapper

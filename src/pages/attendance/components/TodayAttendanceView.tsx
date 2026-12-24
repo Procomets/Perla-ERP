@@ -51,7 +51,7 @@ export const TodayAttendanceView: React.FC<TodayAttendanceViewProps> = ({
   onTargetDateChange,
   defaultCategory = 'All'
 }) => {
-  const { isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { canView, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('attendance');
   const isDeleteLocked = isModuleDeleteLocked('attendance');
   const [searchQuery, setSearchQuery] = useState('');
@@ -328,6 +328,7 @@ export const TodayAttendanceView: React.FC<TodayAttendanceViewProps> = ({
       </div>
 
       {/* Quick KPI Stats Summary Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {/* Total Staff */}
         <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-200 shadow-2xs">
@@ -372,6 +373,7 @@ export const TodayAttendanceView: React.FC<TodayAttendanceViewProps> = ({
           </span>
         </div>
       </div>
+      )}
 
       {/* Filter Tabs & Search Bar */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 pt-1">

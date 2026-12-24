@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 
 export const ItemMasterPage: React.FC = () => {
-  const { user, isDemoMode, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, isDemoMode, canView, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('items');
   const isDeleteLocked = isModuleDeleteLocked('items');
   const userRole = (user as any)?.role || 'Admin';
@@ -435,6 +435,7 @@ export const ItemMasterPage: React.FC = () => {
       </div>
 
       {/* Top Banner KPI Strip */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
           <div className="flex items-center justify-between text-xs text-slate-500 font-bold uppercase tracking-wider mb-1">
@@ -472,6 +473,7 @@ export const ItemMasterPage: React.FC = () => {
           <div className="text-[11px] text-slate-400 mt-0.5">Retired from catalogue</div>
         </div>
       </div>
+      )}
 
       {/* Main Container: Controls & Single Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">

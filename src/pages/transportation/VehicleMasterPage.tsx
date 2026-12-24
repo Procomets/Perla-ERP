@@ -76,7 +76,7 @@ type SortField =
 type SortDirection = 'asc' | 'desc';
 
 export const VehicleMasterPage: React.FC = () => {
-  const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, canView, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('transport');
   const isDeleteLocked = isModuleDeleteLocked('transport');
 
@@ -739,6 +739,7 @@ export const VehicleMasterPage: React.FC = () => {
           </div>
 
       {/* Fleet KPI Metric Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Total Fleet */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
@@ -798,6 +799,7 @@ export const VehicleMasterPage: React.FC = () => {
           <div className="text-xs text-slate-400 mt-1">Due within 30 days or expired</div>
         </div>
       </div>
+      )}
 
       {/* SECTION TABS ROW: Positioned below KPI cards and above table */}
       {tabsRow}

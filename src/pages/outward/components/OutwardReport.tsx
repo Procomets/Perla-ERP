@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { OutwardEntry } from '../../../types/outward';
 import { Vendor } from '../../../types/vendor';
 import { PurchaseOrder } from '../../../types/po';
+import { useAuth } from '../../../context/AuthContext';
 import { formatDate } from '../../../utils/formatters';
 import { OutwardReportPdfService } from '../../../services/outwardReportPdfService';
 import { OutwardReportExcelService } from '../../../services/outwardReportExcelService';
@@ -87,6 +88,7 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
   onBack,
   onViewOutward
 }) => {
+  const { canView } = useAuth();
   // --- Filter States ---
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('all');
   const [selectedSubcontractorId, setSelectedSubcontractorId] = useState<string>('all');
@@ -635,6 +637,7 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
       </div>
 
       {/* 2. KPI Summary Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
           <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider">
@@ -687,6 +690,7 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
           <p className="text-[11px] text-slate-400 mt-1">{metrics.totalColourLines} colour entries</p>
         </div>
       </div>
+      )}
 
       {/* 3. Comprehensive Filter Controls */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">

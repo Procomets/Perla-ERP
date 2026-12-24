@@ -484,7 +484,7 @@ export type ProcessEntrySearchColumn =
 const ChemicalEntryContent: React.FC<{ moduleMode?: 'chemical' | 'wood' }> = ({
   moduleMode = 'chemical'
 }) => {
-  const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, canView, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const permId = moduleMode === 'wood' ? 'raw-wood' : 'chemical';
   const isEditLocked = isModuleEditLocked(permId);
   const isDeleteLocked = isModuleDeleteLocked(permId);
@@ -2872,6 +2872,7 @@ const ChemicalEntryContent: React.FC<{ moduleMode?: 'chemical' | 'wood' }> = ({
       ) : (
         <>
       {/* KPI Cards (3 in a row, clean & simple) */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Card 1: Total Entries */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
@@ -2918,6 +2919,7 @@ const ChemicalEntryContent: React.FC<{ moduleMode?: 'chemical' | 'wood' }> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Draft Process Entries Card Section */}
       {activeSection === 'chemical' && processDrafts.length > 0 && (

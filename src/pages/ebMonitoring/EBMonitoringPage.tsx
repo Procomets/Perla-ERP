@@ -68,7 +68,7 @@ const formatTimeDisplay = (timeStr?: string | null): string => {
 };
 
 export const EBMonitoringPage: React.FC = () => {
-  const { user, isAdmin, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, isAdmin, canView, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('eb');
   const isDeleteLocked = isModuleDeleteLocked('eb');
   const userIsAdmin = Boolean(isAdmin || isUserAdmin(user));
@@ -1114,6 +1114,7 @@ export const EBMonitoringPage: React.FC = () => {
       </div>
 
       {/* KPI Summary Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Total Units */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
@@ -1169,6 +1170,7 @@ export const EBMonitoringPage: React.FC = () => {
           <div className="text-xs text-slate-400 mt-1">Daily electricity operational cost</div>
         </div>
       </div>
+      )}
 
       {/* Main Grid Table Card */}
       <TableMaximizeWrapper

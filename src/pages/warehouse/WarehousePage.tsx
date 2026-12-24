@@ -243,7 +243,7 @@ interface WarehousePageProps {
 }
 
 export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'overview' }) => {
-  const { user, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, canView, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const navigate = useNavigate();
 
   // Active Tab: 'overview' (Stock Overview) or 'purchases' (Raw Material Purchase)
@@ -1585,8 +1585,8 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
         </div>
       </div>
 
-      {/* TOP 5 KPI CARDS (Shown on Warehouse & Stock Overview module only) */}
-      {activeTab === 'overview' && (
+      {/* TOP 5 KPI CARDS (Shown on Warehouse & Stock Overview module only, controlled by Module Dashboards permission) */}
+      {activeTab === 'overview' && canView('module-dashboards') && (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
         {/* Card 1: Total Stock */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-1.5 hover:border-slate-300 transition">

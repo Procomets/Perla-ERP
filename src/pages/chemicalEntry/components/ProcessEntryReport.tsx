@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ChemicalEntryRecord } from '../../../types/chemicalEntry';
 import { PurchaseOrder } from '../../../types/po';
+import { useAuth } from '../../../context/AuthContext';
 import { formatCurrency, formatDate } from '../../../utils/formatters';
 import { PdfExportButton, ExcelExportButton } from '../../../components/ui/ExportButtons';
 import { TableMaximizeWrapper } from '../../../components/ui/TableMaximizeWrapper';
@@ -93,6 +94,7 @@ export const ProcessEntryReport: React.FC<ProcessEntryReportProps> = ({
   entries,
   purchaseOrders
 }) => {
+  const { canView } = useAuth();
   // Search & Top Filters (grouped inside a single Filters toggle button)
   const [searchQuery, setSearchQuery] = useState('');
   const [searchColumn, setSearchColumn] = useState<string>('ALL');
@@ -957,6 +959,7 @@ export const ProcessEntryReport: React.FC<ProcessEntryReportProps> = ({
   return (
     <div className="space-y-5">
       {/* Summary KPI Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -994,6 +997,7 @@ export const ProcessEntryReport: React.FC<ProcessEntryReportProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Filter & Download Bar */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">

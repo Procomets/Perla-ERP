@@ -9,6 +9,12 @@ export interface ModuleConfig {
 
 export const ERP_MODULES: ModuleConfig[] = [
   { id: 'dashboard', label: 'Dashboard', category: 'Overview', description: 'Executive dashboard, KPI cards, and operational charts' },
+  {
+    id: 'module-dashboards',
+    label: 'Module Dashboards / KPI Cards',
+    category: 'Overview',
+    description: 'Top summary KPI cards displayed inside ERP modules (PO, Inward, Outward, Stock, etc.)'
+  },
   { id: 'po', label: 'Purchase Orders', category: 'Operations', description: 'PO creation, styles, colour lines, and customer orders' },
   { id: 'sample-po', label: 'Sample PO / Inward', category: 'Sample Process', description: 'Sample PO inward work orders, styles, wash types, and dispatch tracking' },
   { id: 'sample-outward', label: 'Sample Outward', category: 'Sample Process', description: 'Sample outward dispatches, challan tracking, and inward balance updates' },
@@ -67,6 +73,8 @@ export const isUserAdmin = (user: UserProfile | null | undefined): boolean => {
   return false;
 };
 
+export const OPT_IN_ONLY_MODULES: readonly ModuleId[] = ['dashboard', 'module-dashboards'];
+
 /**
  * Checks if user has a specific action permission for a module
  */
@@ -82,15 +90,15 @@ export const hasModulePermission = (
     return false;
   }
 
-  // Dashboard module is NEVER granted by default (even for Admin) — must be explicitly allowed in user permissions
-  if (moduleId === 'dashboard') {
-    if (user.permissions && user.permissions.dashboard) {
-      const perm = user.permissions.dashboard;
+  // Executive Dashboard & Module Dashboards are NEVER granted by default (even for Admin)
+  if (OPT_IN_ONLY_MODULES.includes(moduleId as ModuleId)) {
+    if (user.permissions && user.permissions[moduleId]) {
+      const perm = user.permissions[moduleId];
       if (action === 'view') return Boolean(perm.view);
       if (action === 'edit') return Boolean(perm.edit);
       if (action === 'delete') return Boolean(perm.delete);
     }
-    if (Array.isArray(user.permittedModules) && user.permittedModules.includes('dashboard')) {
+    if (Array.isArray(user.permittedModules) && user.permittedModules.includes(moduleId)) {
       return action === 'view';
     }
     return false;
@@ -129,6 +137,7 @@ export const getFirstAccessibleModule = (user: UserProfile | null | undefined): 
   if (!user) return 'po';
 
   for (const mod of ERP_MODULES) {
+    if (mod.id === 'module-dashboards') continue;
     if (hasModulePermission(user, mod.id, 'view')) {
       return mod.id;
     }
@@ -146,19 +155,19 @@ export const createDefaultPermissions = (
   const map: ModulePermissionsMap = {};
 
   ERP_MODULES.forEach((mod) => {
+    const isOptInOnly = OPT_IN_ONLY_MODULES.includes(mod.id);
     switch (preset) {
       case 'admin':
-        map[mod.id] =
-          mod.id === 'dashboard'
-            ? { view: false, edit: false, delete: false }
-            : { view: true, edit: true, delete: true };
+        map[mod.id] = isOptInOnly
+          ? { view: false, edit: false, delete: false }
+          : { view: true, edit: true, delete: true };
         break;
 
       case 'manager': {
         const isMaster = mod.id === 'users' || mod.id === 'settings';
         map[mod.id] = {
-          view: mod.id !== 'dashboard',
-          edit: !isMaster && mod.id !== 'dashboard',
+          view: !isOptInOnly,
+          edit: !isMaster && !isOptInOnly,
           delete: !isMaster && (mod.id === 'po' || mod.id === 'inward' || mod.id === 'outward')
         };
         break;
@@ -196,7 +205,7 @@ export const createDefaultPermissions = (
 
       case 'view_only':
         map[mod.id] = {
-          view: mod.id !== 'users' && mod.id !== 'settings' && mod.id !== 'dashboard',
+          view: mod.id !== 'users' && mod.id !== 'settings' && !isOptInOnly,
           edit: false,
           delete: false
         };

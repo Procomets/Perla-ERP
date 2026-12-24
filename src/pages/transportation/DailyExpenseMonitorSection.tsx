@@ -53,7 +53,7 @@ export const DailyExpenseMonitorSection: React.FC<DailyExpenseMonitorSectionProp
   vehicles,
   tabsSlot
 }) => {
-  const { user, isAdmin, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, isAdmin, canView, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('transport');
   const isDeleteLocked = isModuleDeleteLocked('transport');
   const userIsAdmin = Boolean(isAdmin || isUserAdmin(user));
@@ -861,6 +861,7 @@ export const DailyExpenseMonitorSection: React.FC<DailyExpenseMonitorSectionProp
       </div>
 
       {/* KPI Summary Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Total Distance */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
@@ -917,6 +918,7 @@ export const DailyExpenseMonitorSection: React.FC<DailyExpenseMonitorSectionProp
           <div className="text-xs text-slate-400 mt-1">Operational running cost pace</div>
         </div>
       </div>
+      )}
 
       {/* SECTION TABS ROW: Positioned below KPI cards and above table */}
       {tabsSlot}

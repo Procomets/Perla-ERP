@@ -39,7 +39,7 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
   onAddInward,
   onUpdateInward
 }) => {
-  const { user, activeRole, isDemoMode, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, activeRole, isDemoMode, canView, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('inward');
   const isDeleteLocked = isModuleDeleteLocked('inward');
   const canManage = activeRole === 'Admin' || activeRole === 'Manager' || canEdit('inward');
@@ -573,8 +573,8 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
         </div>
       )}
 
-      {/* 1. Inward Dashboard Metrics (always visible on list view) */}
-      {currentView === 'list' && (
+      {/* 1. Inward Dashboard Metrics (controlled via User Management -> Module Dashboards) */}
+      {currentView === 'list' && canView('module-dashboards') && (
         <InwardDashboard
           metrics={metrics}
           onFilterStatus={(status) => setFilters((prev) => ({ ...prev, status: status as any }))}

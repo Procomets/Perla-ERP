@@ -266,17 +266,24 @@ export const UsersPage: React.FC = () => {
 
     // Populate permissions from document, or fallback based on legacy role
     if (targetUser.permissions && Object.keys(targetUser.permissions).length > 0) {
-      setPermissions(targetUser.permissions);
+      setPermissions({
+        ...createDefaultPermissions('none'),
+        ...targetUser.permissions
+      });
     } else if (targetUser.role?.toLowerCase() === 'admin' || userDesig.toLowerCase() === 'admin') {
       setPermissions(createDefaultPermissions('admin'));
     } else if (targetUser.role?.toLowerCase() === 'manager') {
       setPermissions(createDefaultPermissions('manager'));
     } else {
-      // Build from permittedModules
+      // Build from permittedModules (opt-in dashboards stay disabled unless explicitly granted)
       const map: ModulePermissionsMap = createDefaultPermissions('none');
       if (Array.isArray(targetUser.permittedModules)) {
         ERP_MODULES.forEach((mod) => {
-          if (targetUser.permittedModules?.includes('*') || targetUser.permittedModules?.includes(mod.id)) {
+          const isOptIn = mod.id === 'dashboard' || mod.id === 'module-dashboards';
+          if (
+            targetUser.permittedModules?.includes(mod.id) ||
+            (!isOptIn && targetUser.permittedModules?.includes('*'))
+          ) {
             map[mod.id] = { view: true, edit: false, delete: false };
           }
         });
@@ -398,7 +405,12 @@ export const UsersPage: React.FC = () => {
     const finalPermissions = isTargetAdmin
       ? {
           ...createDefaultPermissions('admin'),
-          dashboard: permissions.dashboard || { view: false, edit: false, delete: false }
+          dashboard: permissions.dashboard || { view: false, edit: false, delete: false },
+          'module-dashboards': permissions['module-dashboards'] || {
+            view: false,
+            edit: false,
+            delete: false
+          }
         }
       : permissions;
     const permittedModules = isTargetAdmin
@@ -880,12 +892,19 @@ export const UsersPage: React.FC = () => {
                             </span>
                           </td>
                           <td className="px-5 py-3.5">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               {isUserAnAdmin ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium">
-                                  <Shield className="w-3 h-3 text-emerald-600" />
-                                  All Modules (Full Access)
-                                </span>
+                                <>
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium">
+                                    <Shield className="w-3 h-3 text-emerald-600" />
+                                    All Modules (Full Access)
+                                  </span>
+                                  {targetUser.permissions?.['module-dashboards']?.view && (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-semibold">
+                                      + Module KPIs
+                                    </span>
+                                  )}
+                                </>
                               ) : (
                                 <button
                                   type="button"
@@ -1287,6 +1306,27 @@ export const UsersPage: React.FC = () => {
                           (Disabled by default unless explicitly checked)
                         </span>
                       </label>
+
+                      <label className="flex items-center gap-2.5 pt-2 border-t border-slate-700/80 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(permissions['module-dashboards']?.view)}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setPermissions((prev) => ({
+                              ...prev,
+                              'module-dashboards': { view: checked, edit: false, delete: false }
+                            }));
+                          }}
+                          className="w-4 h-4 rounded border-slate-500 text-emerald-500 focus:ring-emerald-500 cursor-pointer"
+                        />
+                        <span className="text-xs font-semibold text-white">
+                          Allow Module Dashboards / KPI Cards
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          (Disabled by default — shows top KPI cards in PO, Inward, Outward, Stock &amp; other modules)
+                        </span>
+                      </label>
                     </div>
                   ) : (
                     /* Permissions Matrix */
@@ -1338,64 +1378,85 @@ export const UsersPage: React.FC = () => {
 
                                   {/* View, Edit, Delete Toggles */}
                                   <div className="flex items-center gap-4 shrink-0">
-                                    <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                                      <input
-                                        type="checkbox"
-                                        checked={Boolean(perm.view)}
-                                        onChange={(e) =>
-                                          updatePermission(mod.id, 'view', e.target.checked)
-                                        }
-                                        className="rounded text-slate-900 focus:ring-0 w-3.5 h-3.5"
-                                      />
-                                      <span
-                                        className={`text-xs font-semibold ${perm.view ? 'text-slate-900' : 'text-slate-400'
-                                          }`}
-                                      >
-                                        View
-                                      </span>
-                                    </label>
+                                    {mod.id === 'module-dashboards' ? (
+                                      <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                                        <input
+                                          type="checkbox"
+                                          checked={Boolean(perm.view)}
+                                          onChange={(e) =>
+                                            updatePermission(mod.id, 'view', e.target.checked)
+                                          }
+                                          className="rounded text-slate-900 focus:ring-0 w-3.5 h-3.5"
+                                        />
+                                        <span
+                                          className={`text-xs font-semibold ${perm.view ? 'text-slate-900' : 'text-slate-400'
+                                            }`}
+                                        >
+                                          Show KPI Cards
+                                        </span>
+                                      </label>
+                                    ) : (
+                                      <>
+                                        <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                                          <input
+                                            type="checkbox"
+                                            checked={Boolean(perm.view)}
+                                            onChange={(e) =>
+                                              updatePermission(mod.id, 'view', e.target.checked)
+                                            }
+                                            className="rounded text-slate-900 focus:ring-0 w-3.5 h-3.5"
+                                          />
+                                          <span
+                                            className={`text-xs font-semibold ${perm.view ? 'text-slate-900' : 'text-slate-400'
+                                              }`}
+                                          >
+                                            View
+                                          </span>
+                                        </label>
 
-                                    <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                                      <input
-                                        type="checkbox"
-                                        checked={Boolean(perm.edit)}
-                                        onChange={(e) =>
-                                          updatePermission(mod.id, 'edit', e.target.checked)
-                                        }
-                                        className="rounded text-slate-900 focus:ring-0 w-3.5 h-3.5"
-                                      />
-                                      <span
-                                        className={`text-xs font-semibold ${perm.edit ? 'text-slate-900' : 'text-slate-400'
-                                          }`}
-                                      >
-                                        Edit
-                                      </span>
-                                    </label>
+                                        <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                                          <input
+                                            type="checkbox"
+                                            checked={Boolean(perm.edit)}
+                                            onChange={(e) =>
+                                              updatePermission(mod.id, 'edit', e.target.checked)
+                                            }
+                                            className="rounded text-slate-900 focus:ring-0 w-3.5 h-3.5"
+                                          />
+                                          <span
+                                            className={`text-xs font-semibold ${perm.edit ? 'text-slate-900' : 'text-slate-400'
+                                              }`}
+                                          >
+                                            Edit
+                                          </span>
+                                        </label>
 
-                                    <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                                      <input
-                                        type="checkbox"
-                                        checked={Boolean(perm.delete)}
-                                        onChange={(e) =>
-                                          updatePermission(mod.id, 'delete', e.target.checked)
-                                        }
-                                        className="rounded text-slate-900 focus:ring-0 w-3.5 h-3.5"
-                                      />
-                                      <span
-                                        className={`text-xs font-semibold ${perm.delete ? 'text-slate-900' : 'text-slate-400'
-                                          }`}
-                                      >
-                                        Delete
-                                      </span>
-                                    </label>
+                                        <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                                          <input
+                                            type="checkbox"
+                                            checked={Boolean(perm.delete)}
+                                            onChange={(e) =>
+                                              updatePermission(mod.id, 'delete', e.target.checked)
+                                            }
+                                            className="rounded text-slate-900 focus:ring-0 w-3.5 h-3.5"
+                                          />
+                                          <span
+                                            className={`text-xs font-semibold ${perm.delete ? 'text-slate-900' : 'text-slate-400'
+                                              }`}
+                                          >
+                                            Delete
+                                          </span>
+                                        </label>
 
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleRowAll(mod.id)}
-                                      className="text-[10px] text-slate-400 hover:text-slate-700 underline underline-offset-2 ml-1"
-                                    >
-                                      {allChecked ? 'Uncheck' : 'All'}
-                                    </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleRowAll(mod.id)}
+                                          className="text-[10px] text-slate-400 hover:text-slate-700 underline underline-offset-2 ml-1"
+                                        >
+                                          {allChecked ? 'Uncheck' : 'All'}
+                                        </button>
+                                      </>
+                                    )}
                                   </div>
                                 </div>
                               );

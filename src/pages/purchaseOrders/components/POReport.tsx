@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { PurchaseOrder } from '../../../types/po';
 import { Vendor } from '../../../types/vendor';
+import { useAuth } from '../../../context/AuthContext';
 import { formatDate, formatCurrency } from '../../../utils/formatters';
 import { POReportPdfService } from '../../../services/poReportPdfService';
 import { POReportExcelService } from '../../../services/poReportExcelService';
@@ -77,6 +78,7 @@ export const POReport: React.FC<POReportProps> = ({
   onBack,
   onViewPO
 }) => {
+  const { canView } = useAuth();
   // --- Filter States ---
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('all');
   const [startDate, setStartDate] = useState<string>('');
@@ -822,6 +824,7 @@ export const POReport: React.FC<POReportProps> = ({
       </div>
 
       {/* --- 3. Summary Metric Cards --- */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
         {/* Total POs */}
         <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -864,6 +867,7 @@ export const POReport: React.FC<POReportProps> = ({
           <div className="text-[11px] text-slate-400 mt-0.5">Gross order value</div>
         </div>
       </div>
+      )}
 
       {/* --- 4. View Switcher & Accordion Controls --- */}
       <div className="flex items-center justify-between flex-wrap gap-3">

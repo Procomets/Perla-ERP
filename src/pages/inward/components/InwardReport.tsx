@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { InwardEntry } from '../../../types/inward';
 import { Vendor } from '../../../types/vendor';
 import { PurchaseOrder } from '../../../types/po';
+import { useAuth } from '../../../context/AuthContext';
 import { formatDate } from '../../../utils/formatters';
 import { InwardReportPdfService } from '../../../services/inwardReportPdfService';
 import { InwardReportExcelService } from '../../../services/inwardReportExcelService';
@@ -82,6 +83,7 @@ export const InwardReport: React.FC<InwardReportProps> = ({
   onBack,
   onViewInward
 }) => {
+  const { canView } = useAuth();
   // --- Filter States ---
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('all');
   const [selectedSubcontractorId, setSelectedSubcontractorId] = useState<string>('all');
@@ -761,6 +763,7 @@ export const InwardReport: React.FC<InwardReportProps> = ({
       </div>
 
       {/* --- 3. Summary Metric Banner --- */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
           <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider block">
@@ -812,6 +815,7 @@ export const InwardReport: React.FC<InwardReportProps> = ({
           <span className="text-[10px] text-slate-500">Fulfillment sources</span>
         </div>
       </div>
+      )}
 
       {/* --- 4. View Mode Selector & Content Header --- */}
       <div className="flex items-center justify-between">

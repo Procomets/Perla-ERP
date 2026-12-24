@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { User as FirebaseUser, onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import { UserProfile, UserRole, ModulePermissionsMap } from '../types/user';
 import { isUserAdmin, hasModulePermission, createDefaultPermissions } from '../utils/permissions';
@@ -70,88 +70,102 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [isDemoMode]);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+    let unsubscribeUserDoc: (() => void) | null = null;
+
+    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      if (unsubscribeUserDoc) {
+        unsubscribeUserDoc();
+        unsubscribeUserDoc = null;
+      }
+
       if (fbUser) {
         setFirebaseUser(fbUser);
         setIsDemoMode(false);
-        
-        try {
-          const userDocRef = doc(db, 'users', fbUser.uid);
-          const userDocSnap = await getDoc(userDocRef);
-          
-          let displayName = fbUser.displayName || 'Authorized User';
-          let dbRole = activeRole;
-          let designation = 'Supervisor';
-          let permissions: ModulePermissionsMap | undefined = undefined;
-          let permittedModules: string[] = ['*'];
-          let isActive = true;
-          
-          if (userDocSnap.exists()) {
-            const userData = userDocSnap.data();
-            if (userData.displayName) displayName = userData.displayName;
-            else if (userData.name) displayName = userData.name;
-            
-            if (userData.role) {
-              dbRole = (userData.role.charAt(0).toUpperCase() + userData.role.slice(1)) as UserRole;
-            }
-            if (userData.designation) {
-              designation = userData.designation;
-            } else {
-              designation = dbRole;
-            }
-            if (userData.isActive !== undefined) {
-              isActive = userData.isActive;
-            } else if (userData.active !== undefined) {
-              isActive = userData.active;
-            }
-            if (userData.permissions) {
-              permissions = userData.permissions;
-            }
-            if (Array.isArray(userData.permittedModules)) {
-              permittedModules = userData.permittedModules;
-            } else if (permissions) {
-              const activePerms = permissions;
-              permittedModules = Object.keys(activePerms).filter((k) => activePerms[k]?.view);
-            }
-          }
 
-          const userProfile: UserProfile = {
-            uid: fbUser.uid,
-            email: fbUser.email || 'user@perlatextiles.com',
-            displayName: displayName,
-            role: dbRole,
-            designation: designation,
-            active: isActive,
-            permittedModules: permittedModules,
-            permissions: permissions,
-            createdAt: new Date().toISOString()
-          };
-          
-          setUser(userProfile);
-          setActiveRoleState(dbRole);
-        } catch (error) {
-          console.error("Error fetching user data:", error);
-          setUser({
-            uid: fbUser.uid,
-            email: fbUser.email || 'user@perlatextiles.com',
-            displayName: fbUser.displayName || 'Authorized User',
-            role: activeRole,
-            designation: activeRole,
-            active: true,
-            permittedModules: ['*'],
-            createdAt: new Date().toISOString()
-          });
-        }
+        const userDocRef = doc(db, 'users', fbUser.uid);
+        unsubscribeUserDoc = onSnapshot(
+          userDocRef,
+          (userDocSnap) => {
+            let displayName = fbUser.displayName || 'Authorized User';
+            let dbRole = activeRole;
+            let designation = 'Supervisor';
+            let permissions: ModulePermissionsMap | undefined = undefined;
+            let permittedModules: string[] = ['*'];
+            let isActive = true;
+
+            if (userDocSnap.exists()) {
+              const userData = userDocSnap.data();
+              if (userData.displayName) displayName = userData.displayName;
+              else if (userData.name) displayName = userData.name;
+
+              if (userData.role) {
+                dbRole = (userData.role.charAt(0).toUpperCase() + userData.role.slice(1)) as UserRole;
+              }
+              if (userData.designation) {
+                designation = userData.designation;
+              } else {
+                designation = dbRole;
+              }
+              if (userData.isActive !== undefined) {
+                isActive = userData.isActive;
+              } else if (userData.active !== undefined) {
+                isActive = userData.active;
+              }
+              if (userData.permissions) {
+                permissions = userData.permissions;
+              }
+              if (Array.isArray(userData.permittedModules)) {
+                permittedModules = userData.permittedModules;
+              } else if (permissions) {
+                const activePerms = permissions;
+                permittedModules = Object.keys(activePerms).filter((k) => activePerms[k]?.view);
+              }
+            }
+
+            const userProfile: UserProfile = {
+              uid: fbUser.uid,
+              email: fbUser.email || 'user@perlatextiles.com',
+              displayName: displayName,
+              role: dbRole,
+              designation: designation,
+              active: isActive,
+              permittedModules: permittedModules,
+              permissions: permissions,
+              createdAt: new Date().toISOString()
+            };
+
+            setUser(userProfile);
+            setActiveRoleState(dbRole);
+            setLoading(false);
+          },
+          (error) => {
+            console.error('Error subscribing user data:', error);
+            setUser({
+              uid: fbUser.uid,
+              email: fbUser.email || 'user@perlatextiles.com',
+              displayName: fbUser.displayName || 'Authorized User',
+              role: activeRole,
+              designation: activeRole,
+              active: true,
+              permittedModules: ['*'],
+              createdAt: new Date().toISOString()
+            });
+            setLoading(false);
+          }
+        );
       } else {
         if (!isDemoModeRef.current) {
           setUser(null);
           setFirebaseUser(null);
         }
+        setLoading(false);
       }
-      setLoading(false);
     });
 
-    return () => unsubscribe();
+    return () => {
+      if (unsubscribeUserDoc) unsubscribeUserDoc();
+      unsubscribe();
+    };
   }, []);
 
   const setActiveRole = (role: UserRole) => {

@@ -91,7 +91,7 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
   preSelectedInward = null,
   onClearPreSelectedInward
 }) => {
-  const { isModuleDeleteLocked } = useAuth();
+  const { canView, isModuleDeleteLocked } = useAuth();
   const isDeleteLocked = isModuleDeleteLocked('sample-outward');
   // Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(Boolean(preSelectedInward));
@@ -497,6 +497,7 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
   return (
     <div className="space-y-5">
       {/* KPI Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
         {/* Total Outwards */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
@@ -558,6 +559,7 @@ export const SampleOutwardTab: React.FC<SampleOutwardTabProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Main Table Card with All ERP Table Controls */}
       <TableMaximizeWrapper

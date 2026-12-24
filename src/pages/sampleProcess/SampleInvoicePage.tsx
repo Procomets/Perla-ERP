@@ -93,7 +93,7 @@ function formatMoney(val: number): string {
 }
 
 export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = [] }) => {
-  const { user, isDemoMode, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, isDemoMode, canView, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('sample-invoice');
   const isDeleteLocked = isModuleDeleteLocked('sample-invoice');
 
@@ -1644,6 +1644,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
         /* TAB 2: GENERATED SAMPLE INVOICES HISTORY */
         <div className="space-y-5">
           {/* Clean Typography KPI Cards */}
+          {canView('module-dashboards') && (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
@@ -1692,6 +1693,7 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
               </div>
             </div>
           </div>
+          )}
 
           <TableMaximizeWrapper
             title="Generated Sample Invoices"

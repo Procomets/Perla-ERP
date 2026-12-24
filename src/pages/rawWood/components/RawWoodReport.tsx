@@ -12,6 +12,7 @@ import {
   Clock
 } from 'lucide-react';
 import { ChemicalEntryRecord } from '../../../types/chemicalEntry';
+import { useAuth } from '../../../context/AuthContext';
 import { formatCurrency, formatDate } from '../../../utils/formatters';
 import { PdfExportButton, ExcelExportButton } from '../../../components/ui/ExportButtons';
 import { TableMaximizeWrapper } from '../../../components/ui/TableMaximizeWrapper';
@@ -46,6 +47,7 @@ function calculateRunLabel(entry: ChemicalEntryRecord): string {
 }
 
 export const RawWoodReport: React.FC<RawWoodReportProps> = ({ entries }) => {
+  const { canView } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [boilerFilter, setBoilerFilter] = useState<string>('ALL');
   const [materialFilter, setMaterialFilter] = useState<string>('ALL');
@@ -384,6 +386,7 @@ export const RawWoodReport: React.FC<RawWoodReportProps> = ({ entries }) => {
   return (
     <div className="space-y-5">
       {/* KPI Cards */}
+      {canView('module-dashboards') && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
           <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -418,6 +421,7 @@ export const RawWoodReport: React.FC<RawWoodReportProps> = ({ entries }) => {
           </div>
         </div>
       </div>
+      )}
 
       {/* Filters & Exports Bar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">

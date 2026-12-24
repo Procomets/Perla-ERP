@@ -43,7 +43,7 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
   onAddPo,
   onUpdatePo
 }) => {
-  const { user, activeRole, isDemoMode, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
+  const { user, activeRole, isDemoMode, canView, canEdit, canDelete, isModuleEditLocked, isModuleDeleteLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('po');
   const isDeleteLocked = isModuleDeleteLocked('po');
   const canManage = activeRole === 'Admin' || activeRole === 'Manager' || canEdit('po');
@@ -563,8 +563,8 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
         </div>
       )}
 
-      {/* 1. PO Dashboard Metrics (always visible on list view) */}
-      {currentView === 'list' && (
+      {/* 1. PO Dashboard Metrics (controlled via User Management -> Module Dashboards) */}
+      {currentView === 'list' && canView('module-dashboards') && (
         <PODashboard
           metrics={poMetrics}
           onFilterStatus={(status) => setFilters((prev) => ({ ...prev, status: status as any }))}
