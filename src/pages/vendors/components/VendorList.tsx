@@ -25,6 +25,7 @@ import {
   TableTotalsFooter
 } from '../../../components/ui/TableMaximizeWrapper';
 import { useAuth } from '../../../context/AuthContext';
+import { useProgressiveSlice } from '../../../hooks/useProgressiveSlice';
 
 interface VendorListProps {
   vendors: Vendor[];
@@ -275,6 +276,8 @@ export const VendorList: React.FC<VendorListProps> = ({
 
     return result;
   }, [vendors, columnFilters, filters.searchQuery, searchColumn, sortField, sortDirection, vendorNameMap]);
+
+  const visibleVendors = useProgressiveSlice(filteredVendors, { initialCount: 50, chunkSize: 180 });
 
   const hasAnyFilter = useMemo(() => {
     return (
@@ -804,7 +807,7 @@ export const VendorList: React.FC<VendorListProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredVendors.map((vendor) => (
+                visibleVendors.map((vendor) => (
                   <tr key={vendor.vendorId} className="hover:bg-slate-50/80 transition-colors">
                     {/* Vendor Code */}
                     <td className="p-3.5 font-bold font-mono text-[#1F4E79] whitespace-nowrap">

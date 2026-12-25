@@ -563,6 +563,35 @@ export class SamplePoService {
    * Delete a Sample PO record from Firestore and cache
    */
   static async deleteSamplePo(id: string, isDemo: boolean = false): Promise<void> {
+    // Prevent deleting a Sample PO if any Sample Outward dispatch has been entered against it
+    if (!isDemo) {
+      try {
+        const outSnap = await getDocs(collection(db, SAMPLE_OUTWARD_COLLECTION));
+        const hasOutward = outSnap.docs.some((d) => {
+          const data = d.data();
+          return (
+            data?.inwardId === id &&
+            data?.status !== 'reversed' &&
+            data?.status !== 'cancelled'
+          );
+        });
+        if (hasOutward) {
+          throw new Error(
+            'Cannot delete Sample PO: One or more Sample Outward dispatches have already been recorded against this Sample PO.'
+          );
+        }
+      } catch (checkErr: any) {
+        if (checkErr?.message?.includes('Cannot delete Sample PO')) throw checkErr;
+      }
+    } else {
+      const localOutwards = this.getOutwardCache();
+      if (localOutwards.some((o) => o.inwardId === id && o.status !== 'reversed' && o.status !== 'cancelled')) {
+        throw new Error(
+          'Cannot delete Sample PO: One or more Sample Outward dispatches have already been recorded against this Sample PO.'
+        );
+      }
+    }
+
     if (!isDemo) {
       try {
         await deleteDoc(doc(db, SAMPLE_PO_COLLECTION, id));

@@ -161,6 +161,7 @@ export const InwardForm: React.FC<InwardFormProps> = ({
   // Minimum allowable inward qty to satisfy present outward dispatches
   const [minAllowedMap, setMinAllowedMap] = useState<Record<string, number>>({});
   const [isLoadingBalances, setIsLoadingBalances] = useState(false);
+  const [dependencyLoadFailed, setDependencyLoadFailed] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [toastErrors, setToastErrors] = useState<string[]>([]);
   const [showToast, setShowToast] = useState<boolean>(false);
@@ -186,12 +187,14 @@ export const InwardForm: React.FC<InwardFormProps> = ({
 
     const fetchBalances = async () => {
       setIsLoadingBalances(true);
+      setDependencyLoadFailed(false);
       try {
         const poId = activePo.id || activePo.poId;
         const poNumber = activePo.poNumber;
+        const editInwardId = initialInward?.inwardId || initialInward?.id;
         const map = await InwardService.getCumulativePostedInwardMap(
           poId,
-          initialInward?.inwardId,
+          editInwardId,
           isDemoMode,
           poNumber
         );
@@ -202,16 +205,18 @@ export const InwardForm: React.FC<InwardFormProps> = ({
         // Fetch outward dependencies / minimum allowed quantities per colour line
         try {
           const outwAnalysis = await InwardService.getInwardOutwardDependencies(poId, isDemoMode);
-          const inwId = initialInward?.inwardId || initialInward?.id;
           if (isMounted) {
-            if (inwId && outwAnalysis.inwardMinAllowedMap[inwId]) {
-              setMinAllowedMap(outwAnalysis.inwardMinAllowedMap[inwId]);
-            } else {
-              setMinAllowedMap({});
-            }
+            const minMap =
+              (initialInward?.inwardId && outwAnalysis.inwardMinAllowedMap[initialInward.inwardId]) ||
+              (initialInward?.id && outwAnalysis.inwardMinAllowedMap[initialInward.id]) ||
+              {};
+            setMinAllowedMap(minMap);
           }
         } catch (depErr) {
           console.warn('Failed to fetch inward outward dependencies for form:', depErr);
+          if (isMounted && editInwardId) {
+            setDependencyLoadFailed(true);
+          }
         }
       } catch (err) {
         console.error('Failed to load PO inward balances:', err);
@@ -227,7 +232,7 @@ export const InwardForm: React.FC<InwardFormProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [activePo?.id, activePo?.poId, activePo?.poNumber, initialInward?.inwardId, isDemoMode]);
+  }, [activePo?.id, activePo?.poId, activePo?.poNumber, initialInward?.inwardId, initialInward?.id, isDemoMode]);
 
   // Find eligible subcontractors / subcompanies: all companies available for selection
   const eligibleSubcontractors = useMemo(() => {
@@ -589,6 +594,14 @@ export const InwardForm: React.FC<InwardFormProps> = ({
       errors.push('Inward Receipt Date is required.');
     }
 
+    if (initialInward && isLoadingBalances) {
+      errors.push('Still verifying Outward dispatch dependencies. Please wait a moment and try again.');
+    }
+
+    if (initialInward && dependencyLoadFailed) {
+      errors.push('Could not verify Outward dispatch dependencies. Please cancel and reopen this entry.');
+    }
+
     // Check for over-receipt
     const overLine = lineDetails.find((l) => l.isOver);
     if (overLine) {
@@ -645,7 +658,7 @@ export const InwardForm: React.FC<InwardFormProps> = ({
     }));
 
     return {
-      draftInwardId: initialInward?.inwardId,
+      draftInwardId: initialInward?.inwardId || initialInward?.id,
       po: activePo!,
       customer: customer!,
       subcontractor,
@@ -1109,6 +1122,7 @@ export const InwardForm: React.FC<InwardFormProps> = ({
           variant="primary"
           icon={<CheckCircle2 className="w-4 h-4" />}
           loading={isSaving}
+          disabled={isSaving || (Boolean(initialInward) && isLoadingBalances)}
           loadingText="Posting Receipt..."
           onClick={handleSubmitPost}
           className="bg-black hover:bg-slate-900 text-white border-black"

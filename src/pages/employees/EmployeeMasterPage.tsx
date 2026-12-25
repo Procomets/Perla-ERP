@@ -28,8 +28,8 @@ export const EmployeeMasterPage: React.FC = () => {
   const isDeleteLocked = isModuleDeleteLocked('employees');
   const currentUserEmail = user?.email || 'admin@perlatextiles.com';
 
-  const [employees, setEmployees] = useState<EmployeeMaster[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [employees, setEmployees] = useState<EmployeeMaster[]>(() => EmployeeService.getCachedEmployees() || []);
+  const [loading, setLoading] = useState<boolean>(() => !EmployeeService.getCachedEmployees());
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Filters
@@ -48,7 +48,9 @@ export const EmployeeMasterPage: React.FC = () => {
 
   // Load Data
   const loadEmployees = async () => {
-    setLoading(true);
+    if (employees.length === 0 && !EmployeeService.getCachedEmployees()) {
+      setLoading(true);
+    }
     try {
       const data = await EmployeeService.getEmployees();
       setEmployees(data);

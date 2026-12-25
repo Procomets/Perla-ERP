@@ -51,6 +51,7 @@ import {
 } from '../../../utils/formatters';
 import { hasInwardForPO } from '../../../utils/calculations';
 import { useAuth } from '../../../context/AuthContext';
+import { useProgressiveSlice } from '../../../hooks/useProgressiveSlice';
 
 interface POListProps {
   pos: PurchaseOrder[];
@@ -401,6 +402,42 @@ export const POList: React.FC<POListProps> = ({
       }
     });
   }, [filteredPOs, sortField, sortDirection]);
+
+  const visiblePOs = useProgressiveSlice(sortedPOs, { initialCount: 50, chunkSize: 180 });
+
+  const inwardedPoKeySet = useMemo(() => {
+    const keys = new Set<string>();
+    let candidateInwards = inwards;
+    if ((!candidateInwards || candidateInwards.length === 0) && typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('perla_erp_inward_entries');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) candidateInwards = parsed;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    for (const inw of candidateInwards || []) {
+      if (inw.status === 'reversed' || inw.status === 'cancelled') continue;
+      if (['inw-paramount-0001', 'inw-apex-0002', 'inw-101'].includes(inw.id || inw.inwardId)) continue;
+      if (inw.poId) keys.add(`id:${String(inw.poId).toLowerCase().trim()}`);
+      const pNum = (inw.poNumber || inw.poNumberSnapshot || '').toLowerCase().trim();
+      if (pNum && !pNum.includes('pending')) keys.add(`num:${pNum}`);
+    }
+    return keys;
+  }, [inwards]);
+
+  const hasInwardFast = (po: PurchaseOrder): boolean => {
+    const id1 = (po.id || '').toLowerCase().trim();
+    const id2 = (po.poId || '').toLowerCase().trim();
+    const num = (po.poNumber || '').toLowerCase().trim();
+    if (id1 && inwardedPoKeySet.has(`id:${id1}`)) return true;
+    if (id2 && inwardedPoKeySet.has(`id:${id2}`)) return true;
+    if (num && !num.includes('pending') && inwardedPoKeySet.has(`num:${num}`)) return true;
+    return false;
+  };
 
   const getPoQuantities = (po: PurchaseOrder): { piece: number; kg: number; meter: number } => {
     let piece = Number(po.totalQtyByUnit?.piece) || 0;
@@ -1123,7 +1160,7 @@ export const POList: React.FC<POListProps> = ({
                   </td>
                 </tr>
               ) : (
-                sortedPOs.map((po) => {
+                visiblePOs.map((po) => {
                   const statusLower = po.status.toLowerCase();
                   const isDraft =
                     statusLower === 'draft' || statusLower === 'submitted';
@@ -1131,7 +1168,7 @@ export const POList: React.FC<POListProps> = ({
                     statusLower === 'approved';
                   const isCancelled =
                     statusLower === 'cancelled' || statusLower === 'rejected';
-                  const hasInward = hasInwardForPO(po, inwards);
+                  const hasInward = hasInwardFast(po);
 
                   return (
                     <tr

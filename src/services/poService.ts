@@ -29,6 +29,7 @@ import { Vendor } from '../types/vendor';
 import { cleanFirestoreData } from './vendorService';
 import { POLockService } from './poLockService';
 import { NumberingSeriesService } from './numberingSeriesService';
+import { queryCache } from '../utils/queryCache';
 
 // Initial sample POs for Perla Textiles Processor (including the exact live sample provided by user)
 export const initialMockPurchaseOrders: PurchaseOrder[] = [
@@ -324,16 +325,22 @@ export const initialMockPOAuditLogs: Record<string, POAuditLog[]> = {
 
 // Local in-memory store for fallback & demo mode
 let localDemoPOs: PurchaseOrder[] = [];
+let localDemoPOsHydrated = false;
 let localDemoAuditLogs: Record<string, POAuditLog[]> = {};
 let localDemoAmendments: Record<string, POAmendment[]> = {};
 
 function getLocalDemoPOs(): PurchaseOrder[] {
+  if (localDemoPOsHydrated) {
+    return localDemoPOs;
+  }
   if (typeof localStorage !== 'undefined') {
     const stored = localStorage.getItem('perla_erp_purchase_orders');
     if (stored !== null) {
       try {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
+          localDemoPOs = parsed;
+          localDemoPOsHydrated = true;
           return parsed;
         }
       } catch (e) {
@@ -341,18 +348,21 @@ function getLocalDemoPOs(): PurchaseOrder[] {
       }
     }
   }
+  localDemoPOsHydrated = true;
   return localDemoPOs;
+}
+
+function syncLocalDemoPOs(pos: PurchaseOrder[]) {
+  localDemoPOs = pos;
+  localDemoPOsHydrated = true;
+  queryCache.scheduleStorageWrite('perla_erp_purchase_orders', pos);
 }
 
 function saveLocalDemoPOs(pos: PurchaseOrder[]) {
   localDemoPOs = pos;
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem('perla_erp_purchase_orders', JSON.stringify(pos));
-    } catch (e) {
-      // Ignore
-    }
-  }
+  localDemoPOsHydrated = true;
+  queryCache.invalidate('po:');
+  queryCache.scheduleStorageWrite('perla_erp_purchase_orders', pos);
 }
 
 export function timestampToString(val: any): string {
@@ -597,6 +607,14 @@ export class POService {
     }
   }
 
+  static getCachedPOs(ttlMs: number = 45_000): PurchaseOrder[] | null {
+    return queryCache.getCachedSync<PurchaseOrder[]>('po:live', ttlMs);
+  }
+
+  static clearCache(): void {
+    queryCache.invalidate('po:');
+  }
+
   /**
    * Fetch paginated and filtered Purchase Orders
    */
@@ -609,21 +627,27 @@ export class POService {
 
     if (!isDemo) {
       try {
-        let snap;
-        try {
-          const poQuery = query(
-            collection(db, 'purchase_orders'),
-            orderBy('createdAt', 'desc')
-          );
-          snap = await getDocs(poQuery);
-        } catch {
-          snap = await getDocs(collection(db, 'purchase_orders'));
-        }
-        // Always trust Firestore result (even empty = all records deleted).
-        // Do NOT fall back to localStorage when Firestore succeeds — that would show stale deleted data.
-        const fsPos = snap.docs.map((d) => normalizePODocument(d.id, d.data()));
-        allPos = fsPos;
-        saveLocalDemoPOs(allPos);
+        allPos = await queryCache.getOrFetch(
+          'po:live',
+          async () => {
+            let snap;
+            try {
+              const poQuery = query(
+                collection(db, 'purchase_orders'),
+                orderBy('createdAt', 'desc')
+              );
+              snap = await getDocs(poQuery);
+            } catch {
+              snap = await getDocs(collection(db, 'purchase_orders'));
+            }
+            // Always trust Firestore result (even empty = all records deleted).
+            // Do NOT fall back to localStorage when Firestore succeeds — that would show stale deleted data.
+            const fsPos = snap.docs.map((d) => normalizePODocument(d.id, d.data()));
+            syncLocalDemoPOs(fsPos);
+            return fsPos;
+          },
+          { ttlMs: 45_000 }
+        );
       } catch (err) {
         // Only fall back to localStorage on a genuine network/permission error
         console.warn('Firestore getPurchaseOrders failed, falling back to local cache:', err);

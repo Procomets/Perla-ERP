@@ -9,6 +9,7 @@ import {
   AccessLockSettings,
   DEFAULT_ACCESS_LOCK_SETTINGS
 } from '../services/accessLockService';
+import { queryCache } from '../utils/queryCache';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -193,6 +194,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    queryCache.clearAll();
     if (firebaseUser) {
       await signOut(auth);
     }

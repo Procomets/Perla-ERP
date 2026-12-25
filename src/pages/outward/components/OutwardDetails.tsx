@@ -185,7 +185,11 @@ export const OutwardDetails: React.FC<OutwardDetailsProps> = ({
         <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-3 text-xs text-amber-900 font-medium shadow-2xs">
           <Lock className="w-4 h-4 text-amber-600 shrink-0" />
           <div>
-            <span className="font-bold block text-amber-950">Purchase Order Locked from Modification</span>
+            <span className="font-bold block text-amber-950">
+              {lockStatus.isFullyLocked
+                ? 'Purchase Order Locked from Modification'
+                : 'Invoiced Entry Locked from Modification'}
+            </span>
             <span className="text-amber-800">{lockStatus.reason}</span>
           </div>
         </div>

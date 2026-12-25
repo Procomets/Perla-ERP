@@ -47,11 +47,11 @@ export const ItemMasterPage: React.FC = () => {
     displayName: (user as any)?.displayName || (user as any)?.name || 'Authorized Staff'
   };
 
-  // Core Data State
-  const [items, setItems] = useState<MasterItem[]>([]);
+  // Core Data State (hydrate synchronously from memory cache if available)
+  const [items, setItems] = useState<MasterItem[]>(() => ItemService.getCachedItems() || []);
   const [categories, setCategories] = useState<ItemCategoryRecord[]>([]);
   const [units, setUnits] = useState<UnitOfMeasure[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(() => !ItemService.getCachedItems());
 
   // Filters State
   const [searchQuery, setSearchQuery] = useState('');
@@ -157,7 +157,9 @@ export const ItemMasterPage: React.FC = () => {
   // Load items, units and categories from General Settings
   const loadMasterData = useCallback(async () => {
     try {
-      setLoading(true);
+      if (items.length === 0 && !ItemService.getCachedItems()) {
+        setLoading(true);
+      }
       const [itemsRes, unitRes, catsRes, stockList] = await Promise.all([
         ItemService.getItems({}, { page: 1, pageSize: 1000 }, isDemoMode),
         ItemService.getUnitsOfMeasure(isDemoMode),

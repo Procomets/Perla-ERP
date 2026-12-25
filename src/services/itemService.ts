@@ -21,6 +21,7 @@ import {
   ItemPagination
 } from '../types/item';
 import { ItemCategoryMasterService } from './itemCategoryMasterService';
+import { queryCache } from '../utils/queryCache';
 
 const ITEMS_STORAGE_KEY = 'perla_items_master_data';
 const CATEGORIES_STORAGE_KEY = 'perla_item_categories_data';
@@ -75,18 +76,25 @@ function safeGetStorage(key: string): string | null {
   return memoryStore[key] || null;
 }
 
+function syncStorage(key: string, data: unknown): void {
+  const serialized = JSON.stringify(data);
+  memoryStore[key] = serialized;
+  queryCache.scheduleStorageWrite(key, data, serialized);
+}
+
 function safeSetStorage(key: string, value: string): void {
   memoryStore[key] = value;
-  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
-    try {
-      window.localStorage.setItem(key, value);
-    } catch {
-      // ignore
-    }
-  }
+  if (key === ITEMS_STORAGE_KEY) queryCache.invalidate('items:live');
+  else if (key === CATEGORIES_STORAGE_KEY) queryCache.invalidate('items:categories');
+  else if (key === UNITS_STORAGE_KEY) queryCache.invalidate('items:units');
+  queryCache.scheduleStorageWrite(key, undefined, value);
 }
 
 export class ItemService {
+  static getCachedItems(ttlMs: number = 120_000): MasterItem[] | null {
+    return queryCache.getCachedSync<MasterItem[]>('items:live', ttlMs);
+  }
+
   /**
    * Retrieves all Master Items with filtering, search, and pagination
    */
@@ -99,30 +107,36 @@ export class ItemService {
 
     if (!isDemo) {
       try {
-        const snap = await getDocs(collection(db, 'items'));
-        if (!snap.empty) {
-          list = snap.docs.map((d) => {
-            const data = d.data();
-            return {
-              ...data,
-              id: d.id,
-              itemId: data.itemId || d.id
-            } as MasterItem;
-          });
-          // Purge any legacy dummy items if present in Firestore
-          const legacyDummies = list.filter((it) => LEGACY_DUMMY_ITEM_IDS.includes(it.id));
-          if (legacyDummies.length > 0) {
-            for (const d of legacyDummies) {
-              deleteDoc(doc(db, 'items', d.id)).catch(() => {});
-              deleteDoc(doc(db, 'chemical_details', d.id)).catch(() => {});
+        list = await queryCache.getOrFetch(
+          'items:live',
+          async () => {
+            const snap = await getDocs(collection(db, 'items'));
+            if (!snap.empty) {
+              let fetched = snap.docs.map((d) => {
+                const data = d.data();
+                return {
+                  ...data,
+                  id: d.id,
+                  itemId: data.itemId || d.id
+                } as MasterItem;
+              });
+              // Purge any legacy dummy items if present in Firestore
+              const legacyDummies = fetched.filter((it) => LEGACY_DUMMY_ITEM_IDS.includes(it.id));
+              if (legacyDummies.length > 0) {
+                for (const d of legacyDummies) {
+                  deleteDoc(doc(db, 'items', d.id)).catch(() => {});
+                  deleteDoc(doc(db, 'chemical_details', d.id)).catch(() => {});
+                }
+                fetched = fetched.filter((it) => !LEGACY_DUMMY_ITEM_IDS.includes(it.id));
+              }
+              syncStorage(ITEMS_STORAGE_KEY, fetched);
+              return fetched;
             }
-            list = list.filter((it) => !LEGACY_DUMMY_ITEM_IDS.includes(it.id));
-          }
-          safeSetStorage(ITEMS_STORAGE_KEY, JSON.stringify(list));
-        } else {
-          list = [];
-          safeSetStorage(ITEMS_STORAGE_KEY, JSON.stringify([]));
-        }
+            syncStorage(ITEMS_STORAGE_KEY, []);
+            return [];
+          },
+          { ttlMs: 120_000 }
+        );
       } catch (err) {
         console.warn('Firestore getItems error, using local cache:', err);
         const cached = safeGetStorage(ITEMS_STORAGE_KEY);
@@ -663,23 +677,29 @@ export class ItemService {
 
     if (!isDemo) {
       try {
-        const snap = await getDocs(collection(db, 'item_categories'));
-        if (!snap.empty) {
-          let list = snap.docs.map((d) => d.data() as ItemCategoryRecord);
-          // Purge legacy dummy categories if present
-          const dummies = list.filter((c) => LEGACY_DUMMY_CATEGORY_IDS.includes(c.id) || LEGACY_DUMMY_CATEGORY_IDS.includes(c.categoryId));
-          if (dummies.length > 0) {
-            for (const d of dummies) {
-              deleteDoc(doc(db, 'item_categories', d.id || d.categoryId)).catch(() => {});
+        return await queryCache.getOrFetch(
+          'items:categories',
+          async () => {
+            const snap = await getDocs(collection(db, 'item_categories'));
+            if (!snap.empty) {
+              let list = snap.docs.map((d) => d.data() as ItemCategoryRecord);
+              // Purge legacy dummy categories if present
+              const dummies = list.filter((c) => LEGACY_DUMMY_CATEGORY_IDS.includes(c.id) || LEGACY_DUMMY_CATEGORY_IDS.includes(c.categoryId));
+              if (dummies.length > 0) {
+                for (const d of dummies) {
+                  deleteDoc(doc(db, 'item_categories', d.id || d.categoryId)).catch(() => {});
+                }
+                list = list.filter((c) => !LEGACY_DUMMY_CATEGORY_IDS.includes(c.id) && !LEGACY_DUMMY_CATEGORY_IDS.includes(c.categoryId));
+              }
+              syncStorage(CATEGORIES_STORAGE_KEY, list);
+              return list;
+            } else {
+              syncStorage(CATEGORIES_STORAGE_KEY, []);
+              return [];
             }
-            list = list.filter((c) => !LEGACY_DUMMY_CATEGORY_IDS.includes(c.id) && !LEGACY_DUMMY_CATEGORY_IDS.includes(c.categoryId));
-          }
-          safeSetStorage(CATEGORIES_STORAGE_KEY, JSON.stringify(list));
-          return list;
-        } else {
-          safeSetStorage(CATEGORIES_STORAGE_KEY, JSON.stringify([]));
-          return [];
-        }
+          },
+          { ttlMs: 120_000 }
+        );
       } catch (err) {
         console.warn('Firestore getCategories error:', err);
       }
@@ -781,23 +801,29 @@ export class ItemService {
   static async getUnitsOfMeasure(isDemo: boolean = false): Promise<UnitOfMeasure[]> {
     if (!isDemo) {
       try {
-        const snap = await getDocs(collection(db, 'units_of_measure'));
-        if (!snap.empty) {
-          let list = snap.docs.map((d) => d.data() as UnitOfMeasure);
-          // Purge legacy dummy units if present
-          const dummies = list.filter((u) => LEGACY_DUMMY_UNIT_IDS.includes(u.id) || LEGACY_DUMMY_UNIT_IDS.includes(u.unitId));
-          if (dummies.length > 0) {
-            for (const d of dummies) {
-              deleteDoc(doc(db, 'units_of_measure', d.id || d.unitId)).catch(() => {});
+        return await queryCache.getOrFetch(
+          'items:units',
+          async () => {
+            const snap = await getDocs(collection(db, 'units_of_measure'));
+            if (!snap.empty) {
+              let list = snap.docs.map((d) => d.data() as UnitOfMeasure);
+              // Purge legacy dummy units if present
+              const dummies = list.filter((u) => LEGACY_DUMMY_UNIT_IDS.includes(u.id) || LEGACY_DUMMY_UNIT_IDS.includes(u.unitId));
+              if (dummies.length > 0) {
+                for (const d of dummies) {
+                  deleteDoc(doc(db, 'units_of_measure', d.id || d.unitId)).catch(() => {});
+                }
+                list = list.filter((u) => !LEGACY_DUMMY_UNIT_IDS.includes(u.id) && !LEGACY_DUMMY_UNIT_IDS.includes(u.unitId));
+              }
+              syncStorage(UNITS_STORAGE_KEY, list);
+              return list;
+            } else {
+              syncStorage(UNITS_STORAGE_KEY, []);
+              return [];
             }
-            list = list.filter((u) => !LEGACY_DUMMY_UNIT_IDS.includes(u.id) && !LEGACY_DUMMY_UNIT_IDS.includes(u.unitId));
-          }
-          safeSetStorage(UNITS_STORAGE_KEY, JSON.stringify(list));
-          return list;
-        } else {
-          safeSetStorage(UNITS_STORAGE_KEY, JSON.stringify([]));
-          return [];
-        }
+          },
+          { ttlMs: 120_000 }
+        );
       } catch (err) {
         console.warn('Firestore getUnitsOfMeasure error:', err);
       }

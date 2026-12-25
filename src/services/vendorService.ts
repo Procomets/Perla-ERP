@@ -26,6 +26,7 @@ import {
 } from '../types/vendor';
 import { validateParentRelationship } from '../schemas/vendorSchema';
 import { NumberingSeriesService } from './numberingSeriesService';
+import { queryCache } from '../utils/queryCache';
 
 /**
  * Recursively removes undefined fields from objects/arrays so Firestore never throws unsupported field value error.
@@ -413,17 +414,28 @@ function getLocalDemoVendors(): Vendor[] {
   return initialMockVendors;
 }
 
+let memoryVendorsCache: Vendor[] | null = null;
+
+function syncLocalDemoVendors(vendors: Vendor[]) {
+  memoryVendorsCache = vendors;
+  queryCache.scheduleStorageWrite(DEMO_VENDORS_KEY, vendors);
+}
+
 function saveLocalDemoVendors(vendors: Vendor[]) {
-  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(DEMO_VENDORS_KEY, JSON.stringify(vendors));
-    } catch (e) {
-      console.error('Failed to save demo vendors to localStorage', e);
-    }
-  }
+  memoryVendorsCache = vendors;
+  queryCache.invalidate('vendors:');
+  queryCache.scheduleStorageWrite(DEMO_VENDORS_KEY, vendors);
 }
 
 export class VendorService {
+  static getCachedVendors(ttlMs: number = 120_000): Vendor[] | null {
+    return queryCache.getCachedSync<Vendor[]>('vendors:live', ttlMs);
+  }
+
+  static clearCache(): void {
+    queryCache.invalidate('vendors:');
+  }
+
   /**
    * Fetch Vendors with searching, filtering, and pagination support.
    * Directly reads from Firebase Firestore `vendors` collection.
@@ -437,57 +449,87 @@ export class VendorService {
 
     if (!isDemo) {
       try {
-        const snap = await getDocs(collection(db, 'vendors'));
-        if (!snap.empty) {
-          allVendors = (snap.docs.map((docSnap) => {
-            const data = docSnap.data();
-            const docId = docSnap.id;
-            return {
-              ...data,
-              id: docId,
-              vendorId: data.vendorId || docId,
-              docId
-            };
-          }) as unknown) as Vendor[];
-          saveLocalDemoVendors(allVendors);
-        } else {
-          allVendors = [];
-          if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
-            try {
-              localStorage.removeItem(DEMO_VENDORS_KEY);
-            } catch (e) {
-              // ignore
+        allVendors = await queryCache.getOrFetch(
+          'vendors:live',
+          async () => {
+            const snap = await getDocs(collection(db, 'vendors'));
+            let loaded: Vendor[] = [];
+            if (!snap.empty) {
+              loaded = (snap.docs.map((docSnap) => {
+                const data = docSnap.data();
+                const docId = docSnap.id;
+                return {
+                  ...data,
+                  id: docId,
+                  vendorId: data.vendorId || docId,
+                  docId
+                };
+              }) as unknown) as Vendor[];
+              syncLocalDemoVendors(loaded);
+            } else {
+              loaded = [];
+              memoryVendorsCache = [];
+              if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+                try {
+                  localStorage.removeItem(DEMO_VENDORS_KEY);
+                } catch (e) {
+                  // ignore
+                }
+              }
             }
-          }
-        }
+
+            // Resolve parent company names across all vendors once on load
+            const vendorNameMap = new Map<string, string>();
+            loaded.forEach((v) => {
+              if (v.vendorId) vendorNameMap.set(v.vendorId, v.companyName);
+              if (v.id) vendorNameMap.set(v.id, v.companyName);
+            });
+
+            loaded.forEach((v) => {
+              if (v.vendorCategory !== 'main_company' && v.parentVendorId && vendorNameMap.has(v.parentVendorId)) {
+                v.parentVendorName = vendorNameMap.get(v.parentVendorId);
+              }
+            });
+
+            loaded.sort((a, b) =>
+              (a.companyName || '').localeCompare(b.companyName || '', undefined, {
+                numeric: true,
+                sensitivity: 'base'
+              })
+            );
+
+            return loaded;
+          },
+          { ttlMs: 120_000 }
+        );
       } catch (err) {
         console.warn('Firestore fetch failed:', err);
-        allVendors = [];
+        allVendors = memoryVendorsCache || [];
       }
     } else {
       allVendors = getLocalDemoVendors();
+      // Resolve parent company names for demo mode
+      const vendorNameMap = new Map<string, string>();
+      allVendors.forEach((v) => {
+        if (v.vendorId) vendorNameMap.set(v.vendorId, v.companyName);
+        if (v.id) vendorNameMap.set(v.id, v.companyName);
+      });
+      allVendors.forEach((v) => {
+        if (v.vendorCategory !== 'main_company' && v.parentVendorId && vendorNameMap.has(v.parentVendorId)) {
+          v.parentVendorName = vendorNameMap.get(v.parentVendorId);
+        }
+      });
     }
 
-    // Resolve parent company names across all vendors
-    const vendorNameMap = new Map<string, string>();
-    allVendors.forEach((v) => {
-      if (v.vendorId) vendorNameMap.set(v.vendorId, v.companyName);
-      if (v.id) vendorNameMap.set(v.id, v.companyName);
-    });
-
-    allVendors.forEach((v) => {
-      if (v.vendorCategory !== 'main_company' && v.parentVendorId && vendorNameMap.has(v.parentVendorId)) {
-        v.parentVendorName = vendorNameMap.get(v.parentVendorId);
-      }
-    });
-
-    // Apply Client-Side / Query filtering & ascending companyName sort
-    let filtered = [...allVendors].sort((a, b) =>
-      (a.companyName || '').localeCompare(b.companyName || '', undefined, {
-        numeric: true,
-        sensitivity: 'base'
-      })
-    );
+    // Apply Client-Side / Query filtering (live data already sorted in cache)
+    let filtered = isDemo
+      ? [...allVendors].sort((a, b) =>
+          (a.companyName || '').localeCompare(b.companyName || '', undefined, {
+            numeric: true,
+            sensitivity: 'base'
+          })
+        )
+      : [...allVendors];
 
     if (filters.searchQuery && filters.searchQuery.trim().length > 0) {
       const q = filters.searchQuery.trim().toLowerCase();
@@ -548,9 +590,7 @@ export class VendorService {
       } else {
         const target = filters.parentCompanyName.toLowerCase().trim();
         filtered = filtered.filter((v) => {
-          const pName =
-            v.parentVendorName ||
-            (v.parentVendorId ? vendorNameMap.get(v.parentVendorId) : null);
+          const pName = v.parentVendorName || null;
           return pName?.toLowerCase() === target;
         });
       }
@@ -572,10 +612,7 @@ export class VendorService {
     const distinctParentNames = Array.from(
       new Set(
         allVendors
-          .map((v) =>
-            v.parentVendorName ||
-            (v.parentVendorId ? vendorNameMap.get(v.parentVendorId) : null)
-          )
+          .map((v) => v.parentVendorName || null)
           .filter((name): name is string => Boolean(name && name.trim().length > 0))
       )
     ).sort();
@@ -830,6 +867,7 @@ export class VendorService {
     }
 
     // Keep local storage backup in sync
+    queryCache.invalidate('vendors:');
     const existing = getLocalDemoVendors();
     saveLocalDemoVendors([newVendor, ...existing]);
 
@@ -876,6 +914,7 @@ export class VendorService {
       console.warn('Could not write update audit log to Firestore:', logErr);
     }
 
+    queryCache.invalidate('vendors:');
     const existing = getLocalDemoVendors();
     const index = existing.findIndex((v) => v.vendorId === vendorId);
     if (index !== -1) {
@@ -918,6 +957,7 @@ export class VendorService {
       console.warn('Firestore setVendorStatus failed:', err);
     }
 
+    queryCache.invalidate('vendors:');
     const existing = getLocalDemoVendors();
     const vendor = existing.find((v) => v.vendorId === vendorId);
     if (vendor) {

@@ -19,8 +19,10 @@ import {
 } from '../types/ebMonitoring';
 import { EBSettingsService } from './ebSettingsService';
 import { NumberingSeriesService } from './numberingSeriesService';
+import { queryCache } from '../utils/queryCache';
 
 const EB_READINGS_CACHE_KEY = 'perla_eb_readings_cache_v1';
+const EB_QUERY_CACHE_KEY = 'eb:readings';
 
 export class EBMonitoringService {
   /**
@@ -91,14 +93,13 @@ export class EBMonitoringService {
     return [];
   }
 
+  private static syncCache(records: EBReadingRecord[]): void {
+    queryCache.scheduleStorageWrite(EB_READINGS_CACHE_KEY, records);
+  }
+
   private static setCache(records: EBReadingRecord[]): void {
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        localStorage.setItem(EB_READINGS_CACHE_KEY, JSON.stringify(records));
-      }
-    } catch (e) {
-      console.warn('Failed to write EB readings cache', e);
-    }
+    queryCache.invalidate('eb:');
+    queryCache.scheduleStorageWrite(EB_READINGS_CACHE_KEY, records);
   }
 
   /**
@@ -112,19 +113,24 @@ export class EBMonitoringService {
 
     if (!isDemo) {
       try {
-        const snap = await getDocs(collection(db, 'eb_readings'));
-        if (!snap.empty) {
-          readings = snap.docs.map((d) => this.normalizeReading(d.id, d.data()));
-          // Sort descending by date, then by creation timestamp
-          readings.sort(
-            (a, b) =>
-              (b.date || '').localeCompare(a.date || '') ||
-              (b.createdAt || '').localeCompare(a.createdAt || '')
-          );
-          this.setCache(readings);
-        } else {
-          readings = this.getCache();
-        }
+        readings = await queryCache.getOrFetch(
+          EB_QUERY_CACHE_KEY,
+          async () => {
+            const snap = await getDocs(collection(db, 'eb_readings'));
+            if (!snap.empty) {
+              const list = snap.docs.map((d) => this.normalizeReading(d.id, d.data()));
+              list.sort(
+                (a, b) =>
+                  (b.date || '').localeCompare(a.date || '') ||
+                  (b.createdAt || '').localeCompare(a.createdAt || '')
+              );
+              this.syncCache(list);
+              return list;
+            }
+            return this.getCache();
+          },
+          { ttlMs: 45_000 }
+        );
       } catch (err) {
         console.warn('Firestore fetch failed for eb_readings, reading from cache:', err);
         readings = this.getCache();

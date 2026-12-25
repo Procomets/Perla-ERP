@@ -25,6 +25,7 @@ import {
 import { WarehouseService } from './warehouseService';
 import { NumberingSeriesService } from './numberingSeriesService';
 import { convertQuantity } from '../utils/unitConversion';
+import { queryCache } from '../utils/queryCache';
 
 const PURCHASES_STORAGE_KEY = 'perla_raw_material_purchases';
 
@@ -40,13 +41,7 @@ function safeGetStorage(key: string): string | null {
 }
 
 function safeSetStorage(key: string, value: string): void {
-  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
-    try {
-      window.localStorage.setItem(key, value);
-    } catch {
-      // ignore
-    }
-  }
+  queryCache.scheduleStorageWrite(key, undefined, value);
 }
 
 export class RawMaterialPurchaseService {
@@ -55,15 +50,21 @@ export class RawMaterialPurchaseService {
    */
   static async getAllPurchases(): Promise<RawMaterialPurchase[]> {
     try {
-      const snap = await getDocs(
-        query(collection(db, 'raw_material_purchases'), orderBy('createdAt', 'desc'))
+      return await queryCache.getOrFetch(
+        'purchases:all',
+        async () => {
+          const snap = await getDocs(
+            query(collection(db, 'raw_material_purchases'), orderBy('createdAt', 'desc'))
+          );
+          const purchases = snap.docs.map((d) => ({
+            id: d.id,
+            ...d.data()
+          })) as RawMaterialPurchase[];
+          queryCache.scheduleStorageWrite(PURCHASES_STORAGE_KEY, purchases);
+          return purchases;
+        },
+        { ttlMs: 45_000 }
       );
-      const purchases = snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data()
-      })) as RawMaterialPurchase[];
-      safeSetStorage(PURCHASES_STORAGE_KEY, JSON.stringify(purchases));
-      return purchases;
     } catch (err) {
       console.warn('Firestore getAllPurchases error, fallback to cache:', err);
       const cached = safeGetStorage(PURCHASES_STORAGE_KEY);
@@ -85,19 +86,26 @@ export class RawMaterialPurchaseService {
     let purchases: RawMaterialPurchase[] = [];
 
     try {
-      const q = query(
-        collection(db, 'raw_material_purchases'),
-        orderBy('createdAt', 'desc'),
-        limit(100)
+      purchases = await queryCache.getOrFetch(
+        'purchases:recent',
+        async () => {
+          const q = query(
+            collection(db, 'raw_material_purchases'),
+            orderBy('createdAt', 'desc'),
+            limit(100)
+          );
+          const snap = await getDocs(q);
+
+          const fetched = snap.docs.map((d) => ({
+            id: d.id,
+            ...d.data()
+          })) as RawMaterialPurchase[];
+
+          queryCache.scheduleStorageWrite(PURCHASES_STORAGE_KEY, fetched);
+          return fetched;
+        },
+        { ttlMs: 45_000 }
       );
-      const snap = await getDocs(q);
-
-      purchases = snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data()
-      })) as RawMaterialPurchase[];
-
-      safeSetStorage(PURCHASES_STORAGE_KEY, JSON.stringify(purchases));
     } catch (err) {
       console.warn('Firestore getPurchases error, fallback to cache:', err);
       const cached = safeGetStorage(PURCHASES_STORAGE_KEY);
@@ -313,6 +321,7 @@ export class RawMaterialPurchaseService {
     };
 
     await setDoc(doc(db, 'raw_material_purchases', purchaseId), newPurchase);
+    queryCache.invalidate('purchases:');
 
     return newPurchase;
   }
@@ -432,6 +441,7 @@ export class RawMaterialPurchaseService {
         await WarehouseService.syncItemAverageRateFromPurchases(itId, user);
       }
     }
+    queryCache.invalidate('purchases:');
   }
 
   /**
@@ -477,6 +487,7 @@ export class RawMaterialPurchaseService {
     await Promise.all(
       affectedItemIds.map((itId) => WarehouseService.syncItemAverageRateFromPurchases(itId, user))
     );
+    queryCache.invalidate('purchases:');
 
     // Update local cache
     try {
@@ -508,6 +519,7 @@ export class RawMaterialPurchaseService {
       updatedByName: user.name,
       updatedAt: nowIso
     });
+    queryCache.invalidate('purchases:');
   }
 
   /**
@@ -604,6 +616,7 @@ export class RawMaterialPurchaseService {
     await Promise.all(
       affectedItemIds.map((itId) => WarehouseService.syncItemAverageRateFromPurchases(itId, user))
     );
+    queryCache.invalidate('purchases:');
 
     return {
       inwardCount: inwardTransactionIds.length,
@@ -639,6 +652,7 @@ export class RawMaterialPurchaseService {
       updatedByName: user.name,
       updatedAt: nowIso
     });
+    queryCache.invalidate('purchases:');
   }
 }
 

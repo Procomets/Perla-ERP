@@ -62,10 +62,24 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
 
   // Data States
   const [pos, setPos] = useState<PurchaseOrder[]>(initialPOs || []);
-  const [allPOs, setAllPOs] = useState<PurchaseOrder[]>(initialPOs || []);
-  const [vendors, setVendors] = useState<Vendor[]>(initialVendors || []);
-  const [inwardsList, setInwardsList] = useState<InwardEntry[]>(inwards);
-  const [outwardsList, setOutwardsList] = useState<OutwardEntry[]>(outwards);
+  const [allPOs, setAllPOs] = useState<PurchaseOrder[]>(() =>
+    initialPOs && initialPOs.length > 0 ? initialPOs : POService.getCachedPOs() || []
+  );
+  const [vendors, setVendors] = useState<Vendor[]>(() =>
+    initialVendors && initialVendors.length > 0
+      ? initialVendors
+      : VendorService.getCachedVendors() || []
+  );
+  const [inwardsList, setInwardsList] = useState<InwardEntry[]>(() =>
+    inwards && inwards.length > 0
+      ? inwards
+      : InwardService.getCachedInwardEntries() || []
+  );
+  const [outwardsList, setOutwardsList] = useState<OutwardEntry[]>(() =>
+    outwards && outwards.length > 0
+      ? outwards
+      : OutwardService.getCachedOutwardEntries() || []
+  );
   const [pagination, setPagination] = useState<POPagination>({
     page: 1,
     pageSize: 1000,
@@ -80,7 +94,9 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
   });
 
 
-  const [loading, setLoading] = useState<boolean>(!initialPOs || initialPOs.length === 0);
+  const [loading, setLoading] = useState<boolean>(
+    () => (!initialPOs || initialPOs.length === 0) && !POService.getCachedPOs()
+  );
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [lockedPOMap, setLockedPOMap] = useState<Record<string, POLockStatus>>({});
 
@@ -99,7 +115,7 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
     }
     try {
       // Execute all independent network queries concurrently via Promise.all
-      const [poResult, vResult, inwResult, outResult] = await Promise.all([
+      const [poResult, vResult, inwResult, outResult, lockMap] = await Promise.all([
         POService.getPurchaseOrders(
           filters,
           { page: pagination.page, pageSize: pagination.pageSize },
@@ -119,14 +135,16 @@ export const PurchaseOrdersContainer: React.FC<PurchaseOrdersContainerProps> = (
           {},
           { page: 1, pageSize: 1000 },
           isDemoMode
-        )
+        ),
+        POLockService.getLockedPOMap(
+          isDemoMode,
+          false,
+          initialPOs && initialPOs.length > 0 ? initialPOs : undefined
+        ).catch((lockErr) => {
+          console.warn('Error loading PO lock map:', lockErr);
+          return {};
+        })
       ]);
-
-      const currentPos = poResult.pos || [];
-      const lockMap = await POLockService.getLockedPOMap(isDemoMode, false, currentPos).catch((lockErr) => {
-        console.warn('Error loading PO lock map:', lockErr);
-        return {};
-      });
 
       setPos(poResult.pos);
       if (!filters.status || filters.status === 'all') {

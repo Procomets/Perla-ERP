@@ -11,6 +11,7 @@ import { Search, Filter, Plus, ArrowUp, ArrowDown, ArrowUpDown, Lock, Zap, Chevr
 import { POLockStatus, POLockService } from '../../../services/poLockService';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../../components/ui/TableMaximizeWrapper';
 import { useAuth } from '../../../context/AuthContext';
+import { useProgressiveSlice } from '../../../hooks/useProgressiveSlice';
 
 export type InwardSortField =
   | 'inwardNo'
@@ -433,6 +434,8 @@ export const InwardList: React.FC<InwardListProps> = ({
     });
   }, [filteredInwards, sortField, sortDirection]);
 
+  const visibleInwards = useProgressiveSlice(sortedInwards, { initialCount: 50, chunkSize: 180 });
+
   // Grand totals for sticky footer
   const inwardTotals = useMemo(() => {
     return sortedInwards.reduce(
@@ -532,11 +535,34 @@ export const InwardList: React.FC<InwardListProps> = ({
     return map;
   }, [vendors]);
 
-  // Compute PO stats for eligible Quick Inward cards
+  // Compute PO stats for eligible Quick Inward cards (O(N+M) Map indexed)
   const eligiblePoCards = useMemo(() => {
-    const postedInwards = inwards.filter(
-      (inw) => (inw.status || '').toLowerCase() === 'posted'
-    );
+    const inwardsById = new Map<string, InwardEntry[]>();
+    const inwardsByNum = new Map<string, InwardEntry[]>();
+
+    for (const inw of inwards) {
+      if ((inw.status || '').toLowerCase() !== 'posted') continue;
+      if (inw.poId) {
+        const list = inwardsById.get(inw.poId) || [];
+        list.push(inw);
+        inwardsById.set(inw.poId, list);
+      }
+      if (inw.id && inw.id !== inw.poId) {
+        const list = inwardsById.get(inw.id) || [];
+        list.push(inw);
+        inwardsById.set(inw.id, list);
+      }
+      if (inw.poNumber) {
+        const list = inwardsByNum.get(inw.poNumber) || [];
+        list.push(inw);
+        inwardsByNum.set(inw.poNumber, list);
+      }
+      if (inw.poNumberSnapshot && inw.poNumberSnapshot !== inw.poNumber) {
+        const list = inwardsByNum.get(inw.poNumberSnapshot) || [];
+        list.push(inw);
+        inwardsByNum.set(inw.poNumberSnapshot, list);
+      }
+    }
 
     return pos
       .filter((p) => {
@@ -547,11 +573,18 @@ export const InwardList: React.FC<InwardListProps> = ({
         const poId = po.id || po.poId;
         const poNumber = po.poNumber;
 
-        const matchingInwards = postedInwards.filter(
-          (inw) =>
-            (poId && (inw.poId === poId || inw.id === poId)) ||
-            (poNumber && (inw.poNumber === poNumber || inw.poNumberSnapshot === poNumber))
-        );
+        const matchingInwards = (() => {
+          const byId = (poId ? inwardsById.get(poId) : undefined) || [];
+          const byNum = (poNumber ? inwardsByNum.get(poNumber) : undefined) || [];
+          if (byId.length === 0) return byNum;
+          if (byNum.length === 0) return byId;
+          const merged = [...byId];
+          const seen = new Set(merged);
+          for (const item of byNum) {
+            if (!seen.has(item)) merged.push(item);
+          }
+          return merged;
+        })();
 
         const lines = po.colourLines || po.lines || [];
 
@@ -652,6 +685,8 @@ export const InwardList: React.FC<InwardListProps> = ({
       );
     });
   }, [eligiblePoCards, filters.searchQuery]);
+
+  const visiblePoCards = useProgressiveSlice(filteredPoCards, { initialCount: 24, chunkSize: 60 });
 
   const formatCardQtyStr = (pcs: number, kg: number, mtr: number = 0) => {
     const parts: string[] = [];
@@ -869,7 +904,7 @@ export const InwardList: React.FC<InwardListProps> = ({
             </Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filteredPoCards.map((stat) => {
+              {visiblePoCards.map((stat) => {
                 const {
                   po,
                   customerName,
@@ -1329,7 +1364,7 @@ export const InwardList: React.FC<InwardListProps> = ({
                         </td>
                       </tr>
                     ) : (
-                      sortedInwards.map((row) => {
+                      visibleInwards.map((row) => {
                         const q = getQuantitySummaries(row);
 
                         return (
@@ -1465,9 +1500,20 @@ export const InwardList: React.FC<InwardListProps> = ({
                                       </span>
                                     );
                                   }
-                                  const inwKey = row.inwardId || row.id;
-                                  const isDeletable = deletableInwardMap ? deletableInwardMap[inwKey] !== false : true;
-                                  if (!isDeletable) return null;
+                                  const isBlockedByOutward =
+                                    Boolean(row.inwardId && deletableInwardMap?.[row.inwardId] === false) ||
+                                    Boolean(row.id && deletableInwardMap?.[row.id] === false);
+                                  if (isBlockedByOutward) {
+                                    return (
+                                      <span
+                                        title="Cannot delete: Outward dispatch entry has already been made for this PO"
+                                        className="px-2 py-1 text-[11px] font-semibold text-slate-400 bg-slate-100 rounded cursor-not-allowed select-none inline-flex items-center gap-1"
+                                      >
+                                        <Lock className="w-2.5 h-2.5 text-slate-400" />
+                                        Delete
+                                      </span>
+                                    );
+                                  }
                                   return (
                                     <button
                                       onClick={() => setDeleteTargetInward(row)}

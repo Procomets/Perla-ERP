@@ -30,6 +30,7 @@ interface InwardDetailsProps {
   canManage: boolean;
   isProcessing: boolean;
   lockedPOMap?: Record<string, POLockStatus>;
+  outwardBlockReason?: string | null;
 }
 
 export const InwardDetails: React.FC<InwardDetailsProps> = ({
@@ -44,7 +45,8 @@ export const InwardDetails: React.FC<InwardDetailsProps> = ({
   onReverse,
   canManage,
   isProcessing,
-  lockedPOMap = {}
+  lockedPOMap = {},
+  outwardBlockReason = null
 }) => {
   const { isModuleEditLocked } = useAuth();
   const isEditLocked = isModuleEditLocked('inward');
@@ -170,13 +172,13 @@ export const InwardDetails: React.FC<InwardDetailsProps> = ({
           )}
 
           {inward.status === 'posted' && canManage && (
-            lockStatus ? (
+            lockStatus || outwardBlockReason ? (
               <Button
                 variant="outline"
                 size="sm"
                 disabled
                 icon={<Lock className="w-4 h-4 text-slate-400" />}
-                title={lockStatus.reason}
+                title={lockStatus?.reason || outwardBlockReason || 'Reverse locked'}
                 className="opacity-50 cursor-not-allowed text-slate-400 border-slate-200"
               >
                 Reverse Receipt
@@ -201,7 +203,11 @@ export const InwardDetails: React.FC<InwardDetailsProps> = ({
         <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-3 text-xs text-amber-900 font-medium shadow-2xs">
           <Lock className="w-4 h-4 text-amber-600 shrink-0" />
           <div>
-            <span className="font-bold block text-amber-950">Purchase Order Locked from Modification</span>
+            <span className="font-bold block text-amber-950">
+              {lockStatus.isFullyLocked
+                ? 'Purchase Order Locked from Modification'
+                : 'Invoiced Entry Locked from Modification'}
+            </span>
             <span className="text-amber-800">{lockStatus.reason}</span>
           </div>
         </div>

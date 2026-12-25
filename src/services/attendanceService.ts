@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { AttendanceRecord, AttendanceStatus } from '../types/attendance';
+import { queryCache } from '../utils/queryCache';
 
 export const ATTENDANCE_COLLECTION = 'attendance';
 
@@ -149,20 +150,30 @@ export function getCurrentTimeString(): string {
 }
 
 export class AttendanceService {
+  static getCachedMonth(monthYear: string, ttlMs: number = 45_000): AttendanceRecord[] | null {
+    return queryCache.getCachedSync<AttendanceRecord[]>(`attendance:month:${monthYear}`, ttlMs);
+  }
+
   /**
    * Fetch attendance records for a specific month (YYYY-MM)
    */
   static async getAttendanceForMonth(monthYear: string): Promise<AttendanceRecord[]> {
     try {
-      const q = query(
-        collection(db, ATTENDANCE_COLLECTION),
-        where('monthYear', '==', monthYear)
+      return await queryCache.getOrFetch(
+        `attendance:month:${monthYear}`,
+        async () => {
+          const q = query(
+            collection(db, ATTENDANCE_COLLECTION),
+            where('monthYear', '==', monthYear)
+          );
+          const querySnapshot = await getDocs(q);
+          return querySnapshot.docs.map((d) => ({
+            id: d.id,
+            ...d.data()
+          })) as AttendanceRecord[];
+        },
+        { ttlMs: 45_000 }
       );
-      const querySnapshot = await getDocs(q);
-      return querySnapshot.docs.map((d) => ({
-        id: d.id,
-        ...d.data()
-      })) as AttendanceRecord[];
     } catch (error) {
       console.warn('Failed to fetch attendance for month:', monthYear, error);
       return [];
@@ -177,16 +188,22 @@ export class AttendanceService {
     year: string
   ): Promise<AttendanceRecord[]> {
     try {
-      const q = query(
-        collection(db, ATTENDANCE_COLLECTION),
-        where('employeeId', '==', employeeId)
+      return await queryCache.getOrFetch(
+        `attendance:year:${employeeId}:${year}`,
+        async () => {
+          const q = query(
+            collection(db, ATTENDANCE_COLLECTION),
+            where('employeeId', '==', employeeId)
+          );
+          const querySnapshot = await getDocs(q);
+          const records = querySnapshot.docs.map((d) => ({
+            id: d.id,
+            ...d.data()
+          })) as AttendanceRecord[];
+          return records.filter((r) => r.date.startsWith(year));
+        },
+        { ttlMs: 45_000 }
       );
-      const querySnapshot = await getDocs(q);
-      const records = querySnapshot.docs.map((d) => ({
-        id: d.id,
-        ...d.data()
-      })) as AttendanceRecord[];
-      return records.filter((r) => r.date.startsWith(year));
     } catch (error) {
       console.warn('Failed to fetch yearly attendance for employee:', employeeId, error);
       return [];
@@ -230,6 +247,7 @@ export class AttendanceService {
 
     if (status === null && !extra?.timeIn && !extra?.timeOut) {
       await deleteDoc(docRef);
+      queryCache.invalidate('attendance:');
       return;
     }
 
@@ -247,6 +265,7 @@ export class AttendanceService {
     if (extra?.workingHours !== undefined) record.workingHours = extra.workingHours;
 
     await setDoc(docRef, record, { merge: true });
+    queryCache.invalidate('attendance:');
   }
 
   /**
@@ -271,6 +290,7 @@ export class AttendanceService {
     // If clearing everything
     if (data.status === null && !data.timeIn && !data.timeOut) {
       await deleteDoc(docRef);
+      queryCache.invalidate('attendance:');
       return {
         id: docId,
         employeeId,
@@ -306,6 +326,7 @@ export class AttendanceService {
     if (workingHours !== undefined) payload.workingHours = workingHours;
 
     await setDoc(docRef, payload, { merge: true });
+    queryCache.invalidate('attendance:');
 
     return {
       id: docId,

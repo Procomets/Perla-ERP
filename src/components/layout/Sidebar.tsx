@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
   FileText,
@@ -27,6 +27,7 @@ import {
   Wallet
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { preloadModuleChunk, preloadFrequentErpChunks } from '../../utils/modulePreloader';
 
 export interface NavItem {
   id: string;
@@ -50,6 +51,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile
 }) => {
   const { user, designation, isAdmin, canView, logout } = useAuth();
+
+  useEffect(() => {
+    preloadFrequentErpChunks();
+  }, []);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('perla_sidebar_collapsed') === 'true';
@@ -181,6 +186,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <button
                       key={item.id}
                       title={isCollapsed ? item.label : undefined}
+                      onMouseEnter={() => preloadModuleChunk(item.id)}
+                      onFocus={() => preloadModuleChunk(item.id)}
                       onClick={() => {
                         onSelectTab(item.id);
                         onCloseMobile?.();

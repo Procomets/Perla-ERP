@@ -58,12 +58,34 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
   const [selectedOutwardId, setSelectedOutwardId] = useState<string | null>(null);
   const [preselectedPoId, setPreselectedPoId] = useState<string | null>(null);
 
-  // Data States
-  const [outwards, setOutwards] = useState<OutwardEntry[]>(initialOutwards || []);
-  const [allPostedOutwards, setAllPostedOutwards] = useState<OutwardEntry[]>([]);
-  const [inwards, setInwards] = useState<InwardEntry[]>(initialInwards || []);
-  const [pos, setPos] = useState<PurchaseOrder[]>(initialPOs || []);
-  const [vendors, setVendors] = useState<Vendor[]>(initialVendors || []);
+  // Data States (hydrate synchronously from props or memory cache)
+  const [outwards, setOutwards] = useState<OutwardEntry[]>(() =>
+    initialOutwards && initialOutwards.length > 0
+      ? initialOutwards
+      : OutwardService.getCachedOutwardEntries() || []
+  );
+  const [allPostedOutwards, setAllPostedOutwards] = useState<OutwardEntry[]>(() => {
+    const src =
+      initialOutwards && initialOutwards.length > 0
+        ? initialOutwards
+        : OutwardService.getCachedOutwardEntries() || [];
+    return src.filter((o) => o.status === 'posted');
+  });
+  const [inwards, setInwards] = useState<InwardEntry[]>(() =>
+    initialInwards && initialInwards.length > 0
+      ? initialInwards
+      : InwardService.getCachedInwardEntries() || []
+  );
+  const [pos, setPos] = useState<PurchaseOrder[]>(() =>
+    initialPOs && initialPOs.length > 0
+      ? initialPOs
+      : POService.getCachedPOs() || []
+  );
+  const [vendors, setVendors] = useState<Vendor[]>(() =>
+    initialVendors && initialVendors.length > 0
+      ? initialVendors
+      : VendorService.getCachedVendors() || []
+  );
   const [pagination, setPagination] = useState<OutwardPagination>({
     page: 1,
     pageSize: 1000,
@@ -89,7 +111,11 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
     totalMetersAvailableToDispatch: 0
   });
 
-  const [loading, setLoading] = useState(!initialOutwards || initialOutwards.length === 0);
+  const [loading, setLoading] = useState(
+    () =>
+      (!initialOutwards || initialOutwards.length === 0) &&
+      !OutwardService.getCachedOutwardEntries()
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [lockedPOMap, setLockedPOMap] = useState<Record<string, POLockStatus>>({});
 
@@ -124,7 +150,7 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
           console.warn('Failed to load all posted outwards:', outwErr);
           return [];
         }),
-        POLockService.getLockedPOMap(isDemoMode).catch((lockErr) => {
+        POLockService.getLockedPOMap(isDemoMode, false).catch((lockErr) => {
           console.warn('Failed to load PO lock map:', lockErr);
           return {};
         })
@@ -182,6 +208,21 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
   useEffect(() => {
     loadData();
   }, [filters, pagination.page, isDemoMode]);
+
+  useEffect(() => {
+    const refreshLocks = () => {
+      POLockService.clearCache();
+      POLockService.getLockedPOMap(isDemoMode, true)
+        .then((lockMap) => setLockedPOMap(lockMap || {}))
+        .catch(() => {});
+    };
+    window.addEventListener('perla:invoices-updated', refreshLocks);
+    window.addEventListener('perla:approvals-updated', refreshLocks);
+    return () => {
+      window.removeEventListener('perla:invoices-updated', refreshLocks);
+      window.removeEventListener('perla:approvals-updated', refreshLocks);
+    };
+  }, [isDemoMode]);
 
   useEffect(() => {
     if (initialPOs && initialPOs.length > 0) {
@@ -343,7 +384,7 @@ export const OutwardContainer: React.FC<OutwardContainerProps> = ({
         if (selectedOutwardDetails.outward?.status === 'draft') {
           postedEntry = await OutwardService.postExistingDraft(selectedOutwardId, data, userMeta, isDemoMode);
         } else {
-          postedEntry = await OutwardService.updateDraftOutwardEntry(selectedOutwardId, data, userMeta, isDemoMode);
+          postedEntry = await OutwardService.updatePostedOutwardEntry(selectedOutwardId, data, userMeta, isDemoMode);
         }
       } else {
         postedEntry = await OutwardService.postOutwardEntry(data, userMeta, isDemoMode);

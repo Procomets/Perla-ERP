@@ -36,6 +36,9 @@ import { InwardService } from './inwardService';
 import { OutwardService } from './outwardService';
 import { InvoiceSettingsService } from './invoiceSettingsService';
 import { formatCurrency, round2 } from '../utils/formatters';
+import { queryCache } from '../utils/queryCache';
+import type { InwardEntry } from '../types/inward';
+import type { OutwardEntry } from '../types/outward';
 import {
   calculateLineAmount,
   calculateInvoiceTaxes,
@@ -47,13 +50,20 @@ import {
 
 const INVOICES_STORAGE_KEY = 'perla_invoices_data';
 const INVOICE_AUDIT_STORAGE_KEY = 'perla_invoice_audit_logs';
+const INVOICES_CACHE_KEY = 'invoices:live';
 
 const memoryStore: Record<string, string> = {};
+let memoryInvoicesCache: Invoice[] | null = null;
 
 function safeGetStorage(key: string): string | null {
+  if (memoryStore[key] !== undefined) {
+    return memoryStore[key];
+  }
   if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
     try {
-      return window.localStorage.getItem(key);
+      const val = window.localStorage.getItem(key);
+      if (val !== null) memoryStore[key] = val;
+      return val;
     } catch {
       return memoryStore[key] || null;
     }
@@ -63,34 +73,37 @@ function safeGetStorage(key: string): string | null {
 
 function safeSetStorage(key: string, value: string): void {
   memoryStore[key] = value;
-  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
-    try {
-      window.localStorage.setItem(key, value);
-      if (key === INVOICES_STORAGE_KEY) {
-        window.dispatchEvent(new CustomEvent('perla:invoices-updated'));
-      }
-    } catch {
-      // ignore
-    }
-  }
+  queryCache.scheduleStorageWrite(key, undefined, value);
 }
 
 function getLocalInvoices(): Invoice[] {
+  if (memoryInvoicesCache !== null) {
+    return memoryInvoicesCache;
+  }
   try {
     const raw = safeGetStorage(INVOICES_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        memoryInvoicesCache = parsed;
+        return parsed;
+      }
+    }
   } catch (e) {
     console.warn('Failed to parse local invoices:', e);
   }
   return [];
 }
 
+function syncLocalInvoices(invoices: Invoice[]): void {
+  memoryInvoicesCache = invoices;
+  queryCache.scheduleStorageWrite(INVOICES_STORAGE_KEY, invoices);
+}
+
 function saveLocalInvoices(invoices: Invoice[]): void {
-  try {
-    safeSetStorage(INVOICES_STORAGE_KEY, JSON.stringify(invoices));
-  } catch (e) {
-    console.warn('Failed to save local invoices:', e);
-  }
+  memoryInvoicesCache = invoices;
+  queryCache.invalidate('invoices:');
+  queryCache.scheduleStorageWrite(INVOICES_STORAGE_KEY, invoices);
 }
 
 function getLocalAuditLogs(): InvoiceAuditLog[] {
@@ -220,6 +233,40 @@ export class InvoiceService {
       }
     });
 
+    const inwardsById = new Map<string, InwardEntry[]>();
+    const inwardsByNum = new Map<string, InwardEntry[]>();
+    for (const inEntry of inwards) {
+      if (inEntry.status !== 'posted') continue;
+      if (inEntry.poId) {
+        const list = inwardsById.get(inEntry.poId) || [];
+        list.push(inEntry);
+        inwardsById.set(inEntry.poId, list);
+      }
+      const pNum = (inEntry.poNumberSnapshot || inEntry.poNumber || '').trim().toLowerCase();
+      if (pNum) {
+        const list = inwardsByNum.get(pNum) || [];
+        list.push(inEntry);
+        inwardsByNum.set(pNum, list);
+      }
+    }
+
+    const outwardsById = new Map<string, OutwardEntry[]>();
+    const outwardsByNum = new Map<string, OutwardEntry[]>();
+    for (const outEntry of outwards) {
+      if (outEntry.status !== 'posted') continue;
+      if (outEntry.poId) {
+        const list = outwardsById.get(outEntry.poId) || [];
+        list.push(outEntry);
+        outwardsById.set(outEntry.poId, list);
+      }
+      const pNum = (outEntry.poNumberSnapshot || outEntry.poNumber || '').trim().toLowerCase();
+      if (pNum) {
+        const list = outwardsByNum.get(pNum) || [];
+        list.push(outEntry);
+        outwardsByNum.set(pNum, list);
+      }
+    }
+
     const groups: InvoiceReadinessPOGroup[] = [];
 
     for (const po of pos) {
@@ -250,22 +297,32 @@ export class InvoiceService {
       const poKeyId = po.id || po.poId;
       const poKeyNum = (po.poNumber || '').trim().toLowerCase();
 
-      // Find matching posted inwards and outwards for this PO
-      const matchingInwards = inwards.filter(
-        (inEntry) =>
-          inEntry.status === 'posted' &&
-          (inEntry.poId === poKeyId ||
-            (inEntry.poNumberSnapshot && inEntry.poNumberSnapshot.trim().toLowerCase() === poKeyNum) ||
-            (inEntry.poNumber && inEntry.poNumber.trim().toLowerCase() === poKeyNum))
-      );
+      // Lookup matching posted inwards and outwards in O(1)
+      const matchingInwards = (() => {
+        const byId = (poKeyId ? inwardsById.get(poKeyId) : undefined) || [];
+        const byNum = (poKeyNum ? inwardsByNum.get(poKeyNum) : undefined) || [];
+        if (byId.length === 0) return byNum;
+        if (byNum.length === 0) return byId;
+        const merged = [...byId];
+        const seen = new Set(merged);
+        for (const item of byNum) {
+          if (!seen.has(item)) merged.push(item);
+        }
+        return merged;
+      })();
 
-      const matchingOutwards = outwards.filter(
-        (outEntry) =>
-          outEntry.status === 'posted' &&
-          (outEntry.poId === poKeyId ||
-            (outEntry.poNumberSnapshot && outEntry.poNumberSnapshot.trim().toLowerCase() === poKeyNum) ||
-            (outEntry.poNumber && outEntry.poNumber.trim().toLowerCase() === poKeyNum))
-      );
+      const matchingOutwards = (() => {
+        const byId = (poKeyId ? outwardsById.get(poKeyId) : undefined) || [];
+        const byNum = (poKeyNum ? outwardsByNum.get(poKeyNum) : undefined) || [];
+        if (byId.length === 0) return byNum;
+        if (byNum.length === 0) return byId;
+        const merged = [...byId];
+        const seen = new Set(merged);
+        for (const item of byNum) {
+          if (!seen.has(item)) merged.push(item);
+        }
+        return merged;
+      })();
 
       const poLines: InvoiceReadinessLine[] = [];
       const approvedLines: InvoiceReadinessLine[] = [];
@@ -1612,6 +1669,14 @@ export class InvoiceService {
     return finalizedInvoice;
   }
 
+  static getCachedInvoices(ttlMs: number = 45_000): Invoice[] | null {
+    return queryCache.getCachedSync<Invoice[]>(INVOICES_CACHE_KEY, ttlMs);
+  }
+
+  static clearCache(): void {
+    queryCache.invalidate('invoices:');
+  }
+
   /**
    * Retrieves invoices with filtering and pagination
    */
@@ -1624,30 +1689,33 @@ export class InvoiceService {
 
     if (!isDemo) {
       try {
-        let snap;
-        try {
-          const q = query(collection(db, 'invoices'), orderBy('createdAt', 'desc'));
-          snap = await getDocs(q);
-        } catch {
-          // If composite or orderBy query fails, query directly without ordering
-          snap = await getDocs(collection(db, 'invoices'));
-        }
+        list = await queryCache.getOrFetch(
+          INVOICES_CACHE_KEY,
+          async () => {
+            let snap;
+            try {
+              const q = query(collection(db, 'invoices'), orderBy('createdAt', 'desc'));
+              snap = await getDocs(q);
+            } catch {
+              snap = await getDocs(collection(db, 'invoices'));
+            }
 
-        // Always trust Firestore (even if empty = all records deleted).
-        // Overwrite local storage cache so stale deleted invoices are removed.
-        list = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            ...data,
-            id: d.id,
-            invoiceId: data.invoiceId || d.id
-          } as Invoice;
-        });
+            const fetched = snap.docs.map((d) => {
+              const data = d.data();
+              return {
+                ...data,
+                id: d.id,
+                invoiceId: data.invoiceId || d.id
+              } as Invoice;
+            });
 
-        // In-memory sort chronologically descending
-        list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-
-        saveLocalInvoices(list);
+            // In-memory sort chronologically descending
+            fetched.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+            syncLocalInvoices(fetched);
+            return fetched;
+          },
+          { ttlMs: 45_000 }
+        );
       } catch (err) {
         // Genuine network/permission error only
         console.warn('Firestore getInvoices error, falling back to local storage cache:', err);
@@ -1785,6 +1853,9 @@ export class InvoiceService {
     // Update local storage cache
     const current = getLocalInvoices().map((inv) => (inv.id === invoiceId ? updatedInvoice : inv));
     saveLocalInvoices(current);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('perla:invoices-updated'));
+    }
 
     // Record audit log
     const auditLog: InvoiceAuditLog = {
@@ -1933,6 +2004,9 @@ export class InvoiceService {
       existing.unshift(updatedInvoice);
     }
     saveLocalInvoices(existing);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('perla:invoices-updated'));
+    }
 
     // 3. Record audit log
     const auditLog: InvoiceAuditLog = {
@@ -2099,6 +2173,11 @@ export class InvoiceService {
                 : inv
             )
           );
+        } else {
+          queryCache.invalidate('invoices:');
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('perla:invoices-updated'));
         }
 
         return { paidAmount: nextPaid, paymentStatus, payments: nextPayments };

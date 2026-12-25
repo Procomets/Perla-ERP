@@ -55,10 +55,22 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
   const [selectedInwardId, setSelectedInwardId] = useState<string | null>(null);
   const [preselectedPoId, setPreselectedPoId] = useState<string | null>(null);
 
-  // Data States
-  const [inwards, setInwards] = useState<InwardEntry[]>(initialInwards || []);
-  const [pos, setPos] = useState<PurchaseOrder[]>(initialPOs || []);
-  const [vendors, setVendors] = useState<Vendor[]>(initialVendors || []);
+  // Data States (hydrate synchronously from props or memory cache)
+  const [inwards, setInwards] = useState<InwardEntry[]>(() =>
+    initialInwards && initialInwards.length > 0
+      ? initialInwards
+      : InwardService.getCachedInwardEntries() || []
+  );
+  const [pos, setPos] = useState<PurchaseOrder[]>(() =>
+    initialPOs && initialPOs.length > 0
+      ? initialPOs
+      : POService.getCachedPOs() || []
+  );
+  const [vendors, setVendors] = useState<Vendor[]>(() =>
+    initialVendors && initialVendors.length > 0
+      ? initialVendors
+      : VendorService.getCachedVendors() || []
+  );
   const [pagination, setPagination] = useState<InwardPagination>({
     page: 1,
     pageSize: 1000,
@@ -84,7 +96,11 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
     pendingInwardMeters: 0
   });
 
-  const [loading, setLoading] = useState(!initialInwards || initialInwards.length === 0);
+  const [loading, setLoading] = useState(
+    () =>
+      (!initialInwards || initialInwards.length === 0) &&
+      !InwardService.getCachedInwardEntries()
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [lockedPOMap, setLockedPOMap] = useState<Record<string, POLockStatus>>({});
 
@@ -99,8 +115,9 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
   const [reverseModalReason, setReverseModalReason] = useState('');
   const [reverseModalError, setReverseModalError] = useState<string | null>(null);
 
-  // Inward deletability map based on outward entry presence, timestamp and quantity
+  // Inward deletability map & PO outward counts based on outward entry presence
   const [deletableInwardMap, setDeletableInwardMap] = useState<Record<string, boolean>>({});
+  const [outwardCountByPo, setOutwardCountByPo] = useState<Record<string, number>>({});
 
   // Load Inward data, POs, and Vendors in parallel
   const loadData = async () => {
@@ -126,7 +143,7 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
             outwardCountByPo: {}
           };
         }),
-        POLockService.getLockedPOMap(isDemoMode).catch((lockErr) => {
+        POLockService.getLockedPOMap(isDemoMode, false).catch((lockErr) => {
           console.warn('Failed to load PO lock map:', lockErr);
           return {};
         })
@@ -137,6 +154,7 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
       setPos(poResult.pos || []);
       setVendors(vResult.vendors || []);
       setDeletableInwardMap(outwDeps.deletableInwardMap || {});
+      setOutwardCountByPo(outwDeps.outwardCountByPo || {});
       setLockedPOMap(lockMap || {});
 
       // Compute dashboard metrics directly in memory (eliminates redundant full database re-fetch)
@@ -180,6 +198,21 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
   useEffect(() => {
     loadData();
   }, [filters, pagination.page, isDemoMode]);
+
+  useEffect(() => {
+    const refreshLocks = () => {
+      POLockService.clearCache();
+      POLockService.getLockedPOMap(isDemoMode, true)
+        .then((lockMap) => setLockedPOMap(lockMap || {}))
+        .catch(() => {});
+    };
+    window.addEventListener('perla:invoices-updated', refreshLocks);
+    window.addEventListener('perla:approvals-updated', refreshLocks);
+    return () => {
+      window.removeEventListener('perla:invoices-updated', refreshLocks);
+      window.removeEventListener('perla:approvals-updated', refreshLocks);
+    };
+  }, [isDemoMode]);
 
   useEffect(() => {
     if (initialPOs && initialPOs.length > 0) {
@@ -647,13 +680,27 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
       )}
 
       {/* 4. Inward Details View */}
-      {currentView === 'details' && selectedInwardDetails.inward && (
+      {currentView === 'details' && selectedInwardDetails.inward && (() => {
+        const curInw = selectedInwardDetails.inward;
+        const curInwId = curInw.inwardId || curInw.id;
+        const curPoNumLower = (curInw.poNumberSnapshot || curInw.poNumber || '').trim().toLowerCase();
+        const hasOutwardBlock =
+          deletableInwardMap[curInwId] === false ||
+          deletableInwardMap[curInw.id] === false ||
+          (curInw.poId && (outwardCountByPo[curInw.poId] || 0) > 0) ||
+          (curPoNumLower && (outwardCountByPo[curPoNumLower] || 0) > 0);
+        return (
         <InwardDetails
-          inward={selectedInwardDetails.inward}
+          inward={curInw}
           auditLogs={selectedInwardDetails.logs}
           customerVendor={selectedCustomerVendor}
           subcontractorVendor={selectedSubcontractorVendor}
           lockedPOMap={lockedPOMap}
+          outwardBlockReason={
+            hasOutwardBlock
+              ? 'Cannot reverse or delete Inward Receipt: Outward dispatch entry(s) already exist for this PO.'
+              : null
+          }
           onBack={() => setCurrentView('list')}
           onPrint={() => setCurrentView('print')}
           onEditDraft={() => setCurrentView('edit')}
@@ -662,7 +709,8 @@ export const InwardContainer: React.FC<InwardContainerProps> = ({
           canManage={canManage}
           isProcessing={isSaving}
         />
-      )}
+        );
+      })()}
 
       {/* 5. Inward Delivery Note Print View */}
       {currentView === 'print' && selectedInwardDetails.inward && (

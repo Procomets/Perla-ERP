@@ -55,8 +55,12 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
 
   // Local state for live report ledger and invoices
   const [readinessGroups, setReadinessGroups] = useState<InvoiceReadinessPOGroup[]>([]);
-  const [invoicesList, setInvoicesList] = useState<Invoice[]>(propInvoices);
-  const [loadingReport, setLoadingReport] = useState<boolean>(true);
+  const [invoicesList, setInvoicesList] = useState<Invoice[]>(() =>
+    propInvoices && propInvoices.length > 0
+      ? propInvoices
+      : InvoiceService.getCachedInvoices() || []
+  );
+  const [loadingReport, setLoadingReport] = useState<boolean>(false);
   const [loadingInvoices, setLoadingInvoices] = useState<boolean>(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const pageSize = 15;
@@ -109,7 +113,9 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
   // Load Invoice Report readiness ledger across all active/invoiced POs
   const refreshReportData = useCallback(async () => {
     try {
-      setLoadingReport(true);
+      if (readinessGroups.length === 0) {
+        setLoadingReport(true);
+      }
       const groups = await InvoiceService.getInvoiceReadinessLedger(
         {
           companyId: filters.companyId,

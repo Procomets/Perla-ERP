@@ -32,6 +32,7 @@ import { NumberingSeriesService } from './numberingSeriesService';
 import { roundQty } from '../utils/formatters';
 import { cleanFirestoreData, VendorService } from './vendorService';
 import { POService } from './poService';
+import { queryCache } from '../utils/queryCache';
 
 // Seed initial mock inward entries for demonstration & seeding
 // Seed initial mock inward entries for demonstration & seeding
@@ -65,9 +66,13 @@ function getLocalOutwardsForInward(): any[] {
 }
 
 let memoryInwards: InwardEntry[] = [...initialMockInwardEntries];
+let memoryInwardsHydrated = false;
 let memoryAuditLogs: Record<string, InwardAuditLog[]> = { ...initialMockInwardAuditLogs };
 
 function getLocalInwards(): InwardEntry[] {
+  if (memoryInwardsHydrated) {
+    return memoryInwards;
+  }
   if (typeof localStorage !== 'undefined') {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (raw) {
@@ -78,8 +83,10 @@ function getLocalInwards(): InwardEntry[] {
           const cleaned = parsed.filter(
             (e) => !['inw-paramount-0001', 'inw-apex-0002', 'inw-101'].includes(e.id || e.inwardId)
           );
+          memoryInwards = cleaned;
+          memoryInwardsHydrated = true;
           if (cleaned.length !== parsed.length) {
-            saveLocalInwards(cleaned);
+            queryCache.scheduleStorageWrite(LOCAL_STORAGE_KEY, cleaned);
           }
           return cleaned;
         }
@@ -88,18 +95,21 @@ function getLocalInwards(): InwardEntry[] {
       }
     }
   }
+  memoryInwardsHydrated = true;
   return memoryInwards;
+}
+
+function syncLocalInwards(entries: InwardEntry[]) {
+  memoryInwards = entries;
+  memoryInwardsHydrated = true;
+  queryCache.scheduleStorageWrite(LOCAL_STORAGE_KEY, entries);
 }
 
 function saveLocalInwards(entries: InwardEntry[]) {
   memoryInwards = entries;
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(entries));
-    } catch (e) {
-      // ignore
-    }
-  }
+  memoryInwardsHydrated = true;
+  queryCache.invalidateMany(['inward:live', 'inward:deps:']);
+  queryCache.scheduleStorageWrite(LOCAL_STORAGE_KEY, entries);
 }
 
 function getLocalAuditLogs(): Record<string, InwardAuditLog[]> {
@@ -314,6 +324,18 @@ export class InwardService {
     poIdFilter?: string,
     isDemo: boolean = false
   ): Promise<InwardOutwardAnalysis> {
+    const cacheKey = `inward:deps:${isDemo ? 'demo' : 'live'}:${poIdFilter || 'all'}`;
+    return queryCache.getOrFetch(
+      cacheKey,
+      async () => this.computeInwardOutwardDependencies(poIdFilter, isDemo),
+      { ttlMs: 45_000 }
+    );
+  }
+
+  private static async computeInwardOutwardDependencies(
+    poIdFilter?: string,
+    isDemo: boolean = false
+  ): Promise<InwardOutwardAnalysis> {
     const deletableInwardMap: Record<string, boolean> = {};
     const inwardMinAllowedMap: Record<string, Record<string, number>> = {};
     const inwardConsumedByOutwardMap: Record<string, number> = {};
@@ -324,44 +346,25 @@ export class InwardService {
 
     if (!isDemo) {
       try {
-        const inwSnap = await getDocs(collection(db, 'inward_entries'));
-        inwSnap.forEach((d) => {
-          inwards.push({ id: d.id, ...d.data() } as InwardEntry);
-        });
-      } catch (e) {
-        inwards = [];
+        const [{ OutwardService }, inwRes] = await Promise.all([
+          import('./outwardService'),
+          this.getInwardEntries({}, { page: 1, pageSize: 5000 }, false)
+        ]);
+        const outRes = await OutwardService.getOutwardEntries({}, { page: 1, pageSize: 5000 }, false);
+        inwards = inwRes.inwards || [];
+        outwards = outRes.outwards || [];
+      } catch {
+        inwards = getLocalInwards();
+        outwards = getLocalOutwardsForInward();
       }
-
-      try {
-        const outSnap = await getDocs(collection(db, 'outward_entries'));
-        outSnap.forEach((d) => {
-          outwards.push({ id: d.id, ...d.data() });
-        });
-      } catch (e) {
-        outwards = [];
-      }
+    } else {
+      inwards = getLocalInwards();
+      outwards = getLocalOutwardsForInward();
     }
 
-    // Merge or fallback to local storage
-    const localInwards = getLocalInwards();
-    const existingInwIds = new Set(inwards.map((i) => i.inwardId || i.id));
-    for (const li of localInwards) {
-      if (!existingInwIds.has(li.inwardId || li.id)) {
-        inwards.push(li);
-      }
-    }
-
-    const localOutwards = getLocalOutwardsForInward();
-    const existingOutIds = new Set(outwards.map((o) => o.outwardId || o.id));
-    for (const lo of localOutwards) {
-      if (!existingOutIds.has(lo.outwardId || lo.id)) {
-        outwards.push(lo);
-      }
-    }
-
-    // Filter active/valid records: posted outwards and non-reversed inwards
+    // Filter active/valid records: all non-reversed/non-cancelled inwards & outwards (both posted and draft outwards lock PO inward deletion)
     const activeInwards = inwards.filter((i) => i.status !== 'reversed' && i.status !== 'cancelled');
-    const postedOutwards = outwards.filter((o) => o.status === 'posted');
+    const activeOutwards = outwards.filter((o) => o.status !== 'reversed' && o.status !== 'cancelled');
 
     // Helper: extract timestamp in ms from various possible formats
     const parseTime = (val: any): number => {
@@ -387,47 +390,61 @@ export class InwardService {
       return parseTime(outw.createdAt) || parseTime(outw.outwardDate) || 0;
     };
 
-    // Build PO groups
+    // Build PO groups (normalize keys by ID and case-insensitive PO number)
     const getCanonicalPoKey = (entry: any): string => {
       return (entry.poId || entry.poNumberSnapshot || entry.poNumber || '').trim();
     };
 
+    const addPoMapping = (bucket: Record<string, any[]>, entry: any) => {
+      const keys = new Set<string>();
+      const primary = getCanonicalPoKey(entry);
+      if (primary) keys.add(primary);
+      if (entry.poId) keys.add(String(entry.poId).trim());
+      if (entry.poNumberSnapshot) {
+        keys.add(String(entry.poNumberSnapshot).trim());
+        keys.add(String(entry.poNumberSnapshot).trim().toLowerCase());
+      }
+      if (entry.poNumber) {
+        keys.add(String(entry.poNumber).trim());
+        keys.add(String(entry.poNumber).trim().toLowerCase());
+      }
+      let sharedList: any[] | undefined;
+      for (const k of keys) {
+        if (bucket[k]) {
+          sharedList = bucket[k];
+          break;
+        }
+      }
+      if (!sharedList) sharedList = [];
+      if (!sharedList.includes(entry)) sharedList.push(entry);
+      for (const k of keys) {
+        bucket[k] = sharedList;
+      }
+    };
+
     const inwardsByPo: Record<string, InwardEntry[]> = {};
     for (const inw of activeInwards) {
-      const key = getCanonicalPoKey(inw);
-      if (!key) continue;
-      inwardsByPo[key] = inwardsByPo[key] || [];
-      inwardsByPo[key].push(inw);
-
-      if (inw.poNumberSnapshot && inw.poNumberSnapshot !== key) {
-        inwardsByPo[inw.poNumberSnapshot] = inwardsByPo[key];
-      }
-      if (inw.poId && inw.poId !== key) {
-        inwardsByPo[inw.poId] = inwardsByPo[key];
-      }
+      addPoMapping(inwardsByPo, inw);
     }
 
     const outwardsByPo: Record<string, any[]> = {};
-    for (const outw of postedOutwards) {
-      const key = getCanonicalPoKey(outw);
-      if (!key) continue;
-      outwardsByPo[key] = outwardsByPo[key] || [];
-      outwardsByPo[key].push(outw);
-
-      if (outw.poNumberSnapshot && outw.poNumberSnapshot !== key) {
-        outwardsByPo[outw.poNumberSnapshot] = outwardsByPo[key];
-      }
-      if (outw.poId && outw.poId !== key) {
-        outwardsByPo[outw.poId] = outwardsByPo[key];
-      }
+    for (const outw of activeOutwards) {
+      addPoMapping(outwardsByPo, outw);
     }
 
     const poKeys = new Set([...Object.keys(inwardsByPo), ...Object.keys(outwardsByPo)]);
+    const processedPoGroup = new Set<string>();
 
     for (const poKey of poKeys) {
-      if (poIdFilter && poKey !== poIdFilter) continue;
+      if (
+        poIdFilter &&
+        poKey !== poIdFilter &&
+        poKey.toLowerCase() !== poIdFilter.trim().toLowerCase()
+      ) {
+        continue;
+      }
 
-      // Unique inwards for this PO
+      // Unique inwards for this PO (plus matched by either poKey or PO number across mappings)
       const rawInwards = inwardsByPo[poKey] || [];
       const seenInw = new Set<string>();
       const poInwards = rawInwards.filter((i) => {
@@ -437,31 +454,61 @@ export class InwardService {
         return true;
       });
 
-      // Unique outwards for this PO
-      const rawOutwards = outwardsByPo[poKey] || [];
+      // Unique active outwards for this PO (merge from poId and poNumber aliases)
+      const candidateOutwArrays: any[][] = [];
+      if (outwardsByPo[poKey]) candidateOutwArrays.push(outwardsByPo[poKey]);
+      for (const i of poInwards) {
+        if (i.poId && outwardsByPo[i.poId]) candidateOutwArrays.push(outwardsByPo[i.poId]);
+        if (i.poNumberSnapshot && outwardsByPo[i.poNumberSnapshot.trim().toLowerCase()]) {
+          candidateOutwArrays.push(outwardsByPo[i.poNumberSnapshot.trim().toLowerCase()]);
+        }
+        if (i.poNumber && outwardsByPo[i.poNumber.trim().toLowerCase()]) {
+          candidateOutwArrays.push(outwardsByPo[i.poNumber.trim().toLowerCase()]);
+        }
+      }
       const seenOut = new Set<string>();
-      const poOutwards = rawOutwards.filter((o) => {
-        const id = o.outwardId || o.id;
-        if (!id || seenOut.has(id)) return false;
-        seenOut.add(id);
-        return true;
-      });
+      const poOutwards: any[] = [];
+      for (const arr of candidateOutwArrays) {
+        for (const o of arr) {
+          const id = o.outwardId || o.id;
+          if (!id || seenOut.has(id)) continue;
+          seenOut.add(id);
+          poOutwards.push(o);
+        }
+      }
+
+      const groupSig = poInwards.map((i) => i.inwardId || i.id).sort().join('|') + '::' + poOutwards.map((o) => o.outwardId || o.id).sort().join('|');
+      if (processedPoGroup.has(groupSig)) {
+        outwardCountByPo[poKey] = poOutwards.length;
+        continue;
+      }
+      processedPoGroup.add(groupSig);
 
       outwardCountByPo[poKey] = poOutwards.length;
+      for (const i of poInwards) {
+        if (i.poId) outwardCountByPo[i.poId] = poOutwards.length;
+        if (i.poNumberSnapshot) {
+          outwardCountByPo[i.poNumberSnapshot] = poOutwards.length;
+          outwardCountByPo[i.poNumberSnapshot.trim().toLowerCase()] = poOutwards.length;
+        }
+      }
 
-      // If no posted outwards exist for this PO, every inward can be safely deleted / edited down to 0
+      // If no active outwards exist for this PO, every inward can be safely deleted / edited down to 0
       if (poOutwards.length === 0) {
         for (const inw of poInwards) {
           const inwId = inw.inwardId || inw.id;
           deletableInwardMap[inwId] = true;
+          if (inw.id) deletableInwardMap[inw.id] = true;
           inwardConsumedByOutwardMap[inwId] = 0;
           inwardMinAllowedMap[inwId] = {};
+          if (inw.id) inwardMinAllowedMap[inw.id] = {};
         }
         continue;
       }
 
-      // Sort inwards and outwards chronologically ascending
-      const sortedInwards = [...poInwards].sort((a, b) => getInwardTime(a) - getInwardTime(b));
+      // Sort posted inwards & active outwards chronologically ascending for edit-minimum calculation
+      const postedInwardsForPo = poInwards.filter((i) => !i.status || i.status === 'posted');
+      const sortedInwards = [...postedInwardsForPo].sort((a, b) => getInwardTime(a) - getInwardTime(b));
       const sortedOutwards = [...poOutwards].sort((a, b) => getOutwardTime(a) - getOutwardTime(b));
 
       interface InwardSlot {
@@ -551,48 +598,46 @@ export class InwardService {
         }
       }
 
-      // Check each inward receipt for deletability and edit minimums
-      for (const inw of sortedInwards) {
+      // Check each inward receipt for edit minimums and lock deletion for ALL inwards of a PO once any outward exists
+      for (const inw of poInwards) {
         const inwId = inw.inwardId || inw.id;
         const consumed = inwardConsumedQty[inwId] || 0;
         inwardConsumedByOutwardMap[inwId] = consumed;
+        if (inw.id) inwardConsumedByOutwardMap[inw.id] = consumed;
 
-        let stockBalanceViolated = false;
         inwardMinAllowedMap[inwId] = inwardMinAllowedMap[inwId] || {};
 
-        for (const line of inw.lines || []) {
-          const poLineId = line.poLineId || line.lineId || '';
-          const colourKey = (line.colourNameSnapshot || line.colour || '').trim().toLowerCase();
-          const inwQty = Math.max(0, Number(line.receivedQty) || 0);
+        if (!inw.status || inw.status === 'posted') {
+          for (const line of inw.lines || []) {
+            const poLineId = line.poLineId || line.lineId || '';
+            const colourKey = (line.colourNameSnapshot || line.colour || '').trim().toLowerCase();
+            const inwQty = Math.max(0, Number(line.receivedQty) || 0);
 
-          const totInw = (poLineId && totalInwardPerLine[poLineId]) || (colourKey && totalInwardPerLine[`col_${colourKey}`]) || 0;
-          const totOutw = (poLineId && totalOutwardPerLine[poLineId]) || (colourKey && totalOutwardPerLine[`col_${colourKey}`]) || 0;
+            const totInw = (poLineId && totalInwardPerLine[poLineId]) || (colourKey && totalInwardPerLine[`col_${colourKey}`]) || 0;
+            const totOutw = (poLineId && totalOutwardPerLine[poLineId]) || (colourKey && totalOutwardPerLine[`col_${colourKey}`]) || 0;
 
-          const remainingInwWithoutThis = Math.max(0, totInw - inwQty);
-          if (totOutw > remainingInwWithoutThis) {
-            stockBalanceViolated = true;
-          }
+            const remainingInwWithoutThis = Math.max(0, roundQty(totInw - inwQty));
+            const minRequiredForBalance = Math.max(0, roundQty(totOutw - remainingInwWithoutThis));
+            const consumedForLine = (poLineId && inwardLineConsumedQty[inwId]?.[poLineId]) ||
+                                    (colourKey && inwardLineConsumedQty[inwId]?.[`col_${colourKey}`]) || 0;
+            const minAllowed = Math.max(consumedForLine, minRequiredForBalance);
 
-          const minRequiredForBalance = Math.max(0, totOutw - remainingInwWithoutThis);
-          const consumedForLine = (poLineId && inwardLineConsumedQty[inwId]?.[poLineId]) ||
-                                  (colourKey && inwardLineConsumedQty[inwId]?.[`col_${colourKey}`]) || 0;
-          const minAllowed = Math.max(consumedForLine, minRequiredForBalance);
-
-          if (poLineId) inwardMinAllowedMap[inwId][poLineId] = minAllowed;
-          if (colourKey) {
-            inwardMinAllowedMap[inwId][`col_${colourKey}`] = minAllowed;
-            inwardMinAllowedMap[inwId][colourKey] = minAllowed;
+            if (poLineId) inwardMinAllowedMap[inwId][poLineId] = minAllowed;
+            if (colourKey) {
+              inwardMinAllowedMap[inwId][`col_${colourKey}`] = minAllowed;
+              inwardMinAllowedMap[inwId][colourKey] = minAllowed;
+            }
           }
         }
 
-        // If some outward was entered in the PO and consumed from this inward entry,
-        // or if deleting it drops inward stock below outward dispatched:
-        // Do NOT show the delete option!
-        if (consumed > 0 || stockBalanceViolated) {
-          deletableInwardMap[inwId] = false;
-        } else {
-          deletableInwardMap[inwId] = true;
+        if (inw.id && inw.id !== inwId) {
+          inwardMinAllowedMap[inw.id] = inwardMinAllowedMap[inwId];
         }
+
+        // Strict business rule: Once ANY outward entry exists for a PO,
+        // no inward receipt for that PO can be deleted (prevents negative statement balances).
+        deletableInwardMap[inwId] = false;
+        if (inw.id) deletableInwardMap[inw.id] = false;
       }
     }
 
@@ -602,6 +647,14 @@ export class InwardService {
       inwardConsumedByOutwardMap,
       outwardCountByPo
     };
+  }
+
+  static getCachedInwardEntries(ttlMs: number = 45_000): InwardEntry[] | null {
+    return queryCache.getCachedSync<InwardEntry[]>('inward:live', ttlMs);
+  }
+
+  static clearCache(): void {
+    queryCache.invalidateMany(['inward:live', 'inward:deps:']);
   }
 
   /**
@@ -616,22 +669,29 @@ export class InwardService {
 
     if (!isDemo) {
       try {
-        const q = query(collection(db, 'inward_entries'), orderBy('inwardDate', 'desc'));
-        const snap = await getDocs(q);
+        allEntries = await queryCache.getOrFetch(
+          'inward:live',
+          async () => {
+            const q = query(collection(db, 'inward_entries'), orderBy('inwardDate', 'desc'));
+            const snap = await getDocs(q);
 
-        // Always trust Firestore result (even empty = all records deleted).
-        // Do NOT fall back to localStorage when Firestore succeeds — that would show stale deleted data.
-        allEntries = snap.docs.map((docSnap) => {
-          const data = docSnap.data();
-          const id = docSnap.id;
-          return {
-            ...data,
-            id,
-            inwardId: data.inwardId || id,
-            entryId: data.entryId || data.inwardNo || id
-          } as InwardEntry;
-        });
-        saveLocalInwards(allEntries); // Sync cache: overwrites with fresh Firestore data (or clears it if empty)
+            // Always trust Firestore result (even empty = all records deleted).
+            // Do NOT fall back to localStorage when Firestore succeeds — that would show stale deleted data.
+            const fetched = snap.docs.map((docSnap) => {
+              const data = docSnap.data();
+              const id = docSnap.id;
+              return {
+                ...data,
+                id,
+                inwardId: data.inwardId || id,
+                entryId: data.entryId || data.inwardNo || id
+              } as InwardEntry;
+            });
+            syncLocalInwards(fetched); // Sync cache non-blockingly without invalidating memory cache
+            return fetched;
+          },
+          { ttlMs: 45_000 }
+        );
       } catch (err) {
         // Only fall back to localStorage on a genuine network/permission error
         console.warn('Firestore fetch failed for inward_entries, falling back to local cache:', err);
@@ -1012,8 +1072,28 @@ export class InwardService {
       throw new Error(`Customer mismatch: Selected customer does not match the customer on Purchase Order ${po.poNumber}.`);
     }
 
-    // Generate permanent, collision-safe inward number
-    const inwardNo = await this.generateInwardNumber(inwardDate || customerDate, isDemo);
+    // If editing an existing inward receipt, preserve existing metadata & prevent dropping inward below outward
+    let existingInward: InwardEntry | null = null;
+    if (draftInwardId) {
+      const existingRes = await this.getInwardEntryById(draftInwardId, isDemo);
+      existingInward = existingRes.inward;
+
+      if (existingInward) {
+        const lockMap = await POLockService.getLockedPOMap(isDemo, true);
+        const lockStatus = POLockService.isLocked(existingInward, lockMap);
+        if (lockStatus) {
+          throw new Error(
+            `Cannot modify Inward Receipt ${existingInward.inwardNo || draftInwardId}: ${lockStatus.reason}`
+          );
+        }
+      }
+    }
+
+    // Generate permanent, collision-safe inward number ONLY for new/draft postings; preserve existing posted inwardNo
+    const inwardNo =
+      existingInward && existingInward.status === 'posted' && existingInward.inwardNo && existingInward.inwardNo !== 'INW/DRAFT'
+        ? existingInward.inwardNo
+        : await this.generateInwardNumber(inwardDate || customerDate, isDemo);
     const inwardId = draftInwardId || `inw_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     const now = new Date().toISOString();
 
@@ -1021,8 +1101,17 @@ export class InwardService {
       lines.map((l) => ({ ...l, receivedQty: l.receivedQty, currentReceiptQty: l.receivedQty }))
     );
 
-    // Over-receipt check against authoritative cumulative posted receipts
-    const cumulativeMap = await this.getCumulativePostedInwardMap(po.id, draftInwardId, isDemo, po.poNumber);
+    // Over-receipt check AND Outward-floor check against authoritative cumulative posted receipts
+    const [cumulativeMap, outwAnalysis] = await Promise.all([
+      this.getCumulativePostedInwardMap(po.id, draftInwardId, isDemo, po.poNumber),
+      draftInwardId
+        ? this.getInwardOutwardDependencies(po.id, isDemo).catch(() => null)
+        : Promise.resolve(null)
+    ]);
+    const editMinMap =
+      (draftInwardId && outwAnalysis?.inwardMinAllowedMap[draftInwardId]) ||
+      (existingInward?.id && outwAnalysis?.inwardMinAllowedMap[existingInward.id]) ||
+      {};
 
     const processedLines: InwardLine[] = lines.map((l, idx) => {
       const colourKey = (l.colourName || '').trim().toLowerCase();
@@ -1033,6 +1122,23 @@ export class InwardService {
       if (rec > remainingBefore) {
         throw new Error(
           `Over-receipt rejected for colour '${l.colourName}'. Remaining order quantity is ${remainingBefore} ${l.unit}, but attempted receipt is ${rec} ${l.unit}.`
+        );
+      }
+
+      const minRequired = roundQty(
+        Math.max(
+          0,
+          Number(
+            editMinMap[l.poLineId] ??
+              (colourKey ? editMinMap[`col_${colourKey}`] : 0) ??
+              (colourKey ? editMinMap[colourKey] : 0) ??
+              0
+          ) || 0
+        )
+      );
+      if (minRequired > 0 && rec < minRequired) {
+        throw new Error(
+          `Received quantity for colour '${l.colourName}' cannot be less than ${minRequired} ${l.unit} because outward dispatches already entered on PO ${po.poNumber} depend on this stock.`
         );
       }
 
@@ -1090,15 +1196,15 @@ export class InwardService {
       totalQtyByUnit: { piece: totals.piece, kg: totals.kg, meter: totals.meter },
       totalQuantity: totals.totalQuantity,
       remarks: remarks || '',
-      createdBy: user.uid,
-      createdByName: user.displayName || 'Authorized User',
-      createdAt: now,
+      createdBy: existingInward?.createdBy || user.uid,
+      createdByName: existingInward?.createdByName || user.displayName || 'Authorized User',
+      createdAt: existingInward?.createdAt || now,
       updatedBy: user.uid,
       updatedByName: user.displayName || 'Authorized User',
       updatedAt: now,
-      postedBy: user.uid,
-      postedByName: user.displayName || 'Authorized User',
-      postedAt: now,
+      postedBy: existingInward?.postedBy || user.uid,
+      postedByName: existingInward?.postedByName || user.displayName || 'Authorized User',
+      postedAt: existingInward?.postedAt || now,
       lines: processedLines,
       schemaVersion: 1
     };
@@ -1259,6 +1365,29 @@ export class InwardService {
       throw new Error(`Cannot reverse receipt with status '${inward.status}'. Only posted receipts can be reversed.`);
     }
 
+    // Safety verification 1: Check PO Statement/Invoice lock
+    const lockMap = await POLockService.getLockedPOMap(isDemo, true);
+    const lockStatus = POLockService.isLocked(inward, lockMap);
+    if (lockStatus) {
+      throw new Error(`Cannot reverse Inward Receipt ${inward.inwardNo || inwardId}: ${lockStatus.reason}`);
+    }
+
+    // Safety verification 2: Block reversing inward if any active outward entry exists for this PO
+    const poOutwards = await this.findActiveOutwardsForPO(
+      inward.poId,
+      inward.poNumberSnapshot || inward.poNumber,
+      isDemo
+    );
+    if (poOutwards.length > 0) {
+      const refs = poOutwards
+        .slice(0, 3)
+        .map((o) => o.outwardNo || o.ourDcNo || o.id)
+        .join(', ');
+      throw new Error(
+        `Cannot reverse Inward Receipt ${inward.inwardNo || inwardId}: Outward dispatch entry (${refs}${poOutwards.length > 3 ? `, +${poOutwards.length - 3} more` : ''}) already exists for PO ${inward.poNumberSnapshot || inward.poNumber || inward.poId}. Reverse or delete the Outward entry first.`
+      );
+    }
+
     const now = new Date().toISOString();
     const reversedInward: InwardEntry = {
       ...inward,
@@ -1361,6 +1490,70 @@ export class InwardService {
   }
 
   /**
+   * Direct lookup helper: finds all active (non-reversed, non-cancelled) Outward entries
+   * matching a PO by either poId or poNumber/poNumberSnapshot across Firestore & local cache.
+   */
+  static async findActiveOutwardsForPO(
+    poId?: string,
+    poNumber?: string,
+    isDemo: boolean = false
+  ): Promise<any[]> {
+    const cleanPoId = (poId || '').trim();
+    const cleanPoNum = (poNumber || '').trim().toLowerCase();
+    const found: any[] = [];
+    const seen = new Set<string>();
+
+    const collect = (o: any) => {
+      if (!o || o.status === 'reversed' || o.status === 'cancelled') return;
+      const oid = o.outwardId || o.id;
+      if (!oid || seen.has(oid)) return;
+      const oPoId = (o.poId || '').trim();
+      const oPoNum = (o.poNumberSnapshot || o.poNumber || '').trim().toLowerCase();
+      const idMatches = Boolean(cleanPoId && oPoId === cleanPoId);
+      const numMatches = Boolean(cleanPoNum && !cleanPoNum.includes('pending') && oPoNum === cleanPoNum);
+      if (idMatches || numMatches) {
+        seen.add(oid);
+        found.push(o);
+      }
+    };
+
+    if (!isDemo) {
+      try {
+        const queries: Promise<any>[] = [];
+        if (cleanPoId) {
+          queries.push(getDocs(query(collection(db, 'outward_entries'), where('poId', '==', cleanPoId))));
+        }
+        if (poNumber && !poNumber.includes('PENDING')) {
+          queries.push(
+            getDocs(query(collection(db, 'outward_entries'), where('poNumberSnapshot', '==', poNumber.trim())))
+          );
+          queries.push(
+            getDocs(query(collection(db, 'outward_entries'), where('poNumber', '==', poNumber.trim())))
+          );
+        }
+        const snaps = await Promise.all(queries);
+        snaps.forEach((snap) => {
+          snap.forEach((d: any) => collect({ id: d.id, ...d.data() }));
+        });
+      } catch (err) {
+        console.warn('Targeted outward query failed, scanning outward_entries fallback:', err);
+        try {
+          const allSnap = await getDocs(collection(db, 'outward_entries'));
+          allSnap.forEach((d) => collect({ id: d.id, ...d.data() }));
+        } catch {
+          // fall through to local storage
+        }
+      }
+    }
+
+    for (const lo of getLocalOutwardsForInward()) {
+      collect(lo);
+    }
+
+    return found;
+  }
+
+  /**
    * Delete an Inward Receipt (Admin Only)
    */
   static async deleteInwardReceipt(
@@ -1376,13 +1569,28 @@ export class InwardService {
     const poId = inward.poId;
 
     // Safety verification 1: Check if PO is locked due to statement approval / invoice
-    const lockMap = await POLockService.getLockedPOMap(isDemo);
+    const lockMap = await POLockService.getLockedPOMap(isDemo, true);
     const lockStatus = POLockService.isLocked(inward, lockMap);
     if (lockStatus) {
       throw new Error(`Cannot delete Inward Receipt ${inward.inwardNo || inwardId}: ${lockStatus.reason}`);
     }
 
-    // Safety verification 2: Prevent deleting inward if outward dispatches depend on it
+    // Safety verification 2: Block deleting inward if ANY active outward entry exists for this PO
+    const poOutwards = await this.findActiveOutwardsForPO(
+      poId,
+      inward.poNumberSnapshot || inward.poNumber,
+      isDemo
+    );
+    if (poOutwards.length > 0) {
+      const refs = poOutwards
+        .slice(0, 3)
+        .map((o) => o.outwardNo || o.ourDcNo || o.id)
+        .join(', ');
+      throw new Error(
+        `Cannot delete Inward Receipt ${inward.inwardNo || inwardId}: Outward dispatch entry (${refs}${poOutwards.length > 3 ? `, +${poOutwards.length - 3} more` : ''}) already exists for PO ${inward.poNumberSnapshot || inward.poNumber || poId}.`
+      );
+    }
+
     const analysis = await this.getInwardOutwardDependencies(poId, isDemo);
     const targetKey = inward.inwardId || inward.id || inwardId;
     if (analysis.deletableInwardMap[targetKey] === false || analysis.deletableInwardMap[inwardId] === false) {

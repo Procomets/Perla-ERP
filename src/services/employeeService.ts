@@ -14,8 +14,10 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../config/firebase';
 import { EmployeeMaster, EmployeeMasterFormData } from '../types/employee';
 import { NumberingSeriesService } from './numberingSeriesService';
+import { queryCache } from '../utils/queryCache';
 
 export const EMPLOYEE_COLLECTION = 'employeeMaster';
+const EMPLOYEES_CACHE_KEY = 'employees:all';
 
 // Helper to convert Firestore timestamp or date string to Date
 export const parseFirestoreDate = (val: any): Date => {
@@ -33,65 +35,76 @@ export const parseFirestoreDate = (val: any): Date => {
 };
 
 export class EmployeeService {
+  static getCachedEmployees(ttlMs: number = 120_000): EmployeeMaster[] | null {
+    return queryCache.getCachedSync<EmployeeMaster[]>(EMPLOYEES_CACHE_KEY, ttlMs);
+  }
+
   /**
    * Fetch all employees live from Firestore.
    * Returns empty array if no records exist in Firestore.
    */
   static async getEmployees(): Promise<EmployeeMaster[]> {
     try {
-      const q = query(collection(db, EMPLOYEE_COLLECTION), orderBy('employeeId', 'asc'));
-      const querySnapshot = await getDocs(q);
+      return await queryCache.getOrFetch(
+        EMPLOYEES_CACHE_KEY,
+        async () => {
+          const q = query(collection(db, EMPLOYEE_COLLECTION), orderBy('employeeId', 'asc'));
+          const querySnapshot = await getDocs(q);
 
-      if (!querySnapshot.empty) {
-        const fetched: EmployeeMaster[] = [];
-        querySnapshot.forEach((d) => {
-          const data = d.data();
-          fetched.push({
-            id: d.id,
-            employeeId: data.employeeId || '',
-            employeeCode: data.employeeCode || '',
-            fullName: data.fullName || '',
-            fatherName: data.fatherName || '',
-            dateOfBirth: data.dateOfBirth || '',
-            employeeType: data.employeeType || 'Monthly Salary',
-            employmentStatus: data.employmentStatus || 'Active',
-            gender: data.gender || 'Male',
-            mobileNumber: data.mobileNumber || '',
-            alternateMobile: data.alternateMobile || '',
-            email: data.email || '',
-            address: data.address || '',
-            state: data.state || '',
-            pincode: data.pincode || '',
-            bloodGroup: data.bloodGroup || '',
-            aadharNumber: data.aadharNumber || '',
-            panNumber: data.panNumber || '',
-            uanNumber: data.uanNumber || '',
-            esiNumber: data.esiNumber || '',
-            aadharPhotoUrl: data.aadharPhotoUrl || '',
-            personPhotoUrl: data.personPhotoUrl || '',
-            emergencyContactName: data.emergencyContactName || '',
-            emergencyContactNumber: data.emergencyContactNumber || '',
-            department: data.department || '',
-            designation: data.designation || '',
-            reportingManager: data.reportingManager || '',
-            shift: data.shift || '',
-            monthlyIncome: data.monthlyIncome || '',
-            dailyWages: data.dailyWages || '',
-            houseRentAllowance: data.houseRentAllowance || '',
-            specialAllowance: data.specialAllowance || '',
-            salaryAdvance: data.salaryAdvance || '',
-            dateOfJoining: data.dateOfJoining || '',
-            workLocation: data.workLocation || '',
-            accountNumber: data.accountNumber || '',
-            ifscCode: data.ifscCode || '',
-            bankBranch: data.bankBranch || '',
-            createdBy: data.createdBy || '',
-            createdAt: parseFirestoreDate(data.createdAt),
-            updatedAt: parseFirestoreDate(data.updatedAt)
-          });
-        });
-        return fetched;
-      }
+          if (!querySnapshot.empty) {
+            const fetched: EmployeeMaster[] = [];
+            querySnapshot.forEach((d) => {
+              const data = d.data();
+              fetched.push({
+                id: d.id,
+                employeeId: data.employeeId || '',
+                employeeCode: data.employeeCode || '',
+                fullName: data.fullName || '',
+                fatherName: data.fatherName || '',
+                dateOfBirth: data.dateOfBirth || '',
+                employeeType: data.employeeType || 'Monthly Salary',
+                employmentStatus: data.employmentStatus || 'Active',
+                gender: data.gender || 'Male',
+                mobileNumber: data.mobileNumber || '',
+                alternateMobile: data.alternateMobile || '',
+                email: data.email || '',
+                address: data.address || '',
+                state: data.state || '',
+                pincode: data.pincode || '',
+                bloodGroup: data.bloodGroup || '',
+                aadharNumber: data.aadharNumber || '',
+                panNumber: data.panNumber || '',
+                uanNumber: data.uanNumber || '',
+                esiNumber: data.esiNumber || '',
+                aadharPhotoUrl: data.aadharPhotoUrl || '',
+                personPhotoUrl: data.personPhotoUrl || '',
+                emergencyContactName: data.emergencyContactName || '',
+                emergencyContactNumber: data.emergencyContactNumber || '',
+                department: data.department || '',
+                designation: data.designation || '',
+                reportingManager: data.reportingManager || '',
+                shift: data.shift || '',
+                monthlyIncome: data.monthlyIncome || '',
+                dailyWages: data.dailyWages || '',
+                houseRentAllowance: data.houseRentAllowance || '',
+                specialAllowance: data.specialAllowance || '',
+                salaryAdvance: data.salaryAdvance || '',
+                dateOfJoining: data.dateOfJoining || '',
+                workLocation: data.workLocation || '',
+                accountNumber: data.accountNumber || '',
+                ifscCode: data.ifscCode || '',
+                bankBranch: data.bankBranch || '',
+                createdBy: data.createdBy || '',
+                createdAt: parseFirestoreDate(data.createdAt),
+                updatedAt: parseFirestoreDate(data.updatedAt)
+              });
+            });
+            return fetched;
+          }
+          return [];
+        },
+        { ttlMs: 120_000 }
+      );
     } catch (error) {
       console.warn('Could not read from Firestore employeeMaster collection:', error);
     }
@@ -156,6 +169,8 @@ export class EmployeeService {
       console.error('Failed to create employee in Firestore:', err);
     }
 
+    queryCache.invalidate('employees:');
+
     return {
       ...formData,
       id: docRef.id,
@@ -178,6 +193,7 @@ export class EmployeeService {
         ...formData,
         updatedAt: serverTimestamp()
       });
+      queryCache.invalidate('employees:');
     } catch (err) {
       console.error(`Failed to update employee ${id} in Firestore:`, err);
       throw err;
@@ -197,6 +213,7 @@ export class EmployeeService {
         employmentStatus: newStatus,
         updatedAt: serverTimestamp()
       });
+      queryCache.invalidate('employees:');
     } catch (err) {
       console.error(`Failed to toggle status for employee ${id}:`, err);
       throw err;
@@ -210,6 +227,7 @@ export class EmployeeService {
     const docRef = doc(db, EMPLOYEE_COLLECTION, id);
     try {
       await deleteDoc(docRef);
+      queryCache.invalidate('employees:');
     } catch (err) {
       console.error(`Failed to delete employee ${id} from Firestore:`, err);
       throw err;

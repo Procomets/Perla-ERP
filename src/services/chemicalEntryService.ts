@@ -32,8 +32,10 @@ import {
   getUnitConversionFactor
 } from '../utils/unitConversion';
 import { WarehouseService } from './warehouseService';
+import { queryCache } from '../utils/queryCache';
 
 const CHEMICAL_ENTRIES_CACHE_KEY = 'perla_chemical_entries_cache_v1';
+const CHEMICAL_QUERY_CACHE_KEY = 'chemical:entries';
 
 export class ChemicalEntryService {
   /**
@@ -169,14 +171,13 @@ export class ChemicalEntryService {
   /**
    * Safe local cache write
    */
+  private static syncCache(entries: ChemicalEntryRecord[]): void {
+    queryCache.scheduleStorageWrite(CHEMICAL_ENTRIES_CACHE_KEY, entries);
+  }
+
   private static setCache(entries: ChemicalEntryRecord[]): void {
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        localStorage.setItem(CHEMICAL_ENTRIES_CACHE_KEY, JSON.stringify(entries));
-      }
-    } catch (e) {
-      console.warn('Failed to set chemical entries cache', e);
-    }
+    queryCache.invalidate('chemical:');
+    queryCache.scheduleStorageWrite(CHEMICAL_ENTRIES_CACHE_KEY, entries);
   }
 
   /**
@@ -190,61 +191,66 @@ export class ChemicalEntryService {
 
     if (!isDemo) {
       try {
-        const q = query(collection(db, 'chemical_entries'), orderBy('date', 'desc'));
-        const snap = await getDocs(q);
-        if (!snap.empty) {
-          entries = snap.docs.map((d) => this.normalizeChemicalEntry(d.id, d.data()));
+        entries = await queryCache.getOrFetch(
+          CHEMICAL_QUERY_CACHE_KEY,
+          async () => {
+            const q = query(collection(db, 'chemical_entries'), orderBy('date', 'desc'));
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+              let fetched = snap.docs.map((d) => this.normalizeChemicalEntry(d.id, d.data()));
 
-          // Auto-repair any entries missing rate or totalAmount
-          const needsRepair = entries.some(
-            (e) => (Number(e.rate) || 0) <= 0 || (Number(e.totalAmount) || 0) <= 0
-          );
-          if (needsRepair) {
-            try {
-              const chemicals = await this.getChemicalItems();
-              const chemRateMap = new Map<string, number>();
-              chemicals.forEach((c) => {
-                const r = Number(c.defaultPurchaseRate || 0);
-                if (r > 0) {
-                  chemRateMap.set(c.id, r);
-                  if (c.itemId) chemRateMap.set(c.itemId, r);
-                  if (c.itemName) chemRateMap.set(c.itemName.toLowerCase(), r);
+              // Auto-repair any entries missing rate or totalAmount
+              const needsRepair = fetched.some(
+                (e) => (Number(e.rate) || 0) <= 0 || (Number(e.totalAmount) || 0) <= 0
+              );
+              if (needsRepair) {
+                try {
+                  const chemicals = await this.getChemicalItems();
+                  const chemRateMap = new Map<string, number>();
+                  chemicals.forEach((c) => {
+                    const r = Number(c.defaultPurchaseRate || 0);
+                    if (r > 0) {
+                      chemRateMap.set(c.id, r);
+                      if (c.itemId) chemRateMap.set(c.itemId, r);
+                      if (c.itemName) chemRateMap.set(c.itemName.toLowerCase(), r);
+                    }
+                  });
+
+                  fetched = fetched.map((entry) => {
+                    if ((Number(entry.rate) || 0) <= 0 || (Number(entry.totalAmount) || 0) <= 0) {
+                      const resolvedRate =
+                        chemRateMap.get(entry.itemId) ||
+                        chemRateMap.get((entry.chemicalName || '').toLowerCase()) ||
+                        0;
+                      if (resolvedRate > 0) {
+                        const newRate = resolvedRate;
+                        const newTotal = Math.round(Number(entry.quantity || 0) * newRate * 100) / 100;
+                        updateDoc(doc(db, 'chemical_entries', entry.id), {
+                          rate: newRate,
+                          totalAmount: newTotal
+                        }).catch((e) => console.warn('Repair entry rate failed:', e));
+
+                        return {
+                          ...entry,
+                          rate: newRate,
+                          totalAmount: newTotal
+                        };
+                      }
+                    }
+                    return entry;
+                  });
+                } catch (repairErr) {
+                  console.warn('Auto-repair entry rates encountered an issue:', repairErr);
                 }
-              });
+              }
 
-              entries = entries.map((entry) => {
-                if ((Number(entry.rate) || 0) <= 0 || (Number(entry.totalAmount) || 0) <= 0) {
-                  const resolvedRate =
-                    chemRateMap.get(entry.itemId) ||
-                    chemRateMap.get((entry.chemicalName || '').toLowerCase()) ||
-                    0;
-                  if (resolvedRate > 0) {
-                    const newRate = resolvedRate;
-                    const newTotal = Math.round(Number(entry.quantity || 0) * newRate * 100) / 100;
-                    // Persist repair to Firestore
-                    updateDoc(doc(db, 'chemical_entries', entry.id), {
-                      rate: newRate,
-                      totalAmount: newTotal
-                    }).catch((e) => console.warn('Repair entry rate failed:', e));
-
-                    return {
-                      ...entry,
-                      rate: newRate,
-                      totalAmount: newTotal
-                    };
-                  }
-                }
-                return entry;
-              });
-            } catch (repairErr) {
-              console.warn('Auto-repair entry rates encountered an issue:', repairErr);
+              this.syncCache(fetched);
+              return fetched;
             }
-          }
-
-          this.setCache(entries);
-        } else {
-          entries = this.getCache();
-        }
+            return this.getCache();
+          },
+          { ttlMs: 45_000 }
+        );
       } catch (err) {
         console.warn('Firestore fetch failed for chemical_entries, loading from local cache:', err);
         entries = this.getCache();

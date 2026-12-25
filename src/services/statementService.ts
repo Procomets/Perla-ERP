@@ -33,27 +33,42 @@ import { round2 } from '../utils/formatters';
 import { POService } from './poService';
 import { InwardService } from './inwardService';
 import { OutwardService } from './outwardService';
+import { queryCache } from '../utils/queryCache';
 
 const APPROVALS_STORAGE_KEY = 'perla_invoice_approvals';
+const APPROVALS_CACHE_KEY = 'approvals:live';
+let memoryApprovalsCache: InvoiceApprovalRecord[] | null = null;
 
 function getLocalApprovals(): InvoiceApprovalRecord[] {
+  if (memoryApprovalsCache !== null) {
+    return memoryApprovalsCache;
+  }
   try {
     const raw = localStorage.getItem(APPROVALS_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        memoryApprovalsCache = parsed;
+        return parsed;
+      }
+    }
   } catch (e) {
     console.warn('Failed to parse local approvals:', e);
   }
   return [];
 }
 
+function syncLocalApprovals(approvals: InvoiceApprovalRecord[]): void {
+  memoryApprovalsCache = approvals;
+  queryCache.scheduleStorageWrite(APPROVALS_STORAGE_KEY, approvals);
+}
+
 function saveLocalApprovals(approvals: InvoiceApprovalRecord[]): void {
-  try {
-    localStorage.setItem(APPROVALS_STORAGE_KEY, JSON.stringify(approvals));
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('perla:approvals-updated'));
-    }
-  } catch (e) {
-    console.warn('Failed to save local approvals:', e);
+  memoryApprovalsCache = approvals;
+  queryCache.invalidate('approvals:');
+  queryCache.scheduleStorageWrite(APPROVALS_STORAGE_KEY, approvals);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('perla:approvals-updated'));
   }
 }
 
@@ -328,27 +343,34 @@ export class StatementService {
 
     matchedPOs.forEach((po) => {
       const rawLines = po.colourLines || po.lines || [];
+      const poLineIdSet = new Set<string>(
+        rawLines.map((l) => l.id || l.lineId).filter(Boolean) as string[]
+      );
       rawLines.forEach((line) => {
         const lineId = line.id || line.lineId;
         const lineColourName = line.colourName || (line as any).colour || 'Standard';
 
-        // Calculate cumulative inward for this colour line
+        // Calculate cumulative inward for this colour line (prioritize exact line ID to prevent cross-line colour collision)
         let cumulativeInward = 0;
         inwardRows.forEach((inRow) => {
-          if (
-            inRow.poLineId === lineId ||
-            (inRow.poId === po.id && inRow.colour.toLowerCase() === lineColourName.toLowerCase())
+          if (inRow.poLineId && poLineIdSet.has(inRow.poLineId)) {
+            if (inRow.poLineId === lineId) cumulativeInward += inRow.qtyReceived;
+          } else if (
+            (inRow.poId === po.id || (inRow.poNumber && inRow.poNumber === po.poNumber)) &&
+            inRow.colour.toLowerCase() === lineColourName.toLowerCase()
           ) {
             cumulativeInward += inRow.qtyReceived;
           }
         });
 
-        // Calculate cumulative outward for this colour line
+        // Calculate cumulative outward for this colour line (prioritize exact line ID to prevent cross-line colour collision)
         let cumulativeOutward = 0;
         outwardRows.forEach((outRow) => {
-          if (
-            outRow.poLineId === lineId ||
-            (outRow.poId === po.id && outRow.colour.toLowerCase() === lineColourName.toLowerCase())
+          if (outRow.poLineId && poLineIdSet.has(outRow.poLineId)) {
+            if (outRow.poLineId === lineId) cumulativeOutward += outRow.qtyDispatched;
+          } else if (
+            (outRow.poId === po.id || (outRow.poNumber && outRow.poNumber === po.poNumber)) &&
+            outRow.colour.toLowerCase() === lineColourName.toLowerCase()
           ) {
             cumulativeOutward += outRow.qtyDispatched;
           }
@@ -791,28 +813,32 @@ export class StatementService {
   }
 
   /**
-   * Retrieves all Invoice Approvals from Firestore / LocalStorage
+   * Retrieves all Invoice Approvals from Firestore / LocalStorage (with memory cache)
    */
   static async getInvoiceApprovals(companyId?: string, isDemo: boolean = false): Promise<InvoiceApprovalRecord[]> {
     let list: InvoiceApprovalRecord[] = [];
 
     if (!isDemo) {
       try {
-        // Query without composite orderBy to eliminate index requirement failures in Firestore
-        const q = companyId
-          ? query(collection(db, 'invoice_approvals'), where('companyId', '==', companyId))
-          : collection(db, 'invoice_approvals');
-        const snap = await getDocs(q);
-        // Always trust Firestore (even if empty = all records deleted).
-        list = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            approvalId: data.approvalId || d.id,
-            ...data,
-            id: d.id
-          } as unknown as InvoiceApprovalRecord;
-        });
-        saveLocalApprovals(list);
+        list = await queryCache.getOrFetch(
+          APPROVALS_CACHE_KEY,
+          async () => {
+            // Query full collection once and filter companyId in memory so all modules share 1 read
+            const snap = await getDocs(collection(db, 'invoice_approvals'));
+            // Always trust Firestore (even if empty = all records deleted).
+            const fetched = snap.docs.map((d) => {
+              const data = d.data();
+              return {
+                approvalId: data.approvalId || d.id,
+                ...data,
+                id: d.id
+              } as unknown as InvoiceApprovalRecord;
+            });
+            syncLocalApprovals(fetched);
+            return fetched;
+          },
+          { ttlMs: 45_000 }
+        );
       } catch (e) {
         console.warn('Firestore getInvoiceApprovals error:', e);
         list = getLocalApprovals();
@@ -822,11 +848,13 @@ export class StatementService {
     }
 
     // Sort chronologically descending in memory
-    list.sort((a, b) => (b.approvedAt || b.createdAt || '').localeCompare(a.approvedAt || a.createdAt || ''));
+    const sorted = [...list].sort((a, b) =>
+      (b.approvedAt || b.createdAt || '').localeCompare(a.approvedAt || a.createdAt || '')
+    );
 
     // Deduplicate approvals by approvalId so multiple incremental invoices on the same PO colour line are preserved
     const dedupedMap = new Map<string, InvoiceApprovalRecord>();
-    for (const app of list) {
+    for (const app of sorted) {
       const appKey = app.approvalId || (app as any).id || `${app.poColourLineId}_${app.createdAt}`;
       const existing = dedupedMap.get(appKey);
       if (!existing) {

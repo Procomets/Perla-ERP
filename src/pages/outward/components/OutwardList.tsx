@@ -14,6 +14,7 @@ import { DeliveryChallanPdfService } from '../../../services/deliveryChallanPdfS
 import { JoinedDcModal } from './JoinedDcModal';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../../components/ui/TableMaximizeWrapper';
 import { useAuth } from '../../../context/AuthContext';
+import { useProgressiveSlice } from '../../../hooks/useProgressiveSlice';
 
 export type OutwardSortField =
   | 'outwardNo'
@@ -510,6 +511,8 @@ export const OutwardList: React.FC<OutwardListProps> = ({
     });
   }, [filteredOutwards, sortField, sortDirection]);
 
+  const visibleOutwards = useProgressiveSlice(sortedOutwards, { initialCount: 45, chunkSize: 160 });
+
   // Grand totals for sticky footer
   const outwardTotals = useMemo(() => {
     return sortedOutwards.reduce(
@@ -652,10 +655,51 @@ export const OutwardList: React.FC<OutwardListProps> = ({
     return list;
   }, [pos, inwards]);
 
-  // Compute PO stats for eligible Outward cards
+  // Compute PO stats for eligible Outward cards (O(N+M) Map indexed)
   const eligiblePoCards = useMemo(() => {
-    const postedInwards = (inwards || []).filter((inw) => (inw.status || '').toLowerCase() === 'posted');
-    const postedOutwards = (outwards || []).filter((outw) => (outw.status || '').toLowerCase() === 'posted');
+    const inwardsById = new Map<string, InwardEntry[]>();
+    const inwardsByNum = new Map<string, InwardEntry[]>();
+    for (const inw of inwards || []) {
+      if ((inw.status || '').toLowerCase() !== 'posted') continue;
+      if (inw.poId) {
+        const list = inwardsById.get(inw.poId) || [];
+        list.push(inw);
+        inwardsById.set(inw.poId, list);
+      }
+      if (inw.id && inw.id !== inw.poId) {
+        const list = inwardsById.get(inw.id) || [];
+        list.push(inw);
+        inwardsById.set(inw.id, list);
+      }
+      const n = (inw.poNumber || inw.poNumberSnapshot || '').trim().toLowerCase();
+      if (n) {
+        const list = inwardsByNum.get(n) || [];
+        list.push(inw);
+        inwardsByNum.set(n, list);
+      }
+    }
+
+    const outwardsById = new Map<string, OutwardEntry[]>();
+    const outwardsByNum = new Map<string, OutwardEntry[]>();
+    for (const outw of outwards || []) {
+      if ((outw.status || '').toLowerCase() !== 'posted') continue;
+      if (outw.poId) {
+        const list = outwardsById.get(outw.poId) || [];
+        list.push(outw);
+        outwardsById.set(outw.poId, list);
+      }
+      if (outw.id && outw.id !== outw.poId) {
+        const list = outwardsById.get(outw.id) || [];
+        list.push(outw);
+        outwardsById.set(outw.id, list);
+      }
+      const n = (outw.poNumber || outw.poNumberSnapshot || '').trim().toLowerCase();
+      if (n) {
+        const list = outwardsByNum.get(n) || [];
+        list.push(outw);
+        outwardsByNum.set(n, list);
+      }
+    }
 
     return allPosWithInwardSources
       .filter((p) => {
@@ -666,17 +710,31 @@ export const OutwardList: React.FC<OutwardListProps> = ({
         const poId = po.id || po.poId;
         const poNumber = (po.poNumber || '').trim().toLowerCase();
 
-        const matchingInwards = postedInwards.filter(
-          (inw) =>
-            (poId && (inw.poId === poId || inw.id === poId)) ||
-            (poNumber && (inw.poNumber || inw.poNumberSnapshot || '').trim().toLowerCase() === poNumber)
-        );
+        const matchingInwards = (() => {
+          const byId = (poId ? inwardsById.get(poId) : undefined) || [];
+          const byNum = (poNumber ? inwardsByNum.get(poNumber) : undefined) || [];
+          if (byId.length === 0) return byNum;
+          if (byNum.length === 0) return byId;
+          const merged = [...byId];
+          const seen = new Set(merged);
+          for (const item of byNum) {
+            if (!seen.has(item)) merged.push(item);
+          }
+          return merged;
+        })();
 
-        const matchingOutwards = postedOutwards.filter(
-          (outw) =>
-            (poId && (outw.poId === poId || outw.id === poId)) ||
-            (poNumber && (outw.poNumber || outw.poNumberSnapshot || '').trim().toLowerCase() === poNumber)
-        );
+        const matchingOutwards = (() => {
+          const byId = (poId ? outwardsById.get(poId) : undefined) || [];
+          const byNum = (poNumber ? outwardsByNum.get(poNumber) : undefined) || [];
+          if (byId.length === 0) return byNum;
+          if (byNum.length === 0) return byId;
+          const merged = [...byId];
+          const seen = new Set(merged);
+          for (const item of byNum) {
+            if (!seen.has(item)) merged.push(item);
+          }
+          return merged;
+        })();
 
         const poLines = po.colourLines || po.lines || [];
         let orderedPieces = 0;
@@ -799,6 +857,8 @@ export const OutwardList: React.FC<OutwardListProps> = ({
       );
     });
   }, [eligiblePoCards, filters.searchQuery]);
+
+  const visiblePoCards = useProgressiveSlice(filteredPoCards, { initialCount: 24, chunkSize: 60 });
 
   const formatCardQtyStr = (pcs: number, kg: number, mtr: number = 0) => {
     const parts: string[] = [];
@@ -1099,7 +1159,7 @@ export const OutwardList: React.FC<OutwardListProps> = ({
             </Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filteredPoCards.map((stat) => {
+              {visiblePoCards.map((stat) => {
                 const {
                   po,
                   customerName,
@@ -1589,7 +1649,7 @@ export const OutwardList: React.FC<OutwardListProps> = ({
                           </td>
                         </tr>
                       ) : (
-                        sortedOutwards.map((row) => {
+                        visibleOutwards.map((row) => {
                           const rowId = row.outwardId || row.id;
                           const q = getQuantitySummaries(row);
                           const isSelected = selectedOutwardIds.includes(rowId);

@@ -18,8 +18,8 @@ export const VendorMasterContainer: React.FC = () => {
   const [currentView, setCurrentView] = useState<'list' | 'add' | 'edit' | 'details'>('list');
   const [selectedVendorId, setSelectedVendorId] = useState<string | null>(null);
 
-  // Data & Pagination State
-  const [vendors, setVendors] = useState<Vendor[]>([]);
+  // Data & Pagination State (hydrate immediately from memory cache)
+  const [vendors, setVendors] = useState<Vendor[]>(() => VendorService.getCachedVendors() || []);
   const [pagination, setPagination] = useState<VendorPagination>({
     page: 1,
     pageSize: 1000,
@@ -39,11 +39,13 @@ export const VendorMasterContainer: React.FC = () => {
   });
 
   const [parentCompanies, setParentCompanies] = useState<string[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(() => !VendorService.getCachedVendors());
 
   // Load vendors list
   const loadData = async () => {
-    setLoading(true);
+    if (vendors.length === 0) {
+      setLoading(true);
+    }
     try {
       const vendorsResult = await VendorService.getVendors(
         filters,

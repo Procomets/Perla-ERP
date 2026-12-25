@@ -18,8 +18,10 @@ import {
   VehicleFuelType
 } from '../types/vehicle';
 import { NumberingSeriesService } from './numberingSeriesService';
+import { queryCache } from '../utils/queryCache';
 
 const VEHICLE_DAILY_CACHE_KEY = 'perla_vehicle_daily_entries_cache_v2';
+const VEHICLE_QUERY_CACHE_KEY = 'vehicle:entries';
 
 export const DEFAULT_FUEL_RATES: Record<VehicleFuelType, number> = {
   Diesel: 92.0,
@@ -240,14 +242,13 @@ export class VehicleMonitoringService {
     return [];
   }
 
+  private static syncCache(records: VehicleDailyEntry[]): void {
+    queryCache.scheduleStorageWrite(VEHICLE_DAILY_CACHE_KEY, records);
+  }
+
   static setCache(records: VehicleDailyEntry[]): void {
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        localStorage.setItem(VEHICLE_DAILY_CACHE_KEY, JSON.stringify(records));
-      }
-    } catch (e) {
-      console.warn('Failed to write vehicle daily entries cache:', e);
-    }
+    queryCache.invalidate('vehicle:');
+    queryCache.scheduleStorageWrite(VEHICLE_DAILY_CACHE_KEY, records);
   }
 
   /**
@@ -258,30 +259,35 @@ export class VehicleMonitoringService {
     let entries: VehicleDailyEntry[] = [];
 
     try {
-      let snap = await getDocs(collection(db, 'vehicle_daily_entries'));
-      if (snap.empty) {
-        // Fallback check in case the user named collection differently
-        try {
-          const altSnap = await getDocs(collection(db, 'daily_expense_vehicle_monitor'));
-          if (!altSnap.empty) {
-            snap = altSnap;
+      entries = await queryCache.getOrFetch(
+        VEHICLE_QUERY_CACHE_KEY,
+        async () => {
+          let snap = await getDocs(collection(db, 'vehicle_daily_entries'));
+          if (snap.empty) {
+            try {
+              const altSnap = await getDocs(collection(db, 'daily_expense_vehicle_monitor'));
+              if (!altSnap.empty) {
+                snap = altSnap;
+              }
+            } catch {
+              // ignore fallback error
+            }
           }
-        } catch {
-          // ignore fallback error
-        }
-      }
 
-      if (!snap.empty) {
-        entries = snap.docs.map((d) => this.normalizeEntry(d.id, d.data()));
-        entries.sort(
-          (a, b) =>
-            (b.tripDate || b.date || '').localeCompare(a.tripDate || a.date || '') ||
-            (b.createdAt || '').localeCompare(a.createdAt || '')
-        );
-        this.setCache(entries);
-      } else {
-        entries = this.getCache();
-      }
+          if (!snap.empty) {
+            const list = snap.docs.map((d) => this.normalizeEntry(d.id, d.data()));
+            list.sort(
+              (a, b) =>
+                (b.tripDate || b.date || '').localeCompare(a.tripDate || a.date || '') ||
+                (b.createdAt || '').localeCompare(a.createdAt || '')
+            );
+            this.syncCache(list);
+            return list;
+          }
+          return this.getCache();
+        },
+        { ttlMs: 45_000 }
+      );
     } catch (err) {
       console.warn('Firestore fetch failed for vehicle_daily_entries, using cache:', err);
       entries = this.getCache();

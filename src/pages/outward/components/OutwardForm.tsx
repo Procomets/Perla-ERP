@@ -8,6 +8,7 @@ import { Input } from '../../../components/ui/Input';
 import { DriverSelectField } from '../../../components/ui/DriverSelectField';
 import { formatDate, roundQty } from '../../../utils/formatters';
 import { OutwardService } from '../../../services/outwardService';
+import { useAuth } from '../../../context/AuthContext';
 import { VehicleService } from '../../../services/vehicleService';
 import { VehicleRecord } from '../../../types/vehicle';
 import { SearchableSelect, SelectOption, SelectOptionGroup } from '../../inward/components/SearchableSelect';
@@ -50,6 +51,7 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
   onCancel,
   isSaving
 }) => {
+  const { isDemoMode } = useAuth();
   // Active posted outwards list (passed via prop or loaded dynamically)
   const [activeOutwards, setActiveOutwards] = useState<OutwardEntry[]>(outwards);
 
@@ -57,13 +59,13 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
     if (outwards && outwards.length > 0) {
       setActiveOutwards(outwards);
     } else {
-      OutwardService.getAllPostedOutwards()
+      OutwardService.getAllPostedOutwards(isDemoMode)
         .then((list) => {
           if (list && list.length > 0) setActiveOutwards(list);
         })
         .catch((e) => console.warn('Could not load posted outwards:', e));
     }
-  }, [outwards]);
+  }, [outwards, isDemoMode]);
 
   // Combined list of POs: includes all POs from props plus any POs referenced in posted inward receipts
   const allPosWithInwardSources = useMemo(() => {
@@ -606,7 +608,11 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
     let isMounted = true;
     setIsLoadingBalances(true);
 
-    OutwardService.getOutwardBalances(selectedPoId, initialOutward?.id)
+    OutwardService.getOutwardBalances(
+      selectedPoId,
+      initialOutward?.outwardId || initialOutward?.id,
+      isDemoMode
+    )
       .then((res) => {
         if (!isMounted) return;
         setBalances(res);
@@ -630,7 +636,7 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [selectedPoId, initialOutward]);
+  }, [selectedPoId, initialOutward, isDemoMode]);
 
   // Customer dropdown groups
   const customerOptionGroups: SelectOptionGroup[] = useMemo(() => {
@@ -875,19 +881,27 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
     }
 
     if (activePo) {
-      const hasPositive = (activePo.lines || []).some((l) => (Number(dispatchQtyMap[l.lineId]) || 0) > 0);
+      if (isLoadingBalances) {
+        errors.push('Still loading authoritative inward balances. Please wait a moment and try again.');
+      }
+
+      const poLines = (activePo.colourLines && activePo.lines && activePo.colourLines.length >= activePo.lines.length)
+        ? activePo.colourLines
+        : (activePo.lines || activePo.colourLines || []);
+      const hasPositive = poLines.some((l) => (Number(dispatchQtyMap[l.lineId || (l as any).id]) || 0) > 0);
       if (!hasPositive) {
         errors.push('At least one colour line must have a dispatch quantity greater than 0 before posting.');
       }
 
       // Rule: Cannot exceed available inward balance
       if (balances) {
-        for (const poLine of activePo.lines || []) {
-          const lineBal = balances.lines[poLine.lineId];
+        for (const poLine of poLines) {
+          const lid = poLine.lineId || (poLine as any).id;
+          const lineBal = balances.lines[lid];
           const cumInw = roundQty(lineBal ? lineBal.cumulativeInwardQty : 0);
           const prevOut = roundQty(lineBal ? lineBal.cumulativeOutwardQty : 0);
           const avail = Math.max(0, roundQty(cumInw - prevOut));
-          const disp = roundQty(Number(dispatchQtyMap[poLine.lineId]) || 0);
+          const disp = roundQty(Number(dispatchQtyMap[lid]) || 0);
           if (disp > avail) {
             errors.push(
               `Cannot dispatch ${disp} ${poLine.unit || 'piece'} for "${poLine.colourName}". Available received balance is only ${avail} ${poLine.unit || 'piece'}.`
@@ -1450,6 +1464,7 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
           onClick={handlePostClick}
           icon={<CheckCircle2 className="w-4 h-4" />}
           loading={isSaving}
+          disabled={isSaving || isLoadingBalances}
           loadingText="Posting Dispatch..."
           className="bg-black hover:bg-slate-900 text-white border-black text-xs font-semibold shadow-xs cursor-pointer"
         >

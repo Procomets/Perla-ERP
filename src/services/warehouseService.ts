@@ -23,6 +23,7 @@ import {
   TransactionFilterOptions
 } from '../types/warehouse';
 import { ItemService } from './itemService';
+import { queryCache } from '../utils/queryCache';
 import {
   computePurchaseAverageRate,
   convertQuantity,
@@ -92,6 +93,7 @@ function safeRemoveStorage(key: string): void {
 
 export class WarehouseService {
   static clearStockCache(): void {
+    queryCache.invalidate('warehouse:');
     safeRemoveStorage(WAREHOUSE_STOCK_KEY);
     safeRemoveStorage(TRANSACTIONS_KEY);
   }
@@ -102,141 +104,146 @@ export class WarehouseService {
     let stockList: WarehouseItemStock[] = [];
 
     try {
-      // 1. Fetch master items directly from Firestore items collection
-      const itemsSnap = await getDocs(collection(db, 'items'));
-      const items: any[] = [];
-      if (!itemsSnap.empty) {
-        itemsSnap.docs.forEach((d) => {
-          const data = d.data();
-          const docId = d.id;
-          const rawName = (data.itemName || data.name || '').trim();
-          const rawCode = (data.itemCode || data.code || '').trim();
-          const rawUnit = (data.baseUnit || data.unit || 'kg').trim();
-          const status = data.status || (data.active === false ? 'inactive' : 'active');
+      stockList = await queryCache.getOrFetch(
+        'warehouse:stock',
+        async () => {
+          // 1. Fetch master items directly from Firestore items collection
+          const itemsSnap = await getDocs(collection(db, 'items'));
+          const items: any[] = [];
+          if (!itemsSnap.empty) {
+            itemsSnap.docs.forEach((d) => {
+              const data = d.data();
+              const docId = d.id;
+              const rawName = (data.itemName || data.name || '').trim();
+              const rawCode = (data.itemCode || data.code || '').trim();
+              const rawUnit = (data.baseUnit || data.unit || 'kg').trim();
+              const status = data.status || (data.active === false ? 'inactive' : 'active');
 
-          const isDummy =
-            DUMMY_IDS.includes(docId) ||
-            DUMMY_IDS.includes(data.itemId) ||
-            docId.startsWith('itm-') ||
-            docId.startsWith('item-chm-') ||
-            docId.startsWith('item-fwd-') ||
-            docId.startsWith('item-raw-');
+              const isDummy =
+                DUMMY_IDS.includes(docId) ||
+                DUMMY_IDS.includes(data.itemId) ||
+                docId.startsWith('itm-') ||
+                docId.startsWith('item-chm-') ||
+                docId.startsWith('item-fwd-') ||
+                docId.startsWith('item-raw-');
 
-          if (isDummy) {
-            return;
-          }
+              if (isDummy) {
+                return;
+              }
 
-          // Only keep valid active items with a name and code from Item Master
-          if (rawName && rawCode && status === 'active') {
-            items.push({
-              ...data,
-              id: docId,
-              itemId: data.itemId || docId,
-              itemCode: rawCode,
-              itemName: rawName,
-              baseUnit: rawUnit,
-              status: 'active'
+              // Only keep valid active items with a name and code from Item Master
+              if (rawName && rawCode && status === 'active') {
+                items.push({
+                  ...data,
+                  id: docId,
+                  itemId: data.itemId || docId,
+                  itemCode: rawCode,
+                  itemName: rawName,
+                  baseUnit: rawUnit,
+                  status: 'active'
+                });
+              }
             });
           }
-        });
-      }
 
-      // If itemsSnap was empty, fallback to ItemService
-      if (items.length === 0) {
-        const itemRes = await ItemService.getItems({ status: 'active' }, { page: 1, pageSize: 500 });
-        (itemRes.items || []).forEach((it) => {
-          const rawName = (it.itemName || (it as any).name || '').trim();
-          const rawCode = (it.itemCode || (it as any).code || '').trim();
-          const isDummy = DUMMY_IDS.includes(it.id) || it.id.startsWith('itm-');
-          if (rawName && rawCode && it.status === 'active' && !isDummy) {
-            items.push({
-              ...it,
-              itemName: rawName,
-              itemCode: rawCode
+          // If itemsSnap was empty, fallback to ItemService
+          if (items.length === 0) {
+            const itemRes = await ItemService.getItems({ status: 'active' }, { page: 1, pageSize: 500 });
+            (itemRes.items || []).forEach((it) => {
+              const rawName = (it.itemName || (it as any).name || '').trim();
+              const rawCode = (it.itemCode || (it as any).code || '').trim();
+              const isDummy = DUMMY_IDS.includes(it.id) || it.id.startsWith('itm-');
+              if (rawName && rawCode && it.status === 'active' && !isDummy) {
+                items.push({
+                  ...it,
+                  itemName: rawName,
+                  itemCode: rawCode
+                });
+              }
             });
           }
-        });
-      }
 
-      // 2. Fetch warehouse_stock records
-      const snap = await getDocs(collection(db, 'warehouse_stock'));
-      const stockMap = new Map<string, any>();
-      snap.docs.forEach((d) => {
-        stockMap.set(d.id, d.data());
-      });
+          // 2. Fetch warehouse_stock records & latest inward dates in parallel
+          const [snap, txSnap] = await Promise.all([
+            getDocs(collection(db, 'warehouse_stock')),
+            getDocs(query(collection(db, 'stock_transactions'), where('type', '==', 'INWARD'), limit(100)))
+          ]);
 
-      // 3. Fetch latest inward dates from transactions if available
-      const txSnap = await getDocs(
-        query(collection(db, 'stock_transactions'), where('type', '==', 'INWARD'), limit(100))
+          const stockMap = new Map<string, any>();
+          snap.docs.forEach((d) => {
+            stockMap.set(d.id, d.data());
+          });
+
+          const lastInwardMap = new Map<string, string>();
+          txSnap.docs.forEach((t) => {
+            const txData = t.data();
+            if (txData.itemId && txData.date) {
+              const cur = lastInwardMap.get(txData.itemId);
+              if (!cur || txData.date > cur) {
+                lastInwardMap.set(txData.itemId, txData.date);
+              }
+            }
+          });
+
+          // 4. Merge master items with stored warehouse stock (strictly read-only on load)
+          let merged: WarehouseItemStock[] = items.map((item) => {
+            const stockDocId = `stock_${item.id}`;
+            const wsData = stockMap.get(stockDocId) || stockMap.get(item.id);
+
+            const available = wsData?.availableStock !== undefined
+              ? Number(wsData.availableStock)
+              : Number(item.currentStock || 0);
+
+            const minStock = wsData?.minimumStockLevel !== undefined
+              ? Number(wsData.minimumStockLevel)
+              : Number(item.minimumStockLevel || 0);
+
+            const avgRate = wsData?.averageRate !== undefined
+              ? Number(wsData.averageRate)
+              : Number(item.defaultPurchaseRate ?? item.initialPurchaseRate ?? 0);
+
+            const lastInward = wsData?.lastInwardDate || lastInwardMap.get(item.id) || item.lastInwardDate || undefined;
+
+            let health: 'Healthy' | 'Low Stock' | 'Critical' | 'Out Of Stock' = 'Healthy';
+            if (available <= 0) {
+              health = 'Out Of Stock';
+            } else if (minStock <= 0) {
+              health = 'Healthy';
+            } else if (available >= minStock) {
+              health = 'Healthy';
+            } else if (available >= minStock * 0.4) {
+              health = 'Low Stock';
+            } else {
+              health = 'Critical';
+            }
+
+            return {
+              id: stockDocId,
+              itemId: item.id,
+              itemCode: item.itemCode || '',
+              itemName: item.itemName || '',
+              categoryId: item.categoryId || '',
+              categoryName: item.categoryName || '',
+              baseUnit: item.baseUnit || '',
+              availableStock: Math.max(0, available),
+              minimumStockLevel: Math.max(0, minStock),
+              reorderLevel: wsData?.reorderLevel || minStock,
+              healthStatus: health,
+              averageRate: Number(avgRate) || 0,
+              storageLocation: wsData?.storageLocation || 'Main Warehouse',
+              lastInwardDate: lastInward,
+              lastOutwardDate: wsData?.lastOutwardDate || undefined,
+              updatedAt: wsData?.updatedAt || item.updatedAt || new Date().toISOString(),
+              updatedBy: wsData?.updatedBy || item.updatedBy || 'System'
+            };
+          });
+
+          merged = cleanItemData(merged);
+          queryCache.scheduleStorageWrite(WAREHOUSE_STOCK_KEY, merged);
+          return merged;
+        },
+        { ttlMs: 45_000 }
       );
-      const lastInwardMap = new Map<string, string>();
-      txSnap.docs.forEach((t) => {
-        const txData = t.data();
-        if (txData.itemId && txData.date) {
-          const cur = lastInwardMap.get(txData.itemId);
-          if (!cur || txData.date > cur) {
-            lastInwardMap.set(txData.itemId, txData.date);
-          }
-        }
-      });
-
-      // 4. Merge master items with stored warehouse stock (strictly read-only on load)
-      stockList = items.map((item) => {
-        const stockDocId = `stock_${item.id}`;
-        const wsData = stockMap.get(stockDocId) || stockMap.get(item.id);
-
-        const available = wsData?.availableStock !== undefined
-          ? Number(wsData.availableStock)
-          : Number(item.currentStock || 0);
-
-        const minStock = wsData?.minimumStockLevel !== undefined
-          ? Number(wsData.minimumStockLevel)
-          : Number(item.minimumStockLevel || 0);
-
-        // Read persisted averageRate without mutating Firestore during reads;
-        // falls back to item master rate before any purchase is recorded.
-        const avgRate = wsData?.averageRate !== undefined
-          ? Number(wsData.averageRate)
-          : Number(item.defaultPurchaseRate ?? item.initialPurchaseRate ?? 0);
-
-        const lastInward = wsData?.lastInwardDate || lastInwardMap.get(item.id) || item.lastInwardDate || undefined;
-
-        let health: 'Healthy' | 'Low Stock' | 'Critical' | 'Out Of Stock' = 'Healthy';
-        if (available <= 0) {
-          health = 'Out Of Stock';
-        } else if (minStock <= 0) {
-          health = 'Healthy';
-        } else if (available >= minStock) {
-          health = 'Healthy';
-        } else if (available >= minStock * 0.4) {
-          health = 'Low Stock';
-        } else {
-          health = 'Critical';
-        }
-
-        return {
-          id: stockDocId,
-          itemId: item.id,
-          itemCode: item.itemCode || '',
-          itemName: item.itemName || '',
-          categoryId: item.categoryId || '',
-          categoryName: item.categoryName || '',
-          baseUnit: item.baseUnit || '',
-          availableStock: Math.max(0, available),
-          minimumStockLevel: Math.max(0, minStock),
-          reorderLevel: wsData?.reorderLevel || minStock,
-          healthStatus: health,
-          averageRate: Number(avgRate) || 0,
-          storageLocation: wsData?.storageLocation || 'Main Warehouse',
-          lastInwardDate: lastInward,
-          lastOutwardDate: wsData?.lastOutwardDate || undefined,
-          updatedAt: wsData?.updatedAt || item.updatedAt || new Date().toISOString(),
-          updatedBy: wsData?.updatedBy || item.updatedBy || 'System'
-        };
-      });
-
-      stockList = cleanItemData(stockList);
-      safeSetStorage(WAREHOUSE_STOCK_KEY, JSON.stringify(stockList));
     } catch (err) {
       console.warn('Firestore getStockItems error, fallback to cache:', err);
       const cached = safeGetStorage(WAREHOUSE_STOCK_KEY);
@@ -281,15 +288,22 @@ export class WarehouseService {
     let transactions: StockTransaction[] = [];
 
     try {
-      const q = query(collection(db, 'stock_transactions'), orderBy('createdAt', 'desc'), limit(150));
-      const snap = await getDocs(q);
+      transactions = await queryCache.getOrFetch(
+        'warehouse:tx',
+        async () => {
+          const q = query(collection(db, 'stock_transactions'), orderBy('createdAt', 'desc'), limit(150));
+          const snap = await getDocs(q);
 
-      transactions = snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data()
-      })) as StockTransaction[];
+          const list = snap.docs.map((d) => ({
+            id: d.id,
+            ...d.data()
+          })) as StockTransaction[];
 
-      safeSetStorage(TRANSACTIONS_KEY, JSON.stringify(transactions));
+          queryCache.scheduleStorageWrite(TRANSACTIONS_KEY, list);
+          return list;
+        },
+        { ttlMs: 45_000 }
+      );
     } catch (err) {
       console.warn('Firestore getStockTransactions error, fallback to cache:', err);
       const cached = safeGetStorage(TRANSACTIONS_KEY);

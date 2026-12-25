@@ -33,6 +33,7 @@ import { roundQty } from '../utils/formatters';
 import { InwardService } from './inwardService';
 import { POService } from './poService';
 import { VendorService } from './vendorService';
+import { queryCache } from '../utils/queryCache';
 
 // No dummy entries — all data comes from Firebase
 export const initialMockOutwardEntries: OutwardEntry[] = [];
@@ -43,33 +44,44 @@ const LOCAL_STORAGE_KEY = 'perla_erp_outward_entries';
 const AUDIT_STORAGE_KEY = 'perla_erp_outward_audit_logs';
 
 let memoryOutwards: OutwardEntry[] = [];
+let memoryOutwardsHydrated = false;
 let memoryAuditLogs: Record<string, OutwardAuditLog[]> = {};
 
 
 function getLocalOutwards(): OutwardEntry[] {
+  if (memoryOutwardsHydrated) {
+    return memoryOutwards;
+  }
   if (typeof localStorage !== 'undefined') {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          memoryOutwards = parsed;
+          memoryOutwardsHydrated = true;
+          return parsed;
+        }
       } catch (e) {
         // Fallback
       }
     }
   }
+  memoryOutwardsHydrated = true;
   return memoryOutwards;
+}
+
+function syncLocalOutwards(entries: OutwardEntry[]) {
+  memoryOutwards = entries;
+  memoryOutwardsHydrated = true;
+  queryCache.scheduleStorageWrite(LOCAL_STORAGE_KEY, entries);
 }
 
 function saveLocalOutwards(entries: OutwardEntry[]) {
   memoryOutwards = entries;
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(entries));
-    } catch (e) {
-      // ignore
-    }
-  }
+  memoryOutwardsHydrated = true;
+  queryCache.invalidateMany(['outward:live', 'inward:deps:']);
+  queryCache.scheduleStorageWrite(LOCAL_STORAGE_KEY, entries);
 }
 
 function getLocalAuditLogs(): Record<string, OutwardAuditLog[]> {
@@ -238,48 +250,22 @@ export class OutwardService {
   }
 
   /**
-   * Gets cumulative posted inward quantities for a PO by colour line ID
+   * Gets cumulative posted inward quantities for a PO by colour line ID (and colour fallback)
    */
-  static async getCumulativePostedInwardMap(poId: string, isDemo: boolean = false): Promise<Record<string, number>> {
-    const map: Record<string, number> = {};
-
-    try {
-      const inwRes = await InwardService.getInwardEntries({ poId, status: 'posted' }, { page: 1, pageSize: 500 }, isDemo);
-      const receipts = inwRes.inwards.filter((i) => i.poId === poId && i.status === 'posted');
-
-      for (const inw of receipts) {
-        if (inw.status !== 'posted') continue;
-        for (const line of inw.lines || []) {
-          const poLineId = line.poLineId;
-          const qty = Number(line.receivedQty) || 0;
-          map[poLineId] = roundQty((map[poLineId] || 0) + qty);
-        }
-      }
-    } catch (err) {
-      console.warn('Failed to fetch cumulative inward map:', err);
-    }
-
-    return map;
+  static async getCumulativePostedInwardMap(
+    poId: string,
+    isDemo: boolean = false,
+    poNumber?: string
+  ): Promise<Record<string, number>> {
+    return InwardService.getCumulativePostedInwardMap(poId, undefined, isDemo, poNumber);
   }
 
   /**
-   * Retrieves all posted outward entries across all POs
+   * Retrieves all posted outward entries across all POs (reuses shared cached collection)
    */
   static async getAllPostedOutwards(isDemo: boolean = false): Promise<OutwardEntry[]> {
-    let list: OutwardEntry[] = [];
-    if (!isDemo) {
-      try {
-        const q = query(collection(db, 'outward_entries'), where('status', '==', 'posted'));
-        const snap = await getDocs(q);
-        snap.forEach((d) => {
-          list.push({ id: d.id, ...d.data() } as OutwardEntry);
-        });
-        return list;
-      } catch (err) {
-        console.warn('Firestore getAllPostedOutwards error, falling back to local store:', err);
-      }
-    }
-    return getLocalOutwards().filter((o) => o.status === 'posted');
+    const res = await this.getOutwardEntries({ status: 'posted' }, { page: 1, pageSize: 5000 }, isDemo);
+    return res.outwards || [];
   }
 
   /**
@@ -288,23 +274,52 @@ export class OutwardService {
   static async getCumulativePostedOutwardMap(
     poId: string,
     excludeOutwardId?: string,
-    isDemo: boolean = false
+    isDemo: boolean = false,
+    poNumber?: string
   ): Promise<Record<string, number>> {
     const map: Record<string, number> = {};
 
     let list: OutwardEntry[] = [];
+    const seenIds = new Set<string>();
+    const addUnique = (o: OutwardEntry) => {
+      const id = o.outwardId || o.id;
+      if (!id || seenIds.has(id)) return;
+      seenIds.add(id);
+      list.push(o);
+    };
+
     if (!isDemo) {
       try {
-        const q = query(collection(db, 'outward_entries'), where('poId', '==', poId), where('status', '==', 'posted'));
-        const snap = await getDocs(q);
-        snap.forEach((d) => {
-          list.push({ id: d.id, ...d.data() } as OutwardEntry);
+        const queries: Promise<any>[] = [
+          getDocs(query(collection(db, 'outward_entries'), where('poId', '==', poId), where('status', '==', 'posted')))
+        ];
+        if (poNumber && !poNumber.includes('PENDING')) {
+          queries.push(
+            getDocs(
+              query(
+                collection(db, 'outward_entries'),
+                where('poNumberSnapshot', '==', poNumber.trim()),
+                where('status', '==', 'posted')
+              )
+            )
+          );
+        }
+        const snaps = await Promise.all(queries);
+        snaps.forEach((snap) => {
+          snap.forEach((d: any) => addUnique({ id: d.id, ...d.data() } as OutwardEntry));
         });
       } catch (err) {
         list = [];
       }
     } else {
-      list = getLocalOutwards().filter((o) => o.poId === poId && o.status === 'posted');
+      const poNumLower = (poNumber || '').trim().toLowerCase();
+      getLocalOutwards()
+        .filter((o) => {
+          if (o.status !== 'posted') return false;
+          const oNum = (o.poNumberSnapshot || o.poNumber || '').trim().toLowerCase();
+          return o.poId === poId || (Boolean(poNumLower) && oNum === poNumLower);
+        })
+        .forEach(addUnique);
     }
 
     for (const outw of list) {
@@ -315,7 +330,13 @@ export class OutwardService {
       for (const line of outw.lines || []) {
         const poLineId = line.poLineId;
         const qty = Number(line.dispatchQty) || 0;
-        map[poLineId] = roundQty((map[poLineId] || 0) + qty);
+        if (poLineId) {
+          map[poLineId] = roundQty((map[poLineId] || 0) + qty);
+        }
+        const colourKey = (line.colourNameSnapshot || line.colour || '').trim().toLowerCase();
+        if (colourKey) {
+          map[`colour_${colourKey}`] = roundQty((map[`colour_${colourKey}`] || 0) + qty);
+        }
       }
     }
 
@@ -336,8 +357,10 @@ export class OutwardService {
       throw new Error(`Purchase Order with ID ${poId} was not found.`);
     }
 
-    const inwardMap = await this.getCumulativePostedInwardMap(poId, isDemo);
-    const outwardMap = await this.getCumulativePostedOutwardMap(poId, excludeOutwardId, isDemo);
+    const [inwardMap, outwardMap] = await Promise.all([
+      this.getCumulativePostedInwardMap(poId, isDemo, po.poNumber),
+      this.getCumulativePostedOutwardMap(poId, excludeOutwardId, isDemo, po.poNumber)
+    ]);
 
     const lineBalances: Record<string, OutwardLineBalance> = {};
     let totalInwardPieces = 0;
@@ -352,9 +375,10 @@ export class OutwardService {
 
     for (const poLine of po.lines || []) {
       const lineId = poLine.lineId;
+      const colourKey = (poLine.colourName || '').trim().toLowerCase();
       const orderedQty = Number(poLine.quantity) || 0;
-      const cumInward = roundQty(inwardMap[lineId] || 0);
-      const cumOutward = roundQty(outwardMap[lineId] || 0);
+      const cumInward = roundQty(inwardMap[lineId] ?? (colourKey ? inwardMap[`colour_${colourKey}`] : 0) ?? 0);
+      const cumOutward = roundQty(outwardMap[lineId] ?? (colourKey ? outwardMap[`colour_${colourKey}`] : 0) ?? 0);
       const available = Math.max(0, roundQty(cumInward - cumOutward));
 
       lineBalances[lineId] = {
@@ -440,7 +464,7 @@ export class OutwardService {
     }
 
     // 2. Validate Customer match
-    if (po.customerId !== input.customerVendorId) {
+    if (po.customerId !== input.customerVendorId && po.customerVendorId !== input.customerVendorId) {
       throw new Error(
         `Selected Customer does not match the Customer assigned to Purchase Order ${po.poNumber}.`
       );
@@ -469,24 +493,27 @@ export class OutwardService {
       throw new Error('At least one colour line must have a dispatch quantity greater than 0.');
     }
 
-    // 4. Retrieve Authoritative Latest Balances (Prevents stale balance race conditions)
-    const inwardMap = await this.getCumulativePostedInwardMap(input.poId, isDemo);
-    const outwardMap = await this.getCumulativePostedOutwardMap(input.poId, undefined, isDemo);
+    // 4. Retrieve Authoritative Latest Balances (Prevents stale balance & negative statement issues)
+    const [inwardMap, outwardMap] = await Promise.all([
+      this.getCumulativePostedInwardMap(input.poId, isDemo, po.poNumber),
+      this.getCumulativePostedOutwardMap(input.poId, undefined, isDemo, po.poNumber)
+    ]);
 
     for (const line of linesToDispatch) {
       const lineId = line.poLineId;
+      const colourKey = (line.colourNameSnapshot || '').trim().toLowerCase();
       const dispatchQty = roundQty(Number(line.dispatchQty) || 0);
       if (dispatchQty <= 0) {
         throw new Error(`Dispatch quantity must be greater than zero for colour ${line.colourNameSnapshot}.`);
       }
 
-      const latestInward = roundQty(inwardMap[lineId] || 0);
-      const latestPrevOutward = roundQty(outwardMap[lineId] || 0);
+      const latestInward = roundQty(inwardMap[lineId] ?? (colourKey ? inwardMap[`colour_${colourKey}`] : 0) ?? 0);
+      const latestPrevOutward = roundQty(outwardMap[lineId] ?? (colourKey ? outwardMap[`colour_${colourKey}`] : 0) ?? 0);
       const latestAvailable = Math.max(0, roundQty(latestInward - latestPrevOutward));
 
       if (dispatchQty > latestAvailable) {
         throw new Error(
-          `Cannot dispatch ${dispatchQty} ${line.unit} for "${line.colourNameSnapshot}". Latest available received balance is only ${latestAvailable} ${line.unit}.`
+          `Cannot dispatch ${dispatchQty} ${line.unit} for "${line.colourNameSnapshot}". Latest available received balance is only ${latestAvailable} ${line.unit} (Total Inward: ${latestInward}, Already Dispatched: ${latestPrevOutward}).`
         );
       }
     }
@@ -525,8 +552,9 @@ export class OutwardService {
     // Build finalized lines
     const finalizedLines: OutwardLine[] = linesToDispatch.map((l, idx) => {
       const lineId = l.poLineId;
-      const cumInward = roundQty(inwardMap[lineId] || l.cumulativeInwardQtySnapshot || 0);
-      const prevOutward = roundQty(outwardMap[lineId] || l.previouslyDispatchedQtySnapshot || 0);
+      const colourKey = (l.colourNameSnapshot || '').trim().toLowerCase();
+      const cumInward = roundQty(inwardMap[lineId] ?? (colourKey ? inwardMap[`colour_${colourKey}`] : 0) ?? 0);
+      const prevOutward = roundQty(outwardMap[lineId] ?? (colourKey ? outwardMap[`colour_${colourKey}`] : 0) ?? 0);
       const available = Math.max(0, roundQty(cumInward - prevOutward));
       const remaining = Math.max(0, roundQty(available - l.dispatchQty));
 
@@ -691,16 +719,19 @@ export class OutwardService {
       // ignore
     }
 
-    const inwardMap = await this.getCumulativePostedInwardMap(input.poId, isDemo);
-    const outwardMap = await this.getCumulativePostedOutwardMap(input.poId, undefined, isDemo);
+    const [inwardMap, outwardMap] = await Promise.all([
+      this.getCumulativePostedInwardMap(input.poId, isDemo, po.poNumber),
+      this.getCumulativePostedOutwardMap(input.poId, undefined, isDemo, po.poNumber)
+    ]);
 
     const draftLines: OutwardLine[] = (input.lines || []).map((l, idx) => {
       const lineId = l.poLineId;
-      const cumInward = inwardMap[lineId] || l.cumulativeInwardQtySnapshot || 0;
-      const prevOutward = outwardMap[lineId] || l.previouslyDispatchedQtySnapshot || 0;
-      const available = Math.max(0, cumInward - prevOutward);
+      const colourKey = (l.colourNameSnapshot || '').trim().toLowerCase();
+      const cumInward = roundQty(inwardMap[lineId] ?? (colourKey ? inwardMap[`colour_${colourKey}`] : 0) ?? 0);
+      const prevOutward = roundQty(outwardMap[lineId] ?? (colourKey ? outwardMap[`colour_${colourKey}`] : 0) ?? 0);
+      const available = Math.max(0, roundQty(cumInward - prevOutward));
       const dispatchQty = Number(l.dispatchQty) || 0;
-      const remaining = Math.max(0, available - dispatchQty);
+      const remaining = Math.max(0, roundQty(available - dispatchQty));
 
       return {
         outwardLineId: `outl_${docId}_${idx + 1}`,
@@ -820,6 +851,14 @@ export class OutwardService {
       throw new Error(`Outward Entry ${outwardId} not found.`);
     }
 
+    const draftLockMap = await POLockService.getLockedPOMap(isDemo, true);
+    const draftLockStatus = POLockService.isLocked(existing.outward, draftLockMap);
+    if (draftLockStatus) {
+      throw new Error(
+        `Cannot update Outward Dispatch ${existing.outward.outwardNo || outwardId}: ${draftLockStatus.reason}`
+      );
+    }
+
     const nowIso = new Date().toISOString();
     const updatedLines = (input.lines || existing.outward.lines).map((l: any, idx: number) => ({
       ...l,
@@ -896,6 +935,14 @@ export class OutwardService {
       throw new Error(`Outward Entry ${outwardId} not found.`);
     }
 
+    const draftLockMap = await POLockService.getLockedPOMap(isDemo, true);
+    const draftLockStatus = POLockService.isLocked(existing.outward, draftLockMap);
+    if (draftLockStatus) {
+      throw new Error(
+        `Cannot update Outward Dispatch ${existing.outward.outwardNo || outwardId}: ${draftLockStatus.reason}`
+      );
+    }
+
     const nowIso = new Date().toISOString();
     const updated: OutwardEntry = {
       ...existing.outward,
@@ -949,6 +996,14 @@ export class OutwardService {
       throw new Error(`Outward Entry ${outwardId} not found.`);
     }
 
+    const draftLockMap = await POLockService.getLockedPOMap(isDemo, true);
+    const draftLockStatus = POLockService.isLocked(existing.outward, draftLockMap);
+    if (draftLockStatus) {
+      throw new Error(
+        `Cannot update Outward Dispatch ${existing.outward.outwardNo || outwardId}: ${draftLockStatus.reason}`
+      );
+    }
+
     if (existing.outward.status !== 'draft') {
       throw new Error(`Outward entry is already in status: ${existing.outward.status}`);
     }
@@ -968,10 +1023,243 @@ export class OutwardService {
       lines: input.lines || existing.outward.lines
     };
 
-    // Remove draft from local storage first to replace with posted version
-    await this.deleteOutwardEntry(outwardId, user, isDemo);
+    // Validate & post first so draft is never lost if validation rejects the dispatch quantities
+    const posted = await this.postOutwardEntry(postData, user, isDemo);
 
-    return await this.postOutwardEntry(postData, user, isDemo);
+    // Clean up temporary draft entry only after posted entry succeeds
+    try {
+      await this.deleteOutwardEntry(outwardId, user, isDemo);
+    } catch (cleanupErr) {
+      console.warn('Posted draft succeeded, cleanup of old draft failed:', cleanupErr);
+    }
+
+    return posted;
+  }
+
+  /**
+   * Updates a posted Outward Dispatch Entry with full inward/outward balance validation and audit trail
+   */
+  static async updatePostedOutwardEntry(
+    outwardId: string,
+    input: {
+      customerVendorId: string;
+      subcontractorVendorId?: string | null;
+      poId: string;
+      outwardDate: string;
+      ourDcNo: string;
+      vehicleNumber?: string;
+      driverName?: string;
+      transporterVendorId?: string | null;
+      destination?: string;
+      remarks?: string;
+      lines: Array<{
+        poLineId: string;
+        colourNameSnapshot: string;
+        colourCodeSnapshot?: string | null;
+        itemNameSnapshot: string;
+        washTypeSnapshot: string;
+        orderedQtySnapshot: number;
+        unit: 'piece' | 'kg' | 'meter';
+        dispatchQty: number;
+      }>;
+    },
+    user: { uid: string; name?: string },
+    isDemo: boolean = false
+  ): Promise<OutwardEntry> {
+    const existing = await this.getOutwardEntryById(outwardId, isDemo);
+    if (!existing.outward) {
+      throw new Error(`Outward Entry ${outwardId} not found.`);
+    }
+
+    const draftLockMap = await POLockService.getLockedPOMap(isDemo, true);
+    const draftLockStatus = POLockService.isLocked(existing.outward, draftLockMap);
+    if (draftLockStatus) {
+      throw new Error(
+        `Cannot update Outward Dispatch ${existing.outward.outwardNo || outwardId}: ${draftLockStatus.reason}`
+      );
+    }
+
+    const lockMap = await POLockService.getLockedPOMap(isDemo, true);
+    const lockStatus = POLockService.isLocked(existing.outward, lockMap);
+    if (lockStatus) {
+      throw new Error(
+        `Cannot edit Outward Dispatch ${existing.outward.outwardNo || outwardId}: ${lockStatus.reason}`
+      );
+    }
+
+    const poResult = await POService.getPurchaseOrderById(input.poId, isDemo);
+    const po = poResult?.po;
+    if (!po) {
+      throw new Error(`Invalid Purchase Order selected: ${input.poId}`);
+    }
+
+    if (po.customerId !== input.customerVendorId && po.customerVendorId !== input.customerVendorId) {
+      throw new Error(
+        `Selected Customer does not match the Customer assigned to Purchase Order ${po.poNumber}.`
+      );
+    }
+
+    if (!input.outwardDate) throw new Error('Outward dispatch date is required.');
+    if (!input.ourDcNo?.trim()) throw new Error('Our DC number is required.');
+    if (!input.vehicleNumber?.trim()) throw new Error('Vehicle number is required.');
+    if (!input.driverName?.trim()) throw new Error('Driver name is required.');
+    if (!input.destination?.trim()) throw new Error('Dispatch destination is required.');
+
+    const linesToDispatch = (input.lines || []).filter((l) => (Number(l.dispatchQty) || 0) > 0);
+    if (linesToDispatch.length === 0) {
+      throw new Error('At least one colour line must have a dispatch quantity greater than 0.');
+    }
+
+    const excludeId = existing.outward.outwardId || existing.outward.id || outwardId;
+    const [inwardMap, outwardMap] = await Promise.all([
+      this.getCumulativePostedInwardMap(input.poId, isDemo, po.poNumber),
+      this.getCumulativePostedOutwardMap(input.poId, excludeId, isDemo, po.poNumber)
+    ]);
+
+    for (const line of linesToDispatch) {
+      const lineId = line.poLineId;
+      const colourKey = (line.colourNameSnapshot || '').trim().toLowerCase();
+      const dispatchQty = roundQty(Number(line.dispatchQty) || 0);
+      const latestInward = roundQty(inwardMap[lineId] ?? (colourKey ? inwardMap[`colour_${colourKey}`] : 0) ?? 0);
+      const latestPrevOutward = roundQty(outwardMap[lineId] ?? (colourKey ? outwardMap[`colour_${colourKey}`] : 0) ?? 0);
+      const latestAvailable = Math.max(0, roundQty(latestInward - latestPrevOutward));
+
+      if (dispatchQty > latestAvailable) {
+        throw new Error(
+          `Cannot dispatch ${dispatchQty} ${line.unit} for "${line.colourNameSnapshot}". Available received balance (excluding this outward) is only ${latestAvailable} ${line.unit} (Inward: ${latestInward}, Other Dispatches: ${latestPrevOutward}).`
+        );
+      }
+    }
+
+    let customerName = po.customerName;
+    let subcontractorName: string | null = null;
+    let transporterName: string | null = null;
+    try {
+      const [custRes, subRes, transRes] = await Promise.all([
+        VendorService.getVendorById(input.customerVendorId, isDemo),
+        input.subcontractorVendorId
+          ? VendorService.getVendorById(input.subcontractorVendorId, isDemo)
+          : Promise.resolve(null),
+        input.transporterVendorId
+          ? VendorService.getVendorById(input.transporterVendorId, isDemo)
+          : Promise.resolve(null)
+      ]);
+      if (custRes?.vendor) customerName = custRes.vendor.companyName;
+      if (subRes?.vendor) subcontractorName = subRes.vendor.companyName;
+      if (transRes?.vendor) transporterName = transRes.vendor.companyName;
+    } catch {
+      // keep fallback
+    }
+
+    const nowIso = new Date().toISOString();
+    const targetDocId = existing.outward.id || outwardId;
+    const finalizedLines: OutwardLine[] = linesToDispatch.map((l, idx) => {
+      const lineId = l.poLineId;
+      const colourKey = (l.colourNameSnapshot || '').trim().toLowerCase();
+      const cumInward = roundQty(inwardMap[lineId] ?? (colourKey ? inwardMap[`colour_${colourKey}`] : 0) ?? 0);
+      const prevOutward = roundQty(outwardMap[lineId] ?? (colourKey ? outwardMap[`colour_${colourKey}`] : 0) ?? 0);
+      const available = Math.max(0, roundQty(cumInward - prevOutward));
+      const dispatchQty = roundQty(Number(l.dispatchQty) || 0);
+      const remaining = Math.max(0, roundQty(available - dispatchQty));
+
+      return {
+        outwardLineId: `outl_${targetDocId}_${idx + 1}`,
+        lineId: `outl_${targetDocId}_${idx + 1}`,
+        outwardId: existing.outward!.outwardId || targetDocId,
+        poId: input.poId,
+        poLineId: l.poLineId,
+        colourNameSnapshot: l.colourNameSnapshot,
+        colour: l.colourNameSnapshot,
+        colourCodeSnapshot: l.colourCodeSnapshot || null,
+        itemNameSnapshot: l.itemNameSnapshot || po.itemName || 'Garments',
+        washTypeSnapshot: l.washTypeSnapshot || 'Standard Wash',
+        processType: l.washTypeSnapshot || 'Standard Wash',
+        orderedQtySnapshot: l.orderedQtySnapshot,
+        unit: l.unit,
+        cumulativeInwardQtySnapshot: cumInward,
+        previouslyDispatchedQtySnapshot: prevOutward,
+        availableForDispatchSnapshot: available,
+        dispatchQty,
+        remainingAfterDispatchSnapshot: remaining,
+        createdAt: existing.outward!.createdAt || nowIso
+      };
+    });
+
+    const totals = calculateOutwardTotalsByUnit(finalizedLines);
+
+    const updatedEntry: OutwardEntry = {
+      ...existing.outward,
+      poId: input.poId,
+      poNumberSnapshot: po.poNumber,
+      poNumber: po.poNumber,
+      customerPoNumberSnapshot: po.customerPoNumber || null,
+      customerPoNumber: po.customerPoNumber || null,
+      customerVendorId: input.customerVendorId,
+      customerId: input.customerVendorId,
+      customerCompanyNameSnapshot: customerName,
+      customerName,
+      subcontractorVendorId: input.subcontractorVendorId || null,
+      subContractorId: input.subcontractorVendorId || undefined,
+      subcontractorNameSnapshot: subcontractorName,
+      subContractorName: subcontractorName || undefined,
+      styleNoSnapshot: po.styleNo,
+      styleNo: po.styleNo,
+      itemNameSnapshot: po.itemName || 'Garments',
+      itemName: po.itemName || 'Garments',
+      processCategorySnapshot: (String(po.processCategory || '').toLowerCase() === 'dyeing' ? 'dyeing' : 'washing') as 'washing' | 'dyeing',
+      processCategory: (String(po.processCategory || '').toLowerCase() === 'dyeing' ? 'dyeing' : 'washing') as 'washing' | 'dyeing',
+      outwardDate: input.outwardDate,
+      ourDcNo: input.ourDcNo.trim(),
+      vehicleNumber: input.vehicleNumber?.trim(),
+      vehicleNo: input.vehicleNumber?.trim(),
+      driverName: input.driverName?.trim(),
+      transporterVendorId: input.transporterVendorId || null,
+      transporterNameSnapshot: transporterName,
+      destination: input.destination?.trim(),
+      remarks: input.remarks?.trim(),
+      status: 'posted',
+      totalQtyByUnit: totals.totalQtyByUnit,
+      totalQuantity: totals.totalQuantity,
+      updatedBy: user.uid,
+      updatedByName: user.name || 'System User',
+      updatedAt: nowIso,
+      lines: finalizedLines
+    };
+
+    const auditLog: OutwardAuditLog = {
+      auditId: `out_aud_${Date.now()}`,
+      outwardId: updatedEntry.outwardId,
+      outwardNo: updatedEntry.outwardNo,
+      action: 'updated',
+      performedBy: user.uid,
+      performedByName: user.name || 'System User',
+      performedAt: nowIso,
+      summary: `Posted Outward Dispatch ${updatedEntry.outwardNo} updated (Our DC No: ${updatedEntry.ourDcNo}). Total dispatched: ${totals.totalQtyByUnit.piece} pcs, ${totals.totalQtyByUnit.kg} kg, ${totals.totalQtyByUnit.meter} mtr.`
+    };
+
+    if (!isDemo) {
+      try {
+        const outRef = doc(db, 'outward_entries', targetDocId);
+        const auditRef = doc(db, 'outward_audit_logs', auditLog.auditId);
+        await Promise.all([
+          setDoc(outRef, { ...updatedEntry, updatedAt: Timestamp.now() }, { merge: true }),
+          setDoc(auditRef, { ...auditLog, performedAt: Timestamp.now() })
+        ]);
+      } catch (err) {
+        console.warn('Failed to update posted outward in Firestore, fallback to local store:', err);
+      }
+    }
+
+    const all = getLocalOutwards().map((o) =>
+      o.id === targetDocId || o.outwardId === targetDocId ? updatedEntry : o
+    );
+    saveLocalOutwards(all);
+
+    const logsMap = getLocalAuditLogs();
+    logsMap[updatedEntry.outwardId] = [auditLog, ...(logsMap[updatedEntry.outwardId] || [])];
+    saveLocalAuditLogs(logsMap);
+
+    return updatedEntry;
   }
 
   /**
@@ -998,6 +1286,14 @@ export class OutwardService {
 
     if (outward.status !== 'posted') {
       throw new Error(`Only posted outward dispatches can be reversed. Current status: ${outward.status}`);
+    }
+
+    const revLockMap = await POLockService.getLockedPOMap(isDemo, true);
+    const revLockStatus = POLockService.isLocked(outward, revLockMap);
+    if (revLockStatus) {
+      throw new Error(
+        `Cannot reverse Outward Dispatch ${outward.outwardNo || outwardId}: ${revLockStatus.reason}`
+      );
     }
 
     const nowIso = new Date().toISOString();
@@ -1105,6 +1401,14 @@ export class OutwardService {
     return { outward, logs };
   }
 
+  static getCachedOutwardEntries(ttlMs: number = 45_000): OutwardEntry[] | null {
+    return queryCache.getCachedSync<OutwardEntry[]>('outward:live', ttlMs);
+  }
+
+  static clearCache(): void {
+    queryCache.invalidateMany(['outward:live', 'inward:deps:']);
+  }
+
   /**
    * Retrieves paginated, filtered Outward Entries
    */
@@ -1117,13 +1421,19 @@ export class OutwardService {
 
     if (!isDemo) {
       try {
-        const snap = await getDocs(collection(db, 'outward_entries'));
-        // Always trust Firestore result (even empty = all records deleted).
-        // Overwrite local cache so stale deleted data is not shown.
-        snap.forEach((d) => {
-          allEntries.push({ id: d.id, ...d.data() } as OutwardEntry);
-        });
-        saveLocalOutwards(allEntries);
+        allEntries = await queryCache.getOrFetch(
+          'outward:live',
+          async () => {
+            const snap = await getDocs(collection(db, 'outward_entries'));
+            const fetched: OutwardEntry[] = [];
+            snap.forEach((d) => {
+              fetched.push({ id: d.id, ...d.data() } as OutwardEntry);
+            });
+            syncLocalOutwards(fetched);
+            return fetched;
+          },
+          { ttlMs: 45_000 }
+        );
       } catch (err) {
         // Only fall back to localStorage on a genuine network/permission error
         console.warn('Firestore getOutwardEntries error, falling back to local cache:', err);
@@ -1289,7 +1599,7 @@ export class OutwardService {
     const { outward } = await this.getOutwardEntryById(outwardId, isDemo);
     if (!outward) return;
 
-    const lockMap = await POLockService.getLockedPOMap(isDemo);
+    const lockMap = await POLockService.getLockedPOMap(isDemo, true);
     const lockStatus = POLockService.isLocked(outward, lockMap);
     if (lockStatus) {
       throw new Error(`Cannot delete Outward Dispatch ${outward.outwardNo || outwardId}: ${lockStatus.reason}`);

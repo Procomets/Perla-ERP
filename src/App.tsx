@@ -279,8 +279,8 @@ const AppContent: React.FC = () => {
   // Application Operational Data State - Loads instantly from local cache on first frame, then syncs from Firestore
   const [pos, setPos] = useState<PurchaseOrder[]>(() => isDemoMode ? [] : loadCache<PurchaseOrder>('perla_erp_purchase_orders'));
   const [vendors, setVendors] = useState<Vendor[]>(() => isDemoMode ? [] : loadCache<Vendor>('perla_demo_vendors_v1'));
-  const [inwards, setInwards] = useState<InwardEntry[]>(() => isDemoMode ? [] : loadCache<InwardEntry>('perla_inward_entries_data'));
-  const [outwards, setOutwards] = useState<OutwardEntry[]>(() => isDemoMode ? [] : loadCache<OutwardEntry>('perla_outward_entries_data'));
+  const [inwards, setInwards] = useState<InwardEntry[]>(() => isDemoMode ? [] : loadCache<InwardEntry>('perla_erp_inward_entries'));
+  const [outwards, setOutwards] = useState<OutwardEntry[]>(() => isDemoMode ? [] : loadCache<OutwardEntry>('perla_erp_outward_entries'));
   const [invoices, setInvoices] = useState<Invoice[]>(() => isDemoMode ? [] : loadCache<Invoice>('perla_invoices_data'));
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [chemicalEntries, setChemicalEntries] = useState<ChemicalEntry[]>([]);

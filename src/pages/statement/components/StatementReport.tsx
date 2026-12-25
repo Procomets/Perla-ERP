@@ -138,14 +138,33 @@ export const StatementReport: React.FC<StatementReportProps> = ({
 }) => {
   const { isDemoMode, canView } = useAuth();
 
-  // Data states
-  const [pos, setPos] = useState<PurchaseOrder[]>(initialPOs || []);
-  const [inwards, setInwards] = useState<InwardEntry[]>(initialInwards || []);
-  const [outwards, setOutwards] = useState<OutwardEntry[]>(initialOutwards || []);
-  const [vendors, setVendors] = useState<Vendor[]>(initialVendors || []);
-  const [invoices, setInvoices] = useState<Invoice[]>(initialInvoices || []);
+  // Data states (hydrate from props or warm service memory cache)
+  const [pos, setPos] = useState<PurchaseOrder[]>(() =>
+    initialPOs && initialPOs.length > 0 ? initialPOs : POService.getCachedPOs() || []
+  );
+  const [inwards, setInwards] = useState<InwardEntry[]>(() =>
+    initialInwards && initialInwards.length > 0
+      ? initialInwards
+      : InwardService.getCachedInwardEntries() || []
+  );
+  const [outwards, setOutwards] = useState<OutwardEntry[]>(() =>
+    initialOutwards && initialOutwards.length > 0
+      ? initialOutwards
+      : OutwardService.getCachedOutwardEntries() || []
+  );
+  const [vendors, setVendors] = useState<Vendor[]>(() =>
+    initialVendors && initialVendors.length > 0
+      ? initialVendors
+      : VendorService.getCachedVendors() || []
+  );
+  const [invoices, setInvoices] = useState<Invoice[]>(() =>
+    initialInvoices && initialInvoices.length > 0
+      ? initialInvoices
+      : InvoiceService.getCachedInvoices() || []
+  );
   const [isLoadingData, setIsLoadingData] = useState<boolean>(
-    !initialPOs || initialPOs.length === 0 || !initialInwards || !initialOutwards || !initialVendors
+    () =>
+      !(initialPOs && initialPOs.length > 0) && !POService.getCachedPOs()
   );
 
   // Filter states
@@ -166,7 +185,9 @@ export const StatementReport: React.FC<StatementReportProps> = ({
 
   // Load live data if not provided via props
   const reloadData = async () => {
-    setIsLoadingData(true);
+    if (pos.length === 0) {
+      setIsLoadingData(true);
+    }
     try {
       const [poRes, inwRes, outRes, vRes, invRes] = await Promise.all([
         POService.getPurchaseOrders({}, { page: 1, pageSize: 1000 }, isDemoMode),
@@ -293,6 +314,9 @@ export const StatementReport: React.FC<StatementReportProps> = ({
 
       const lines: StatementReportColourLine[] = [];
       const poColours = po.colourLines || po.lines || (po as any).colourDetails || [];
+      const poLineIdSet = new Set<string>(
+        poColours.map((c: any) => c.id || c.lineId).filter(Boolean)
+      );
 
       poColours.forEach((col: any, idx: number) => {
         const lineId = col.id || col.lineId || `line_${idx}`;
@@ -303,34 +327,46 @@ export const StatementReport: React.FC<StatementReportProps> = ({
         const unit = rawUnit.includes('kg') ? 'kg' : rawUnit.includes('meter') ? 'meter' : 'piece';
         const orderQty = Number(col.quantity || col.qty || col.orderQty) || 0;
 
-        // Cumulative Inward for this colour line
+        // Cumulative Inward for this colour line (prioritize exact PO line ID; avoid double-counting duplicate colour names)
         let receivedQty = 0;
         matchingInwards.forEach((inEntry) => {
           if (inEntry.lines && inEntry.lines.length > 0) {
             inEntry.lines.forEach((l: any) => {
-              const matchesLine = lineId && (l.poLineId === lineId || l.lineId === lineId);
-              const matchesName = (l.colourNameSnapshot || l.colour || '').trim().toLowerCase() === colourLower;
-              if (matchesLine || matchesName) {
-                receivedQty += Number(l.receivedQty || l.quantity) || 0;
+              const targetLid = l.poLineId || l.lineId || '';
+              if (targetLid && poLineIdSet.has(targetLid)) {
+                if (targetLid === lineId) {
+                  receivedQty += Number(l.receivedQty ?? l.quantity) || 0;
+                }
+              } else {
+                const matchesName = (l.colourNameSnapshot || l.colour || '').trim().toLowerCase() === colourLower;
+                if (matchesName) {
+                  receivedQty += Number(l.receivedQty ?? l.quantity) || 0;
+                }
               }
             });
-          } else {
+          } else if (poColours.length === 1 && idx === 0) {
             receivedQty += Number(inEntry.totalQuantity) || 0;
           }
         });
 
-        // Cumulative Outward for this colour line
+        // Cumulative Outward for this colour line (prioritize exact PO line ID; avoid double-counting duplicate colour names)
         let dispatchQty = 0;
         matchingOutwards.forEach((outEntry) => {
           if (outEntry.lines && outEntry.lines.length > 0) {
             outEntry.lines.forEach((l: any) => {
-              const matchesLine = lineId && (l.poLineId === lineId || l.lineId === lineId);
-              const matchesName = (l.colourNameSnapshot || l.colour || '').trim().toLowerCase() === colourLower;
-              if (matchesLine || matchesName) {
-                dispatchQty += Number(l.dispatchQty || l.quantity) || 0;
+              const targetLid = l.poLineId || l.lineId || '';
+              if (targetLid && poLineIdSet.has(targetLid)) {
+                if (targetLid === lineId) {
+                  dispatchQty += Number(l.dispatchQty ?? l.quantity) || 0;
+                }
+              } else {
+                const matchesName = (l.colourNameSnapshot || l.colour || '').trim().toLowerCase() === colourLower;
+                if (matchesName) {
+                  dispatchQty += Number(l.dispatchQty ?? l.quantity) || 0;
+                }
               }
             });
-          } else {
+          } else if (poColours.length === 1 && idx === 0) {
             dispatchQty += Number(outEntry.totalQuantity) || 0;
           }
         });

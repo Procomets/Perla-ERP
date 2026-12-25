@@ -15,8 +15,10 @@ import {
   MiscFilterOptions
 } from '../types/miscellaneous';
 import { NumberingSeriesService } from './numberingSeriesService';
+import { queryCache } from '../utils/queryCache';
 
 const MISC_ENTRIES_CACHE_KEY = 'perla_miscellaneous_entries_v1';
+const MISC_QUERY_CACHE_KEY = 'misc:entries';
 const COLLECTION_NAME = 'miscellaneous_entries';
 
 export class MiscellaneousService {
@@ -72,14 +74,13 @@ export class MiscellaneousService {
     return [];
   }
 
+  private static syncCache(records: MiscEntryRecord[]): void {
+    queryCache.scheduleStorageWrite(MISC_ENTRIES_CACHE_KEY, records);
+  }
+
   private static setCache(records: MiscEntryRecord[]): void {
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        localStorage.setItem(MISC_ENTRIES_CACHE_KEY, JSON.stringify(records));
-      }
-    } catch (e) {
-      console.warn('Failed to write miscellaneous entries cache', e);
-    }
+    queryCache.invalidate('misc:');
+    queryCache.scheduleStorageWrite(MISC_ENTRIES_CACHE_KEY, records);
   }
 
   /**
@@ -93,19 +94,25 @@ export class MiscellaneousService {
 
     if (!isDemo) {
       try {
-        const snap = await getDocs(collection(db, COLLECTION_NAME));
-        if (!snap.empty) {
-          entries = snap.docs.map((d) => this.normalizeEntry(d.id, d.data()));
-          entries.sort(
-            (a, b) =>
-              (b.date || '').localeCompare(a.date || '') ||
-              (b.createdAt || '').localeCompare(a.createdAt || '')
-          );
-          this.setCache(entries);
-        } else {
-          entries = [];
-          this.setCache([]);
-        }
+        entries = await queryCache.getOrFetch(
+          MISC_QUERY_CACHE_KEY,
+          async () => {
+            const snap = await getDocs(collection(db, COLLECTION_NAME));
+            if (!snap.empty) {
+              const list = snap.docs.map((d) => this.normalizeEntry(d.id, d.data()));
+              list.sort(
+                (a, b) =>
+                  (b.date || '').localeCompare(a.date || '') ||
+                  (b.createdAt || '').localeCompare(a.createdAt || '')
+              );
+              this.syncCache(list);
+              return list;
+            }
+            this.syncCache([]);
+            return [];
+          },
+          { ttlMs: 45_000 }
+        );
       } catch (err) {
         console.warn('Firestore fetch failed for miscellaneous_entries, reading from cache:', err);
         entries = this.getCache();

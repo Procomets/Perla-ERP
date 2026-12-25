@@ -43,9 +43,18 @@ export const AttendancePage: React.FC<AttendancePageProps> = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // State: Data
-  const [employees, setEmployees] = useState<EmployeeMaster[]>([]);
-  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [employees, setEmployees] = useState<EmployeeMaster[]>(() =>
+    (EmployeeService.getCachedEmployees() || []).filter((e) => e.employmentStatus === 'Active')
+  );
+  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>(() =>
+    AttendanceService.getCachedMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`) || []
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () =>
+      !AttendanceService.getCachedMonth(
+        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+      )
+  );
 
   // State: Modals & Notices
   const todayDateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -72,7 +81,9 @@ export const AttendancePage: React.FC<AttendancePageProps> = () => {
 
   // Fetch monthly attendance records
   const fetchMonthlyAttendance = async () => {
-    setLoading(true);
+    if (!AttendanceService.getCachedMonth(monthYearStr)) {
+      setLoading(true);
+    }
     try {
       const records = await AttendanceService.getAttendanceForMonth(monthYearStr);
       setAttendanceRecords(records);
