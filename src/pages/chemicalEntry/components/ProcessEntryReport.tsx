@@ -18,6 +18,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { formatCurrency, formatDate } from '../../../utils/formatters';
 import { PdfExportButton, ExcelExportButton } from '../../../components/ui/ExportButtons';
 import { TableMaximizeWrapper } from '../../../components/ui/TableMaximizeWrapper';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 interface ProcessEntryReportProps {
   entries: ChemicalEntryRecord[];
@@ -1099,16 +1100,23 @@ export const ProcessEntryReport: React.FC<ProcessEntryReportProps> = ({
               <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                 Company Name
               </label>
-              <select
+              <SearchableSelect
                 value={companyFilter}
-                onChange={(e) => setCompanyFilter(e.target.value)}
-                className="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#1F4E79] cursor-pointer"
-              >
-                <option value="ALL">All Companies</option>
-                {filterOptions.companies.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
+                placeholder="All Companies"
+                searchPlaceholder="Search company..."
+                groups={[
+                  {
+                    options: [
+                      { id: 'ALL', primaryText: 'All Companies' },
+                      ...filterOptions.companies.map((c) => ({ id: c, primaryText: c }))
+                    ]
+                  }
+                ]}
+                onSelect={(opt) => setCompanyFilter(opt.id)}
+                onClear={() => setCompanyFilter('ALL')}
+                dropdownWidth="wide"
+                triggerClassName="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800"
+              />
             </div>
 
             <div>

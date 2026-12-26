@@ -12,6 +12,7 @@ import { POLockStatus, POLockService } from '../../../services/poLockService';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../../components/ui/TableMaximizeWrapper';
 import { useAuth } from '../../../context/AuthContext';
 import { useProgressiveSlice } from '../../../hooks/useProgressiveSlice';
+import { SearchableSelect } from './SearchableSelect';
 
 export type InwardSortField =
   | 'inwardNo'
@@ -828,18 +829,27 @@ export const InwardList: React.FC<InwardListProps> = ({
 
             <div>
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">Customer</label>
-              <select
+              <SearchableSelect
                 value={filters.customerId || 'all'}
-                onChange={(e) => handleCustomerChange(e.target.value)}
-                className="w-full border border-slate-300 rounded-md p-1.5 bg-white text-xs"
-              >
-                <option value="all">All Customers</option>
-                {customers.map((c) => (
-                  <option key={c.vendorId || c.id} value={c.vendorId || c.id}>
-                    {c.companyName}
-                  </option>
-                ))}
-              </select>
+                placeholder="All Customers"
+                searchPlaceholder="Search customer..."
+                groups={[
+                  {
+                    options: [
+                      { id: 'all', primaryText: 'All Customers' },
+                      ...customers.map((c) => ({
+                        id: c.vendorId || c.id || '',
+                        primaryText: c.companyName,
+                        secondaryText: c.vendorCode || undefined
+                      }))
+                    ]
+                  }
+                ]}
+                onSelect={(opt) => handleCustomerChange(opt.id)}
+                onClear={() => handleCustomerChange('all')}
+                dropdownWidth="wide"
+                triggerClassName="w-full border border-slate-300 rounded-md px-2.5 py-1.5 bg-white text-xs"
+              />
             </div>
 
             <div>

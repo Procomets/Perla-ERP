@@ -22,6 +22,7 @@ import {
   Package
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 export type InvoiceSortField =
   | 'invoiceNo'
@@ -462,18 +463,28 @@ export const InvoiceHistoryTable: React.FC<InvoiceHistoryTableProps> = ({
               </div>
 
               {/* Company Filter */}
-              <select
-                value={companyFilter}
-                onChange={(e) => setCompanyFilter(e.target.value)}
-                className="h-8 px-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-slate-900 cursor-pointer max-w-[220px]"
-              >
-                <option value="all">All Companies ({availableCompanies.length})</option>
-                {availableCompanies.map((comp) => (
-                  <option key={comp} value={comp}>
-                    {comp}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-[190px] max-w-[240px]">
+                <SearchableSelect
+                  value={companyFilter}
+                  placeholder={`All Companies (${availableCompanies.length})`}
+                  searchPlaceholder="Search company..."
+                  groups={[
+                    {
+                      options: [
+                        { id: 'all', primaryText: `All Companies (${availableCompanies.length})` },
+                        ...availableCompanies.map((comp) => ({
+                          id: comp,
+                          primaryText: comp
+                        }))
+                      ]
+                    }
+                  ]}
+                  onSelect={(opt) => setCompanyFilter(opt.id)}
+                  onClear={() => setCompanyFilter('all')}
+                  dropdownWidth="wide"
+                  triggerClassName="w-full h-8 px-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg"
+                />
+              </div>
 
               {/* GST Mode Filter */}
               <select

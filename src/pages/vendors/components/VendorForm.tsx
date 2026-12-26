@@ -62,15 +62,22 @@ export const VendorForm: React.FC<VendorFormProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Filter ONLY Main Companies (excluding the current vendor if editing)
+  // Filter ONLY Main Companies (excluding the current vendor if editing), sorted A-Z
   const mainCompanyVendors = useMemo(() => {
-    return existingVendors.filter((v) => {
-      if (initialVendor?.vendorId && v.vendorId === initialVendor.vendorId) {
-        return false;
-      }
-      const cat = (v.vendorCategory || (v as any).category || '').toLowerCase().replace(/[\s-]+/g, '_');
-      return cat === 'main_company';
-    });
+    return existingVendors
+      .filter((v) => {
+        if (initialVendor?.vendorId && v.vendorId === initialVendor.vendorId) {
+          return false;
+        }
+        const cat = (v.vendorCategory || (v as any).category || '').toLowerCase().replace(/[\s-]+/g, '_');
+        return cat === 'main_company';
+      })
+      .sort((a, b) =>
+        (a.companyName || '').localeCompare(b.companyName || '', undefined, {
+          numeric: true,
+          sensitivity: 'base'
+        })
+      );
   }, [existingVendors, initialVendor]);
 
   // Filter main companies by search term (company name, vendor code, legal name)

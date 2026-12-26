@@ -23,6 +23,7 @@ import { Button } from '../../components/ui/Button';
 import { PdfExportButton, ExcelExportButton } from '../../components/ui/ExportButtons';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../components/ui/TableMaximizeWrapper';
 import { formatDate, round2 } from '../../utils/formatters';
+import { SearchableSelect } from '../inward/components/SearchableSelect';
 
 const formatNumber = (n: number): string => round2(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -799,22 +800,34 @@ export const SampleStatementPage: React.FC<SampleStatementPageProps> = ({ vendor
             <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               Company / Customer
             </label>
-            <select
+            <SearchableSelect
               value={selectedVendor}
-              onChange={(e) => {
-                setSelectedVendor(e.target.value);
+              placeholder="All Companies"
+              searchPlaceholder="Search company..."
+              groups={[
+                {
+                  options: [
+                    { id: 'all', primaryText: 'All Companies' },
+                    ...vendorOptions.map((v) => ({
+                      id: v.value,
+                      primaryText: v.label
+                    }))
+                  ]
+                }
+              ]}
+              onSelect={(opt) => {
+                setSelectedVendor(opt.id);
                 setSelectedStyle('all');
                 setSelectedPoId('all');
               }}
-              className="w-full h-9 px-2.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-black"
-            >
-              <option value="all">All Companies</option>
-              {vendorOptions.map((v) => (
-                <option key={v.value} value={v.value}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
+              onClear={() => {
+                setSelectedVendor('all');
+                setSelectedStyle('all');
+                setSelectedPoId('all');
+              }}
+              dropdownWidth="wide"
+              triggerClassName="w-full h-9 px-2.5 text-xs bg-white border border-slate-200 rounded-lg"
+            />
           </div>
 
           <div>

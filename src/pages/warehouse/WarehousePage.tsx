@@ -97,12 +97,19 @@ const SearchableItemSelect: React.FC<SearchableItemSelectProps> = ({
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
-      (it) =>
-        it.itemName.toLowerCase().includes(q) ||
-        it.itemCode.toLowerCase().includes(q) ||
-        (it.categoryName || '').toLowerCase().includes(q)
+    const list = !q
+      ? items
+      : items.filter(
+          (it) =>
+            it.itemName.toLowerCase().includes(q) ||
+            it.itemCode.toLowerCase().includes(q) ||
+            (it.categoryName || '').toLowerCase().includes(q)
+        );
+    return [...list].sort((a, b) =>
+      (a.itemName || '').localeCompare(b.itemName || '', undefined, {
+        numeric: true,
+        sensitivity: 'base'
+      })
     );
   }, [items, searchQuery]);
 
@@ -1761,18 +1768,28 @@ export const WarehousePage: React.FC<WarehousePageProps> = ({ initialTab = 'over
         {activeTab === 'purchases' && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {/* Vendor Filter Dropdown */}
-            <select
-              value={purchaseVendorFilter}
-              onChange={(e) => setPurchaseVendorFilter(e.target.value)}
-              className="h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-900 max-w-[170px] truncate cursor-pointer shadow-2xs"
-            >
-              <option value="ALL">All Suppliers</option>
-              {purchaseVendorsList.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-[180px] max-w-[230px]">
+              <SearchableSelect
+                value={purchaseVendorFilter}
+                placeholder="All Suppliers"
+                searchPlaceholder="Search supplier..."
+                groups={[
+                  {
+                    options: [
+                      { id: 'ALL', primaryText: 'All Suppliers' },
+                      ...purchaseVendorsList.map((v) => ({
+                        id: v.id,
+                        primaryText: v.name
+                      }))
+                    ]
+                  }
+                ]}
+                onSelect={(opt) => setPurchaseVendorFilter(opt.id)}
+                onClear={() => setPurchaseVendorFilter('ALL')}
+                dropdownWidth="wide"
+                triggerClassName="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 shadow-2xs"
+              />
+            </div>
 
             {/* Date Range: From & To */}
             <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 h-9 shadow-2xs">

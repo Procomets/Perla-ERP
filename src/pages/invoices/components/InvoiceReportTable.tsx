@@ -13,6 +13,7 @@ import {
   Clock,
   AlertCircle
 } from 'lucide-react';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 interface InvoiceReportTableProps {
   groups: InvoiceReadinessPOGroup[];
@@ -317,18 +318,26 @@ export const InvoiceReportTable: React.FC<InvoiceReportTableProps> = ({
                     <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
                       Company
                     </label>
-                    <select
+                    <SearchableSelect
                       value={companyFilter}
-                      onChange={(e) => setCompanyFilter(e.target.value)}
-                      className="w-full h-8 px-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-slate-900 cursor-pointer"
-                    >
-                      <option value="all">All Companies ({availableCompanies.length})</option>
-                      {availableCompanies.map((comp) => (
-                        <option key={comp} value={comp}>
-                          {comp}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder={`All Companies (${availableCompanies.length})`}
+                      searchPlaceholder="Search company..."
+                      groups={[
+                        {
+                          options: [
+                            { id: 'all', primaryText: `All Companies (${availableCompanies.length})` },
+                            ...availableCompanies.map((comp) => ({
+                              id: comp,
+                              primaryText: comp
+                            }))
+                          ]
+                        }
+                      ]}
+                      onSelect={(opt) => setCompanyFilter(opt.id)}
+                      onClear={() => setCompanyFilter('all')}
+                      dropdownWidth="wide"
+                      triggerClassName="w-full h-8 px-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-lg"
+                    />
                   </div>
 
                   <div>

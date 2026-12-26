@@ -337,12 +337,19 @@ const SearchableWoodSelect: React.FC<SearchableWoodSelectProps> = ({
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
-      (it) =>
-        it.itemName.toLowerCase().includes(q) ||
-        it.itemCode.toLowerCase().includes(q) ||
-        (it.categoryName || '').toLowerCase().includes(q)
+    const list = !q
+      ? items
+      : items.filter(
+          (it) =>
+            it.itemName.toLowerCase().includes(q) ||
+            it.itemCode.toLowerCase().includes(q) ||
+            (it.categoryName || '').toLowerCase().includes(q)
+        );
+    return [...list].sort((a, b) =>
+      (a.itemName || '').localeCompare(b.itemName || '', undefined, {
+        numeric: true,
+        sensitivity: 'base'
+      })
     );
   }, [items, searchQuery]);
 
@@ -4178,18 +4185,27 @@ const ChemicalEntryContent: React.FC<{ moduleMode?: 'chemical' | 'wood' }> = ({
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
                 Supplier / Vendor
               </label>
-              <select
+              <SearchableSelect
                 value={purchaseSupplierId}
-                onChange={(e) => setPurchaseSupplierId(e.target.value)}
-                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs focus:ring-1 focus:ring-slate-900 focus:outline-none cursor-pointer"
-              >
-                <option value="">-- Direct / Unassigned Supplier --</option>
-                {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.companyName} ({s.vendorCode || 'Supplier'})
-                  </option>
-                ))}
-              </select>
+                placeholder="-- Direct / Unassigned Supplier --"
+                searchPlaceholder="Search supplier company..."
+                groups={[
+                  {
+                    options: [
+                      { id: '', primaryText: '-- Direct / Unassigned Supplier --' },
+                      ...suppliers.map((s) => ({
+                        id: s.id || s.vendorId || '',
+                        primaryText: s.companyName,
+                        secondaryText: s.vendorCode || 'Supplier'
+                      }))
+                    ]
+                  }
+                ]}
+                onSelect={(opt) => setPurchaseSupplierId(opt.id)}
+                onClear={() => setPurchaseSupplierId('')}
+                dropdownWidth="wide"
+                triggerClassName="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs"
+              />
             </div>
 
             {/* Chemical Master Item Selector */}

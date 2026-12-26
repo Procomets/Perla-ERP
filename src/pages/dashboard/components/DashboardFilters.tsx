@@ -14,6 +14,7 @@ import {
   resolveDateRangeFromPreset
 } from '../../../services/businessDashboardService';
 import { InvoicePaymentStatus } from '../../../types/invoice';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 interface DashboardFiltersProps {
   draftFilters: DashboardFilterState;
@@ -341,36 +342,46 @@ export const DashboardFilters: React.FC<DashboardFiltersProps> = ({
             <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               Supplier
             </label>
-            <select
+            <SearchableSelect
               value={draftFilters.supplier}
-              onChange={(e) => onDraftChange({ ...draftFilters, supplier: e.target.value })}
-              className={selectClass}
-            >
-              <option value="ALL">All Suppliers</option>
-              {filterOptions.suppliers.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+              placeholder="All Suppliers"
+              searchPlaceholder="Search supplier..."
+              groups={[
+                {
+                  options: [
+                    { id: 'ALL', primaryText: 'All Suppliers' },
+                    ...filterOptions.suppliers.map((s) => ({ id: s, primaryText: s }))
+                  ]
+                }
+              ]}
+              onSelect={(opt) => onDraftChange({ ...draftFilters, supplier: opt.id })}
+              onClear={() => onDraftChange({ ...draftFilters, supplier: 'ALL' })}
+              dropdownWidth="wide"
+              triggerClassName={selectClass}
+            />
           </div>
 
           <div>
             <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               Customer / Company
             </label>
-            <select
+            <SearchableSelect
               value={draftFilters.customer}
-              onChange={(e) => onDraftChange({ ...draftFilters, customer: e.target.value })}
-              className={selectClass}
-            >
-              <option value="ALL">All Customers</option>
-              {filterOptions.customers.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+              placeholder="All Customers"
+              searchPlaceholder="Search customer company..."
+              groups={[
+                {
+                  options: [
+                    { id: 'ALL', primaryText: 'All Customers' },
+                    ...filterOptions.customers.map((c) => ({ id: c, primaryText: c }))
+                  ]
+                }
+              ]}
+              onSelect={(opt) => onDraftChange({ ...draftFilters, customer: opt.id })}
+              onClear={() => onDraftChange({ ...draftFilters, customer: 'ALL' })}
+              dropdownWidth="wide"
+              triggerClassName={selectClass}
+            />
           </div>
 
           <div>

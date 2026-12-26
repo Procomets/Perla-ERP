@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { useTableControls, TableColumnConfig } from '../../../hooks/useTableControls';
 import { TableMaximizeWrapper } from '../../../components/ui/TableMaximizeWrapper';
+import { SearchableSelect } from './SearchableSelect';
 
 export interface FlattenedInwardLine {
   id: string;
@@ -609,20 +610,27 @@ export const InwardReport: React.FC<InwardReportProps> = ({
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               Customer Company
             </label>
-            <div className="relative">
-              <select
-                value={selectedCustomerId}
-                onChange={(e) => setSelectedCustomerId(e.target.value)}
-                className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg py-2 px-2.5 pr-8 text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#1F4E79] focus:border-[#1F4E79]"
-              >
-                <option value="all">All Customers ({customerList.length})</option>
-                {customerList.map((c) => (
-                  <option key={c.vendorId || c.id} value={c.vendorId || c.id}>
-                    {c.companyName} {c.vendorCode ? `(${c.vendorCode})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableSelect
+              value={selectedCustomerId}
+              placeholder={`All Customers (${customerList.length})`}
+              searchPlaceholder="Search customer company..."
+              groups={[
+                {
+                  options: [
+                    { id: 'all', primaryText: `All Customers (${customerList.length})` },
+                    ...customerList.map((c) => ({
+                      id: c.vendorId || c.id || '',
+                      primaryText: c.companyName,
+                      secondaryText: c.vendorCode || undefined
+                    }))
+                  ]
+                }
+              ]}
+              onSelect={(opt) => setSelectedCustomerId(opt.id)}
+              onClear={() => setSelectedCustomerId('all')}
+              dropdownWidth="wide"
+              triggerClassName="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg py-2 px-2.5 text-slate-800"
+            />
           </div>
 
           {/* Subcontractor Unit Dropdown */}
@@ -630,20 +638,27 @@ export const InwardReport: React.FC<InwardReportProps> = ({
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               Subcontractor Unit
             </label>
-            <div className="relative">
-              <select
-                value={selectedSubcontractorId}
-                onChange={(e) => setSelectedSubcontractorId(e.target.value)}
-                className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg py-2 px-2.5 pr-8 text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#1F4E79] focus:border-[#1F4E79]"
-              >
-                <option value="all">All Subcontractors / Contractors ({subcontractorList.length})</option>
-                {subcontractorList.map((s) => (
-                  <option key={s.vendorId || s.id} value={s.vendorId || s.id}>
-                    {s.companyName} {s.vendorCode ? `(${s.vendorCode})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableSelect
+              value={selectedSubcontractorId}
+              placeholder={`All Subcontractors / Contractors (${subcontractorList.length})`}
+              searchPlaceholder="Search subcontractor..."
+              groups={[
+                {
+                  options: [
+                    { id: 'all', primaryText: `All Subcontractors / Contractors (${subcontractorList.length})` },
+                    ...subcontractorList.map((s) => ({
+                      id: s.vendorId || s.id || '',
+                      primaryText: s.companyName,
+                      secondaryText: s.vendorCode || undefined
+                    }))
+                  ]
+                }
+              ]}
+              onSelect={(opt) => setSelectedSubcontractorId(opt.id)}
+              onClear={() => setSelectedSubcontractorId('all')}
+              dropdownWidth="wide"
+              triggerClassName="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg py-2 px-2.5 text-slate-800"
+            />
           </div>
 
           {/* Process Category Dropdown */}

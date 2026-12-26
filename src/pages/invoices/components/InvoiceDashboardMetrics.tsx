@@ -3,6 +3,7 @@ import { Card } from '../../../components/ui/Card';
 import { InvoiceMetrics, InvoiceFilterOptions } from '../../../types/invoice';
 import { Vendor } from '../../../types/vendor';
 import { Search, RotateCcw } from 'lucide-react';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 interface InvoiceDashboardMetricsProps {
   metrics?: InvoiceMetrics;
@@ -38,18 +39,29 @@ export const InvoiceDashboardMetrics: React.FC<InvoiceDashboardMetricsProps> = (
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Company Dropdown */}
-            <select
-              value={filters.companyId || ''}
-              onChange={(e) => onFilterChange({ companyId: e.target.value || undefined })}
-              className="py-2 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 bg-white text-slate-900 font-medium cursor-pointer"
-            >
-              <option value="">All Companies / Customers</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.companyName}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-[230px]">
+              <SearchableSelect
+                value={filters.companyId || ''}
+                placeholder="All Companies / Customers"
+                searchPlaceholder="Search company..."
+                groups={[
+                  {
+                    options: [
+                      { id: '', primaryText: 'All Companies / Customers' },
+                      ...companies.map((c) => ({
+                        id: c.id || c.vendorId || '',
+                        primaryText: c.companyName,
+                        secondaryText: c.vendorCode || undefined
+                      }))
+                    ]
+                  }
+                ]}
+                onSelect={(opt) => onFilterChange({ companyId: opt.id || undefined })}
+                onClear={() => onFilterChange({ companyId: undefined })}
+                dropdownWidth="wide"
+                triggerClassName="w-full py-2 px-3 text-sm border border-slate-300 rounded-lg bg-white text-slate-900 font-medium"
+              />
+            </div>
 
             {/* Reset Button */}
             <button

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useTableControls, TableColumnConfig } from '../../../hooks/useTableControls';
 import { TableMaximizeWrapper } from '../../../components/ui/TableMaximizeWrapper';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 export interface FlattenedPOLine {
   id: string;
@@ -85,8 +86,20 @@ export const POReport: React.FC<POReportProps> = ({
   const [endDate, setEndDate] = useState<string>('');
   const [processCategory, setProcessCategory] = useState<string>('all');
   const [status, setStatus] = useState<string>('all');
+  const [customerPoFilter, setCustomerPoFilter] = useState<'all' | 'empty' | 'filled'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'grouped' | 'table'>('grouped');
+
+  const isCustomerPoMissing = (po: PurchaseOrder): boolean => {
+    const raw = String(po.customerPoNumber || '').trim();
+    return (
+      raw === '' ||
+      raw === '-' ||
+      raw === '—' ||
+      raw.toLowerCase() === 'n/a' ||
+      raw.toLowerCase() === 'na'
+    );
+  };
 
   // Export Loading States
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
@@ -230,6 +243,13 @@ export const POReport: React.FC<POReportProps> = ({
         }
       }
 
+      // 5b. Customer PO Number Filter (Empty / Not Filled vs Filled)
+      if (customerPoFilter !== 'all') {
+        const isEmpty = isCustomerPoMissing(po);
+        if (customerPoFilter === 'empty' && !isEmpty) return false;
+        if (customerPoFilter === 'filled' && isEmpty) return false;
+      }
+
       // 6. Search Query (PO Number, Style No, Item Name, or Colour)
       if (searchQuery.trim() !== '') {
         const q = searchQuery.toLowerCase();
@@ -251,7 +271,7 @@ export const POReport: React.FC<POReportProps> = ({
 
       return true;
     });
-  }, [pos, selectedCustomerId, selectedVendor, startDate, endDate, processCategory, status, searchQuery]);
+  }, [pos, selectedCustomerId, selectedVendor, startDate, endDate, processCategory, status, customerPoFilter, searchQuery]);
 
   // --- Flattened Lines & Table Controls for View Mode 2 ---
   const flattenedPORows: FlattenedPOLine[] = useMemo(() => {
@@ -458,6 +478,7 @@ export const POReport: React.FC<POReportProps> = ({
     endDate !== '' ||
     processCategory !== 'all' ||
     status !== 'all' ||
+    customerPoFilter !== 'all' ||
     searchQuery.trim() !== '';
 
   // Reset Filters
@@ -467,6 +488,7 @@ export const POReport: React.FC<POReportProps> = ({
     setEndDate('');
     setProcessCategory('all');
     setStatus('all');
+    setCustomerPoFilter('all');
     setSearchQuery('');
   };
 
@@ -524,7 +546,13 @@ export const POReport: React.FC<POReportProps> = ({
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         processCategory: processCategory !== 'all' ? processCategory : (poTableControls.columnFilters['processCategory'] || poTableControls.columnFilters['processType'] || undefined),
-        status: status !== 'all' ? status : (poTableControls.columnFilters['status'] || undefined)
+        status: status !== 'all' ? status : (poTableControls.columnFilters['status'] || undefined),
+        customerPoStatus:
+          customerPoFilter === 'empty'
+            ? 'Empty / Not Filled'
+            : customerPoFilter === 'filled'
+            ? 'Filled'
+            : undefined
       });
     } catch (err) {
       console.error('Error exporting PDF report:', err);
@@ -546,7 +574,13 @@ export const POReport: React.FC<POReportProps> = ({
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         processCategory: processCategory !== 'all' ? processCategory : (poTableControls.columnFilters['processCategory'] || poTableControls.columnFilters['processType'] || undefined),
-        status: status !== 'all' ? status : (poTableControls.columnFilters['status'] || undefined)
+        status: status !== 'all' ? status : (poTableControls.columnFilters['status'] || undefined),
+        customerPoStatus:
+          customerPoFilter === 'empty'
+            ? 'Empty / Not Filled'
+            : customerPoFilter === 'filled'
+            ? 'Filled'
+            : undefined
       });
     } catch (err) {
       console.error('Error opening PDF preview:', err);
@@ -716,18 +750,27 @@ export const POReport: React.FC<POReportProps> = ({
               <Building2 className="w-3 h-3 text-[#1F4E79]" />
               <span>Customer Company</span>
             </label>
-            <select
+            <SearchableSelect
               value={selectedCustomerId}
-              onChange={(e) => setSelectedCustomerId(e.target.value)}
-              className="h-9 px-3 bg-white border border-slate-200 text-slate-800 rounded-lg text-xs font-medium focus:outline-hidden focus:border-[#1F4E79] shadow-2xs cursor-pointer"
-            >
-              <option value="all">All Customers ({customerList.length})</option>
-              {customerList.map((c) => (
-                <option key={c.vendorId || c.id} value={c.vendorId || c.id}>
-                  {c.companyName} {c.vendorCode ? `(${c.vendorCode})` : ''}
-                </option>
-              ))}
-            </select>
+              placeholder={`All Customers (${customerList.length})`}
+              searchPlaceholder="Search customer company or code..."
+              groups={[
+                {
+                  options: [
+                    { id: 'all', primaryText: `All Customers (${customerList.length})` },
+                    ...customerList.map((c) => ({
+                      id: c.vendorId || c.id || '',
+                      primaryText: c.companyName,
+                      secondaryText: c.vendorCode || undefined
+                    }))
+                  ]
+                }
+              ]}
+              onSelect={(opt) => setSelectedCustomerId(opt.id)}
+              onClear={() => setSelectedCustomerId('all')}
+              dropdownWidth="wide"
+              triggerClassName="w-full h-9 px-3 bg-white border border-slate-200 text-slate-800 rounded-lg text-xs font-medium shadow-2xs"
+            />
           </div>
 
           {/* Start Date */}
@@ -793,6 +836,20 @@ export const POReport: React.FC<POReportProps> = ({
                     {st.label}
                   </option>
                 ))}
+              </select>
+            </div>
+
+            {/* Customer PO Empty / Filled Condition */}
+            <div className="flex items-center gap-1.5 w-full sm:w-auto sm:min-w-[180px]">
+              <span className="text-[11px] font-bold text-slate-600 whitespace-nowrap">Customer PO:</span>
+              <select
+                value={customerPoFilter}
+                onChange={(e) => setCustomerPoFilter(e.target.value as 'all' | 'empty' | 'filled')}
+                className="flex-1 sm:flex-initial h-8 px-2.5 bg-white border border-slate-200 text-slate-800 rounded-lg text-xs font-medium focus:outline-hidden focus:border-[#1F4E79] shadow-2xs cursor-pointer"
+              >
+                <option value="all">All</option>
+                <option value="empty">Empty / Not Filled</option>
+                <option value="filled">Filled</option>
               </select>
             </div>
 
@@ -992,10 +1049,14 @@ export const POReport: React.FC<POReportProps> = ({
                     </div>
 
                     {/* Customer PO Number */}
-                    {po.customerPoNumber && (
+                    {!isCustomerPoMissing(po) ? (
                       <span className="text-xs text-slate-500 font-medium">
                         Cust PO: <strong className="text-slate-700">{po.customerPoNumber}</strong>
                         {po.customerPoDate && ` (${formatDate(po.customerPoDate)})`}
+                      </span>
+                    ) : (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200/80 text-[10px] font-semibold">
+                        Cust PO: Not Filled
                       </span>
                     )}
                   </div>

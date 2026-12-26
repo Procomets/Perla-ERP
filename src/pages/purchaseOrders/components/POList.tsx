@@ -52,6 +52,7 @@ import {
 import { hasInwardForPO } from '../../../utils/calculations';
 import { useAuth } from '../../../context/AuthContext';
 import { useProgressiveSlice } from '../../../hooks/useProgressiveSlice';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 interface POListProps {
   pos: PurchaseOrder[];
@@ -750,25 +751,39 @@ export const POList: React.FC<POListProps> = ({
             </div>
 
             {/* Customer Filter */}
-            <div className="flex flex-col gap-1 w-full sm:w-auto sm:min-w-[180px] sm:max-w-[240px]">
+            <div className="flex flex-col gap-1 w-full sm:w-auto sm:min-w-[200px] sm:max-w-[260px]">
               <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Customer</label>
-              <select
+              <SearchableSelect
                 value={filters.customerId || ''}
-                onChange={(e) =>
+                placeholder="All Customers"
+                searchPlaceholder="Search customer company..."
+                groups={[
+                  {
+                    options: [
+                      { id: '', primaryText: 'All Customers' },
+                      ...eligibleCustomers.map((c) => ({
+                        id: c.vendorId || c.id || '',
+                        primaryText: c.companyName,
+                        secondaryText: c.vendorCode || undefined
+                      }))
+                    ]
+                  }
+                ]}
+                onSelect={(opt) =>
                   onFilterChange({
                     ...filters,
-                    customerId: e.target.value || undefined
+                    customerId: opt.id || undefined
                   })
                 }
-                className="h-9 px-3 bg-white border border-slate-200 text-slate-800 rounded-lg text-xs font-medium focus:outline-hidden focus:border-[#1F4E79] shadow-2xs cursor-pointer truncate"
-              >
-                <option value="">All Customers</option>
-                {eligibleCustomers.map((c) => (
-                  <option key={c.vendorId || c.id} value={c.vendorId || c.id}>
-                    {c.companyName}
-                  </option>
-                ))}
-              </select>
+                onClear={() =>
+                  onFilterChange({
+                    ...filters,
+                    customerId: undefined
+                  })
+                }
+                dropdownWidth="wide"
+                triggerClassName="w-full h-9 px-3 bg-white border border-slate-200 text-slate-800 rounded-lg text-xs font-medium shadow-2xs"
+              />
             </div>
 
             {/* Date From */}

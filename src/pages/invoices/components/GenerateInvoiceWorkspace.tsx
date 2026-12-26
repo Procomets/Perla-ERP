@@ -114,8 +114,8 @@ export const GenerateInvoiceWorkspace: React.FC<GenerateInvoiceWorkspaceProps> =
   const [gstMode, setGstMode] = useState<'with_gst' | 'without_gst'>('with_gst');
   const [taxPreset, setTaxPreset] = useState<'state_gst' | 'igst' | 'custom'>('state_gst');
   const [customSupplyType, setCustomSupplyType] = useState<'state' | 'igst'>('state');
-  const [customCgstRate, setCustomCgstRate] = useState<string>('9');
-  const [customSgstRate, setCustomSgstRate] = useState<string>('9');
+  const [customCgstRate, setCustomCgstRate] = useState<string>('2.5');
+  const [customSgstRate, setCustomSgstRate] = useState<string>('2.5');
   const [customIgstRate, setCustomIgstRate] = useState<string>('18');
 
   const [invoiceNo, setInvoiceNo] = useState<string>('');
@@ -321,6 +321,8 @@ export const GenerateInvoiceWorkspace: React.FC<GenerateInvoiceWorkspaceProps> =
     setWizardStep(1);
     setDraftInvoice(null);
     setHasManualInvoiceNo(false);
+    setCustomCgstRate('2.5');
+    setCustomSgstRate('2.5');
     setFormError(null);
   }, [selectedCompanyId, selectedPoId]);
 
@@ -658,6 +660,8 @@ export const GenerateInvoiceWorkspace: React.FC<GenerateInvoiceWorkspaceProps> =
     setFreshPo(selectedPo);
     setIsRateConfirmed(false);
     setEnableRoundOff(true);
+    setCustomCgstRate('2.5');
+    setCustomSgstRate('2.5');
     setDraftInvoice(null);
     setFormError(null);
     setIsWizardOpen(true);
@@ -848,6 +852,8 @@ export const GenerateInvoiceWorkspace: React.FC<GenerateInvoiceWorkspaceProps> =
       setIsWizardOpen(false);
       setWizardStep(1);
       setHasManualInvoiceNo(false);
+      setCustomCgstRate('2.5');
+      setCustomSgstRate('2.5');
       onInvoiceGenerated(finalized);
     } catch (err: any) {
       setFormError(err?.message || 'Failed to submit and generate invoice.');
@@ -915,7 +921,6 @@ export const GenerateInvoiceWorkspace: React.FC<GenerateInvoiceWorkspaceProps> =
               onClear={() => setSelectedPoId('')}
               disabled={!selectedCompanyId}
               dropdownWidth="wide"
-              sortOrder="none"
               showSearch={true}
               formatTriggerLabel={(opt) => (
                 <span className="flex items-center gap-2 truncate">
@@ -1678,6 +1683,10 @@ export const GenerateInvoiceWorkspace: React.FC<GenerateInvoiceWorkspaceProps> =
                       <button
                         type="button"
                         onClick={() => {
+                          if (taxPreset !== 'custom') {
+                            setCustomCgstRate('2.5');
+                            setCustomSgstRate('2.5');
+                          }
                           setTaxPreset('custom');
                           setDraftInvoice(null);
                         }}
@@ -1735,6 +1744,7 @@ export const GenerateInvoiceWorkspace: React.FC<GenerateInvoiceWorkspaceProps> =
                                 step="0.01"
                                 min="0"
                                 max="100"
+                                placeholder="2.5"
                                 value={customCgstRate}
                                 onChange={(e) => {
                                   setCustomCgstRate(e.target.value);
@@ -1752,6 +1762,7 @@ export const GenerateInvoiceWorkspace: React.FC<GenerateInvoiceWorkspaceProps> =
                                 step="0.01"
                                 min="0"
                                 max="100"
+                                placeholder="2.5"
                                 value={customSgstRate}
                                 onChange={(e) => {
                                   setCustomSgstRate(e.target.value);

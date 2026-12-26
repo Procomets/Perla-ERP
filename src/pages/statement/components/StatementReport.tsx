@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { round2 } from '../../../utils/formatters';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 export interface StatementReportColourLine {
   id: string;
@@ -937,18 +938,27 @@ export const StatementReport: React.FC<StatementReportProps> = ({
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
               Customer / Company
             </label>
-            <select
+            <SearchableSelect
               value={selectedCustomerId}
-              onChange={(e) => setSelectedCustomerId(e.target.value)}
-              className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
-            >
-              <option value="all">All Companies</option>
-              {customerList.map((c) => (
-                <option key={c.id || c.vendorId} value={c.id || c.vendorId}>
-                  {c.companyName}
-                </option>
-              ))}
-            </select>
+              placeholder="All Companies"
+              searchPlaceholder="Search customer company..."
+              groups={[
+                {
+                  options: [
+                    { id: 'all', primaryText: 'All Companies' },
+                    ...customerList.map((c) => ({
+                      id: c.id || c.vendorId,
+                      primaryText: c.companyName,
+                      secondaryText: c.vendorCode || undefined
+                    }))
+                  ]
+                }
+              ]}
+              onSelect={(opt) => setSelectedCustomerId(opt.id)}
+              onClear={() => setSelectedCustomerId('all')}
+              dropdownWidth="wide"
+              triggerClassName="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 text-slate-800 font-medium"
+            />
           </div>
 
           {/* Style No Filter */}

@@ -6,6 +6,7 @@ import { OutwardEntry, OutwardBalancesResponse } from '../../../types/outward';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { DriverSelectField } from '../../../components/ui/DriverSelectField';
+import { DestinationSelectField } from '../../../components/ui/DestinationSelectField';
 import { formatDate, roundQty } from '../../../utils/formatters';
 import { OutwardService } from '../../../services/outwardService';
 import { useAuth } from '../../../context/AuthContext';
@@ -51,7 +52,7 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
   onCancel,
   isSaving
 }) => {
-  const { isDemoMode } = useAuth();
+  const { user, isDemoMode } = useAuth();
   // Active posted outwards list (passed via prop or loaded dynamically)
   const [activeOutwards, setActiveOutwards] = useState<OutwardEntry[]>(outwards);
 
@@ -1234,34 +1235,38 @@ export const OutwardForm: React.FC<OutwardFormProps> = ({
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Transporter / Vendor <span className="text-rose-500">*</span>
             </label>
-            <select
-              required
+            <SearchableSelect
               value={transporterVendorId}
-              onChange={(e) => setTransporterVendorId(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-lg text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
-            >
-              <option value=""></option>
-              <option value="in_house">In-House / Customer Logistics</option>
-              {eligibleTransporters.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.companyName}
-                </option>
-              ))}
-            </select>
+              placeholder="Select Transporter / Logistics..."
+              searchPlaceholder="Search transporter company..."
+              pinnedIds={['in_house']}
+              groups={[
+                {
+                  options: [
+                    { id: 'in_house', primaryText: 'In-House / Customer Logistics' },
+                    ...eligibleTransporters.map((t) => ({
+                      id: t.id || t.vendorId || '',
+                      primaryText: t.companyName,
+                      secondaryText: t.vendorCode || undefined
+                    }))
+                  ]
+                }
+              ]}
+              onSelect={(opt) => setTransporterVendorId(opt.id)}
+              onClear={() => setTransporterVendorId('')}
+              dropdownWidth="wide"
+              triggerClassName="w-full bg-white border border-slate-200 rounded-lg text-xs p-2.5"
+            />
           </div>
 
           {/* Dispatch Destination */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Dispatch Destination <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
+            <DestinationSelectField
+              label="Dispatch Destination"
               required
-              placeholder=""
               value={destination}
-              onChange={(e) => setDestination(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-lg text-xs p-2.5 focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
+              onChange={(name) => setDestination(name)}
+              currentUserId={user?.uid || 'user'}
             />
           </div>
         </div>

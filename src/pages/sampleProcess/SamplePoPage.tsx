@@ -40,6 +40,7 @@ import { PoItemMasterEntry } from '../../types/poItemMaster';
 import { PoItemMasterService } from '../../services/poItemMasterService';
 import { ColourItem } from '../../types/colourMaster';
 import { ColourMasterService } from '../../services/colourMasterService';
+import { SearchableSelect } from '../inward/components/SearchableSelect';
 import {
   SamplePoInward,
   SamplePoOutward,
@@ -2087,11 +2088,21 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                     Customer / Vendor <span className="text-rose-500">*</span>
                   </label>
                   {!formState.isManualVendor && vendors.length > 0 ? (
-                    <select
+                    <SearchableSelect
                       value={formState.vendorId}
-                      onChange={(e) => {
-                        const vid = e.target.value;
-                        const v = vendors.find((vend) => (vend.vendorId || vend.id) === vid);
+                      placeholder="Select Customer from Vendor Master..."
+                      searchPlaceholder="Search customer company..."
+                      groups={[
+                        {
+                          options: vendors.map((v) => ({
+                            id: getVendorId(v),
+                            primaryText: getVendorName(v),
+                            secondaryText: v.vendorCode || undefined
+                          }))
+                        }
+                      ]}
+                      onSelect={(opt) => {
+                        const v = vendors.find((vend) => getVendorId(vend) === opt.id);
                         if (v) {
                           setFormState({
                             ...formState,
@@ -2102,19 +2113,18 @@ export const SamplePoPage: React.FC<SamplePoPageProps> = ({ vendors = [] }) => {
                           });
                         }
                       }}
-                      className="w-full bg-white border border-slate-300 rounded p-2 text-xs font-semibold"
-                    >
-                      <option value="">Select Customer from Vendor Master...</option>
-                      {vendors.map((v) => {
-                        const vid = getVendorId(v);
-                        const vname = getVendorName(v);
-                        return (
-                          <option key={vid} value={vid}>
-                            {vname}
-                          </option>
-                        );
-                      })}
-                    </select>
+                      onClear={() =>
+                        setFormState({
+                          ...formState,
+                          vendorId: '',
+                          vendorName: '',
+                          vendorAddress: '',
+                          vendorGst: ''
+                        })
+                      }
+                      dropdownWidth="wide"
+                      triggerClassName="w-full bg-white border border-slate-300 rounded px-2.5 py-2 text-xs font-semibold"
+                    />
                   ) : (
                     <div className="space-y-2.5 bg-white p-3 rounded-lg border border-slate-200">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

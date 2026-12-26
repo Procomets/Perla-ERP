@@ -26,6 +26,7 @@ import {
 } from '../../../components/ui/TableMaximizeWrapper';
 import { useAuth } from '../../../context/AuthContext';
 import { useProgressiveSlice } from '../../../hooks/useProgressiveSlice';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 interface VendorListProps {
   vendors: Vendor[];
@@ -407,20 +408,29 @@ export const VendorList: React.FC<VendorListProps> = ({
           <div className="pt-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 bg-slate-50/70 p-3 rounded-xl">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Parent Company</label>
-              <select
+              <SearchableSelect
                 value={filters.parentCompanyName || 'all'}
-                onChange={(e) => onFilterChange({ ...filters, parentCompanyName: e.target.value })}
-                className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="all">All Parent Companies</option>
-                <option value="none">Main Companies Only (-)</option>
-                <option value="has_parent">Linked to Any Parent</option>
-                {availableParentCompanies.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+                placeholder="All Parent Companies"
+                searchPlaceholder="Search parent company..."
+                pinnedIds={['none', 'has_parent']}
+                groups={[
+                  {
+                    options: [
+                      { id: 'all', primaryText: 'All Parent Companies' },
+                      { id: 'none', primaryText: 'Main Companies Only (-)' },
+                      { id: 'has_parent', primaryText: 'Linked to Any Parent' },
+                      ...availableParentCompanies.map((name) => ({
+                        id: name,
+                        primaryText: name
+                      }))
+                    ]
+                  }
+                ]}
+                onSelect={(opt) => onFilterChange({ ...filters, parentCompanyName: opt.id })}
+                onClear={() => onFilterChange({ ...filters, parentCompanyName: 'all' })}
+                dropdownWidth="wide"
+                triggerClassName="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-medium"
+              />
             </div>
 
             <div>

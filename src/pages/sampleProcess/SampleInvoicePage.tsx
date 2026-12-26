@@ -35,6 +35,7 @@ import {
   TableMaximizeWrapper,
   TableTotalsFooter
 } from '../../components/ui/TableMaximizeWrapper';
+import { SearchableSelect } from '../inward/components/SearchableSelect';
 
 interface SampleInvoicePageProps {
   vendors?: Vendor[];
@@ -1161,21 +1162,32 @@ export const SampleInvoicePage: React.FC<SampleInvoicePageProps> = ({ vendors = 
                 <label className="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">
                   Company / Customer
                 </label>
-                <select
+                <SearchableSelect
                   value={selectedVendorId}
-                  onChange={(e) => {
-                    setSelectedVendorId(e.target.value);
+                  placeholder="All Companies"
+                  searchPlaceholder="Search company..."
+                  groups={[
+                    {
+                      options: [
+                        { id: 'all', primaryText: 'All Companies' },
+                        ...eligibleCompanies.map((c) => ({
+                          id: c.id,
+                          primaryText: c.name
+                        }))
+                      ]
+                    }
+                  ]}
+                  onSelect={(opt) => {
+                    setSelectedVendorId(opt.id);
                     setSelectedPoId('all');
                   }}
-                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none"
-                >
-                  <option value="all">All Companies</option>
-                  {eligibleCompanies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onClear={() => {
+                    setSelectedVendorId('all');
+                    setSelectedPoId('all');
+                  }}
+                  dropdownWidth="wide"
+                  triggerClassName="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800"
+                />
               </div>
 
               <div>

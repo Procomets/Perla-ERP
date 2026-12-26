@@ -15,6 +15,7 @@ import { JoinedDcModal } from './JoinedDcModal';
 import { TableMaximizeWrapper, TableTotalsFooter } from '../../../components/ui/TableMaximizeWrapper';
 import { useAuth } from '../../../context/AuthContext';
 import { useProgressiveSlice } from '../../../hooks/useProgressiveSlice';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 export type OutwardSortField =
   | 'outwardNo'
@@ -1073,18 +1074,27 @@ export const OutwardList: React.FC<OutwardListProps> = ({
               <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
                 Customer Company
               </label>
-              <select
+              <SearchableSelect
                 value={filters.customerId || 'all'}
-                onChange={(e) => handleCustomerChange(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-lg text-xs p-1.5 focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
-              >
-                <option value="all">All Customers</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.companyName}
-                  </option>
-                ))}
-              </select>
+                placeholder="All Customers"
+                searchPlaceholder="Search customer..."
+                groups={[
+                  {
+                    options: [
+                      { id: 'all', primaryText: 'All Customers' },
+                      ...customers.map((c) => ({
+                        id: c.id || c.vendorId || '',
+                        primaryText: c.companyName,
+                        secondaryText: c.vendorCode || undefined
+                      }))
+                    ]
+                  }
+                ]}
+                onSelect={(opt) => handleCustomerChange(opt.id)}
+                onClear={() => handleCustomerChange('all')}
+                dropdownWidth="wide"
+                triggerClassName="w-full bg-white border border-slate-200 rounded-lg text-xs px-2.5 py-1.5"
+              />
             </div>
 
             <div>

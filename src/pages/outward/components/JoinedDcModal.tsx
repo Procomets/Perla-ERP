@@ -5,6 +5,7 @@ import { Vendor } from '../../../types/vendor';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import { DriverSelectField } from '../../../components/ui/DriverSelectField';
+import { DestinationSelectField } from '../../../components/ui/DestinationSelectField';
 import {
   Download,
   Calendar,
@@ -431,15 +432,14 @@ export const JoinedDcModal: React.FC<JoinedDcModalProps> = ({
 
             {/* 8. Destination / Delivery Address */}
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Destination
-              </label>
-              <input
-                type="text"
+              <DestinationSelectField
+                label="Destination"
                 value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-                placeholder="e.g. Tambaram, Chennai"
-                className="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-black"
+                onChange={(name) => setDestination(name)}
+                labelClassName="block text-[11px] font-bold text-slate-700 uppercase tracking-wider"
+                selectClassName="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-black"
+                customInputClassName="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-black"
+                addButtonClassName="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-[#1F4E79] transition cursor-pointer shrink-0 whitespace-nowrap"
               />
             </div>
           </div>

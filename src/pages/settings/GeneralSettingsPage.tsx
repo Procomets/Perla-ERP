@@ -18,7 +18,8 @@ import {
   Factory,
   Package,
   UserCheck,
-  UserCog
+  UserCog,
+  MapPin
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { collection, getDocs } from 'firebase/firestore';
@@ -41,6 +42,7 @@ import { EBSettingsPanel } from './components/EBSettingsPanel';
 import { MachineMasterSettings } from './components/MachineMasterSettings';
 import { DriverMasterSettings } from './components/DriverMasterSettings';
 import { OperatorMasterSettings } from './components/OperatorMasterSettings';
+import { DestinationMasterSettings } from './components/DestinationMasterSettings';
 import { IdNumberingSettings } from './components/IdNumberingSettings';
 
 export const GeneralSettingsPage: React.FC = () => {
@@ -51,7 +53,7 @@ export const GeneralSettingsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Valid tabs in General Settings
-  const validTabs: Array<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators' | 'numbering'> = [
+  const validTabs: Array<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators' | 'destinations' | 'numbering'> = [
     'colours',
     'processes',
     'categories',
@@ -62,6 +64,7 @@ export const GeneralSettingsPage: React.FC = () => {
     'machines',
     'drivers',
     'operators',
+    'destinations',
     'numbering'
   ];
 
@@ -73,6 +76,7 @@ export const GeneralSettingsPage: React.FC = () => {
     if (lower === 'machine' || lower === 'mechine') return 'machines';
     if (lower === 'driver' || lower === 'drivers') return 'drivers';
     if (lower === 'operator' || lower === 'operators') return 'operators';
+    if (lower === 'destination' || lower === 'destinations' || lower === 'dispatch-destination' || lower === 'dispatch-destinations' || lower === 'places' || lower === 'locations') return 'destinations';
     if (lower === 'color' || lower === 'colors' || lower === 'colour') return 'colours';
     if (lower === 'process') return 'processes';
     if (lower === 'category') return 'categories';
@@ -81,11 +85,11 @@ export const GeneralSettingsPage: React.FC = () => {
     return 'colours';
   };
 
-  const [activeTab, setActiveTab] = useState<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators' | 'numbering'>(
+  const [activeTab, setActiveTab] = useState<'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators' | 'destinations' | 'numbering'>(
     resolveTab(searchParams.get('tab'))
   );
 
-  const handleSelectTab = (tab: 'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators' | 'numbering') => {
+  const handleSelectTab = (tab: 'colours' | 'processes' | 'categories' | 'poItems' | 'hsn' | 'tax' | 'eb' | 'machines' | 'drivers' | 'operators' | 'destinations' | 'numbering') => {
     setActiveTab(tab);
     setSearchParams({ tab });
   };
@@ -674,6 +678,17 @@ export const GeneralSettingsPage: React.FC = () => {
               <span>Operator Master</span>
             </button>
             <button
+              onClick={() => handleSelectTab('destinations')}
+              className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
+                activeTab === 'destinations'
+                  ? 'bg-black text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <MapPin className="w-4 h-4 shrink-0" />
+              <span>Dispatch Destinations</span>
+            </button>
+            <button
               onClick={() => handleSelectTab('numbering')}
               className={`w-auto lg:w-full shrink-0 whitespace-nowrap lg:whitespace-normal flex items-center gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-lg text-xs font-semibold transition text-left cursor-pointer ${
                 activeTab === 'numbering'
@@ -1196,6 +1211,16 @@ export const GeneralSettingsPage: React.FC = () => {
       {/* ========================================================== */}
       {activeTab === 'operators' && (
         <OperatorMasterSettings
+          currentUserId={currentUserId}
+          onNotify={showNotification}
+        />
+      )}
+
+      {/* ========================================================== */}
+      {/* TAB 10: DISPATCH DESTINATION MASTER */}
+      {/* ========================================================== */}
+      {activeTab === 'destinations' && (
+        <DestinationMasterSettings
           currentUserId={currentUserId}
           onNotify={showNotification}
         />

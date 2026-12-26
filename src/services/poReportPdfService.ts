@@ -10,6 +10,7 @@ export interface POReportPdfParams {
   endDate?: string;
   processCategory?: string;
   status?: string;
+  customerPoStatus?: string;
 }
 
 export class POReportPdfService {
@@ -101,6 +102,15 @@ export class POReportPdfService {
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(15, 23, 42);
     doc.text(params.status ? params.status.toUpperCase() : 'ALL', margin + 110, currentY + 9.5);
+
+    if (params.customerPoStatus) {
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(50, 50, 50);
+      doc.text('Cust PO:', pageWidth - margin - 50, currentY + 9.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(15, 23, 42);
+      doc.text(params.customerPoStatus.toUpperCase(), pageWidth - margin - 33, currentY + 9.5);
+    }
 
     // Compute Summary Stats for table grand total
     let totalQty = 0;

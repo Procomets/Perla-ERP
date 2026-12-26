@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useTableControls, TableColumnConfig } from '../../../hooks/useTableControls';
 import { TableMaximizeWrapper } from '../../../components/ui/TableMaximizeWrapper';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 export interface FlattenedOutwardLine {
   id: string;
@@ -749,53 +750,81 @@ export const OutwardReport: React.FC<OutwardReportProps> = ({
           {/* Customer Selection */}
           <div>
             <label className="block text-slate-600 font-semibold mb-1">Customer / Company</label>
-            <select
+            <SearchableSelect
               value={selectedCustomerId}
-              onChange={(e) => setSelectedCustomerId(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-xs font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
-            >
-              <option value="all">All Customer Companies ({customerList.length})</option>
-              {customerList.map((c) => (
-                <option key={c.vendorId || c.id} value={c.vendorId || c.id}>
-                  {c.companyName}
-                </option>
-              ))}
-            </select>
+              placeholder={`All Customer Companies (${customerList.length})`}
+              searchPlaceholder="Search customer company..."
+              groups={[
+                {
+                  options: [
+                    { id: 'all', primaryText: `All Customer Companies (${customerList.length})` },
+                    ...customerList.map((c) => ({
+                      id: c.vendorId || c.id || '',
+                      primaryText: c.companyName,
+                      secondaryText: c.vendorCode || undefined
+                    }))
+                  ]
+                }
+              ]}
+              onSelect={(opt) => setSelectedCustomerId(opt.id)}
+              onClear={() => setSelectedCustomerId('all')}
+              dropdownWidth="wide"
+              triggerClassName="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-xs font-medium text-slate-900"
+            />
           </div>
 
           {/* Subcontractor / Subcompany */}
           <div>
             <label className="block text-slate-600 font-semibold mb-1">Contractor / Subcontractor</label>
-            <select
+            <SearchableSelect
               value={selectedSubcontractorId}
-              onChange={(e) => setSelectedSubcontractorId(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-xs font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
-            >
-              <option value="all">All Subcontractors / Contractors ({subcontractorList.length})</option>
-              {subcontractorList.map((s) => (
-                <option key={s.vendorId || s.id} value={s.vendorId || s.id}>
-                  {s.companyName}
-                </option>
-              ))}
-            </select>
+              placeholder={`All Subcontractors / Contractors (${subcontractorList.length})`}
+              searchPlaceholder="Search subcontractor..."
+              groups={[
+                {
+                  options: [
+                    { id: 'all', primaryText: `All Subcontractors / Contractors (${subcontractorList.length})` },
+                    ...subcontractorList.map((s) => ({
+                      id: s.vendorId || s.id || '',
+                      primaryText: s.companyName,
+                      secondaryText: s.vendorCode || undefined
+                    }))
+                  ]
+                }
+              ]}
+              onSelect={(opt) => setSelectedSubcontractorId(opt.id)}
+              onClear={() => setSelectedSubcontractorId('all')}
+              dropdownWidth="wide"
+              triggerClassName="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-xs font-medium text-slate-900"
+            />
           </div>
 
           {/* Transporter / Vendor */}
           <div>
             <label className="block text-slate-600 font-semibold mb-1">Logistics / Transporter</label>
-            <select
+            <SearchableSelect
               value={selectedTransporterId}
-              onChange={(e) => setSelectedTransporterId(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-xs font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#1F4E79]"
-            >
-              <option value="all">All Transporters / Logistics</option>
-              <option value="in_house">In-House Logistics</option>
-              {transporterList.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.companyName}
-                </option>
-              ))}
-            </select>
+              placeholder="All Transporters / Logistics"
+              searchPlaceholder="Search transporter..."
+              pinnedIds={['in_house']}
+              groups={[
+                {
+                  options: [
+                    { id: 'all', primaryText: 'All Transporters / Logistics' },
+                    { id: 'in_house', primaryText: 'In-House Logistics' },
+                    ...transporterList.map((t) => ({
+                      id: t.id || t.vendorId || '',
+                      primaryText: t.companyName,
+                      secondaryText: t.vendorCode || undefined
+                    }))
+                  ]
+                }
+              ]}
+              onSelect={(opt) => setSelectedTransporterId(opt.id)}
+              onClear={() => setSelectedTransporterId('all')}
+              dropdownWidth="wide"
+              triggerClassName="w-full bg-white border border-slate-200 rounded-lg p-2.5 text-xs font-medium text-slate-900"
+            />
           </div>
 
           {/* Process Category */}

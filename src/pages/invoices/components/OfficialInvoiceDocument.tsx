@@ -191,7 +191,7 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
   return (
     <div className="bg-white text-black text-xs sm:text-[13px] leading-tight font-sans select-text border border-black min-w-[680px] sm:min-w-0 max-w-[900px] w-full mx-auto shadow-sm">
       {/* 1. TOP TITLE BAR */}
-      <div className="border-b border-black text-center py-2 font-bold text-base sm:text-lg tracking-wider uppercase bg-white relative">
+      <div className="border-b border-black text-center py-1.5 font-bold text-base sm:text-lg tracking-wider uppercase bg-white relative">
         <span>INVOICE</span>
         {isDraft && (
           <div className="absolute right-2 top-1.5 flex items-center gap-1.5">
@@ -205,7 +205,7 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
       {/* 2. ISSUER DETAILS & METADATA GRID */}
       <div className="grid grid-cols-12 border-b border-black">
         {/* Left Issuer Box (7 cols ~ 58%) */}
-        <div className="col-span-7 p-3 border-r border-black space-y-1">
+        <div className="col-span-7 p-2.5 border-r border-black space-y-0.5">
           <h2 className="font-extrabold text-base sm:text-lg tracking-wide text-black uppercase">
             {companyName}
           </h2>
@@ -288,7 +288,7 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
       {/* 3. BUYER BLOCK & MODE/TERMS OF PAYMENT */}
       <div className="grid grid-cols-12 border-b border-black">
         {/* Left: Buyer (7 cols) */}
-        <div className="col-span-7 p-3 border-r border-black space-y-1">
+        <div className="col-span-7 p-2.5 border-r border-black space-y-0.5">
           <div className="font-bold text-xs sm:text-[13px] uppercase tracking-wider text-slate-700">BUYER</div>
           <p className="font-extrabold text-sm sm:text-base text-black uppercase mt-0.5">
             {invoice.customerSnapshot?.companyName || 'CUSTOMER COMPANY'}
@@ -313,7 +313,7 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
         </div>
 
         {/* Right: Terms of Payment (5 cols) */}
-        <div className="col-span-5 p-3 flex flex-col justify-between">
+        <div className="col-span-5 p-2.5 flex flex-col justify-between">
           <div>
             <div className="font-bold text-xs sm:text-[13px] text-slate-700 uppercase tracking-wider">
               Mode/Terms of Payment
@@ -333,43 +333,56 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
         <table className="w-full text-xs sm:text-[13px] border-collapse">
           <thead>
             <tr className="border-b border-black text-center font-bold text-black uppercase text-xs bg-slate-50/70">
-              <th className="border-r border-black py-2 px-2 w-10 text-center">S.No</th>
-              <th className="border-r border-black py-2 px-2.5 text-left">DESCRIPTION</th>
-              <th className="border-r border-black py-2 px-2 w-24 text-center whitespace-nowrap">HSN/SAC</th>
-              <th className="border-r border-black py-2 px-2.5 text-left">COLOUR</th>
-              <th className="border-r border-black py-2 px-2.5 text-center">PROCESS</th>
-              <th className="border-r border-black py-2 px-2 w-24 text-right">QTY</th>
-              <th className="border-r border-black py-2 px-2 w-18 text-right">TTL WGT</th>
-              <th className="border-r border-black py-2 px-2 w-20 text-right">RATE</th>
-              <th className="py-2 px-2.5 w-28 text-right">AMOUNT</th>
+              <th className="border-r border-black py-1.5 px-2 w-12 text-center whitespace-nowrap">S.No</th>
+              <th className="border-r border-black py-1.5 px-2.5 text-left">DESCRIPTION</th>
+              <th className="border-r border-black py-1.5 px-2 w-22 text-center whitespace-nowrap">HSN/SAC</th>
+              <th className="border-r border-black py-1.5 px-2.5 text-left">COLOUR</th>
+              <th className="border-r border-black py-1.5 px-2.5 text-center">PROCESS</th>
+              <th className="border-r border-black py-1.5 px-2 w-20 text-right whitespace-nowrap">QTY</th>
+              <th className="border-r border-black py-1.5 px-2 w-20 text-right whitespace-nowrap">TTL WGT</th>
+              <th className="border-r border-black py-1.5 px-2 w-20 text-right whitespace-nowrap">RATE</th>
+              <th className="py-1.5 px-2.5 w-28 text-right whitespace-nowrap">AMOUNT</th>
             </tr>
           </thead>
           <tbody>
             {lineRows.map((row) => (
               <tr key={row.sNo} className="border-b border-black">
-                <td className="border-r border-black py-2 px-2 text-center font-mono">{row.sNo}</td>
-                <td className="border-r border-black py-2 px-2.5 font-bold text-black">{row.description}</td>
-                <td className="border-r border-black py-2 px-2 text-center font-mono">{row.hsnSac}</td>
-                <td className="border-r border-black py-2 px-2.5 text-black font-medium">{row.colour}</td>
-                <td className="border-r border-black py-2 px-2.5 text-center text-black">{row.process}</td>
-                <td className="border-r border-black py-2 px-2 text-right font-mono font-bold">{row.qty}</td>
-                <td className="border-r border-black py-2 px-2 text-right font-mono">{row.ttlWgt}</td>
-                <td className="border-r border-black py-2 px-2 text-right font-mono font-medium">{row.rate}</td>
-                <td className="py-2 px-2.5 text-right font-mono font-bold">{row.amount}</td>
+                <td className="border-r border-black py-1.5 px-2 text-center font-mono whitespace-nowrap">{row.sNo}</td>
+                <td className="border-r border-black py-1.5 px-2.5 font-bold text-black">{row.description}</td>
+                <td className="border-r border-black py-1.5 px-2 text-center font-mono whitespace-nowrap">{row.hsnSac}</td>
+                <td className="border-r border-black py-1.5 px-2.5 text-black font-medium">{row.colour}</td>
+                <td className="border-r border-black py-1.5 px-2.5 text-center text-black">{row.process}</td>
+                <td className="border-r border-black py-1.5 px-2 text-right font-mono font-bold whitespace-nowrap">{row.qty}</td>
+                <td className="border-r border-black py-1.5 px-2 text-right font-mono whitespace-nowrap">{row.ttlWgt}</td>
+                <td className="border-r border-black py-1.5 px-2 text-right font-mono font-medium whitespace-nowrap">{row.rate}</td>
+                <td className="py-1.5 px-2.5 text-right font-mono font-bold whitespace-nowrap">{row.amount}</td>
               </tr>
             ))}
 
+            {/* Breathing space between last item row and TOTAL row */}
+            <tr aria-hidden="true" className="border-b border-black h-7">
+              <td className="border-r border-black"></td>
+              <td className="border-r border-black"></td>
+              <td className="border-r border-black"></td>
+              <td className="border-r border-black"></td>
+              <td className="border-r border-black"></td>
+              <td className="border-r border-black"></td>
+              <td className="border-r border-black"></td>
+              <td className="border-r border-black"></td>
+              <td></td>
+            </tr>
+
             {/* TOTAL ROW */}
             <tr className="font-extrabold text-black bg-slate-50/50">
-              <td className="border-r border-black py-2 px-2"></td>
-              <td className="border-r border-black py-2 px-2.5 text-right font-bold tracking-wider text-xs sm:text-sm">TOTAL</td>
-              <td className="border-r border-black py-2 px-2"></td>
-              <td className="border-r border-black py-2 px-2.5"></td>
-              <td className="border-r border-black py-2 px-2.5"></td>
-              <td className="border-r border-black py-2 px-2 text-right font-mono font-black text-xs sm:text-sm">{totalQtyStr}</td>
-              <td className="border-r border-black py-2 px-2"></td>
-              <td className="border-r border-black py-2 px-2"></td>
-              <td className="py-2 px-2.5 text-right font-mono font-black text-xs sm:text-sm">{totalAmountStr}</td>
+              <td className="border-r border-black py-1.5 px-2"></td>
+              <td className="border-r border-black py-1.5 px-2.5 text-right font-bold tracking-wider text-xs sm:text-sm">TOTAL</td>
+              <td className="border-r border-black py-1.5 px-2"></td>
+              <td className="border-r border-black py-1.5 px-2.5"></td>
+              <td className="border-r border-black py-1.5 px-2.5"></td>
+              <td className="border-r border-black py-1.5 px-2 text-right font-mono font-black text-xs sm:text-sm whitespace-nowrap">{totalQtyStr}</td>
+              <td className="border-r border-black py-1.5 px-2"></td>
+              <td className="border-r border-black py-1.5 px-2"></td>
+              <td className="py-1.5 px-2.5 text-right font-mono font-black text-xs sm:text-sm whitespace-nowrap">{totalAmountStr}</td>
             </tr>
           </tbody>
         </table>
@@ -379,7 +392,7 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
       <div className="grid grid-cols-12">
         {/* Left Bottom Box (7 cols) */}
         <div className="col-span-7 border-r border-black flex flex-col justify-between">
-          <div className="p-3 space-y-2.5">
+          <div className="p-2.5 space-y-2">
             {/* Amount in words */}
             <div>
               <div className="font-bold text-xs uppercase tracking-wider text-slate-700">
@@ -520,12 +533,12 @@ export const OfficialInvoiceDocument: React.FC<OfficialInvoiceDocumentProps> = (
           </table>
 
           {/* Signatory Box */}
-          <div className="border-t border-black p-2.5 text-center flex flex-col justify-between min-h-[85px] bg-white">
+          <div className="border-t border-black p-2.5 text-center flex flex-col justify-between min-h-[108px] bg-white">
             <div className="font-bold text-xs text-black">
               FOR {companyName.toUpperCase()}
             </div>
 
-            <div className="text-xs text-slate-800 font-bold pt-8">{signatoryName}</div>
+            <div className="text-xs text-slate-800 font-bold pt-12">{signatoryName}</div>
           </div>
         </div>
       </div>

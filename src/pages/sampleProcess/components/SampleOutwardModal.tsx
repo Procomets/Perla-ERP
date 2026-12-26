@@ -18,6 +18,7 @@ import {
 } from '../../../types/samplePo';
 import { SamplePoService } from '../../../services/samplePoService';
 import { roundQty } from '../../../utils/formatters';
+import { SearchableSelect } from '../../inward/components/SearchableSelect';
 
 interface SampleOutwardModalProps {
   isOpen: boolean;
@@ -338,27 +339,34 @@ export const SampleOutwardModal: React.FC<SampleOutwardModalProps> = ({
               <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                 Company / Customer <span className="text-rose-500">*</span>
               </label>
-              <select
+              <SearchableSelect
                 value={selectedVendorId}
-                onChange={(e) => {
-                  const vid = e.target.value;
+                placeholder="Select Company..."
+                searchPlaceholder="Search company..."
+                groups={[
+                  {
+                    options: availableCompanies.map((c) => ({
+                      id: c.id,
+                      primaryText: c.name
+                    }))
+                  }
+                ]}
+                onSelect={(opt) => {
+                  const vid = opt.id;
                   setSelectedVendorId(vid);
                   const comp = availableCompanies.find((c) => c.id === vid);
                   setSelectedVendorName(comp ? comp.name : '');
-                  // Reset inward if not belonging to this company
                   if (activeInward && getPoVendorKey(activeInward) !== vid) {
                     setSelectedInwardId('');
                   }
                 }}
-                className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-900"
-              >
-                <option value="">Select Company...</option>
-                {availableCompanies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                onClear={() => {
+                  setSelectedVendorId('');
+                  setSelectedVendorName('');
+                }}
+                dropdownWidth="wide"
+                triggerClassName="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-800"
+              />
             </div>
 
             {/* Sample PO Selection */}

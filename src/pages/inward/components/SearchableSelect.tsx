@@ -30,6 +30,8 @@ interface SearchableSelectProps {
   disabled?: boolean;
   helperText?: string;
   className?: string;
+  triggerClassName?: string;
+  pinnedIds?: string[];
   formatTriggerLabel?: (option: SelectOption) => React.ReactNode;
   dropdownWidth?: 'trigger' | 'wide' | 'auto' | string;
   align?: 'left' | 'right' | 'auto';
@@ -42,13 +44,15 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   required,
   value,
   placeholder = '',
-  searchPlaceholder = '',
+  searchPlaceholder = 'Search...',
   groups,
   onSelect,
   onClear,
   disabled = false,
   helperText,
   className = '',
+  triggerClassName,
+  pinnedIds,
   formatTriggerLabel,
   dropdownWidth = 'trigger',
   align = 'auto',
@@ -174,7 +178,15 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   // and filter strictly to what the user searches for
   const filteredGroups = useMemo(() => {
     const isPinnedId = (id: string) =>
-      id === '' || id === 'direct' || id === 'all' || id === 'ALL';
+      id === '' ||
+      id === 'direct' ||
+      id === 'all' ||
+      id === 'ALL' ||
+      Boolean(pinnedIds?.includes(id));
+    const isBottomPinnedId = (id: string) => {
+      const lower = id.trim().toLowerCase();
+      return lower === '__others__' || lower === 'others' || lower === 'custom';
+    };
 
     const sortOpts = (opts: SelectOption[]) => {
       if (sortOrder === 'none') return opts;
@@ -183,6 +195,10 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         const bPin = isPinnedId(b.id);
         if (aPin && !bPin) return -1;
         if (!aPin && bPin) return 1;
+        const aBot = isBottomPinnedId(a.id);
+        const bBot = isBottomPinnedId(b.id);
+        if (aBot && !bBot) return 1;
+        if (!aBot && bBot) return -1;
         return a.primaryText.localeCompare(b.primaryText, undefined, {
           numeric: true,
           sensitivity: 'base'
@@ -211,7 +227,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         };
       })
       .filter((group) => group.options.length > 0);
-  }, [groups, searchQuery, sortOrder]);
+  }, [groups, searchQuery, sortOrder, pinnedIds]);
 
   const allFilteredOptions = useMemo(() => {
     return filteredGroups.flatMap((g) => g.options);
@@ -315,9 +331,15 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         disabled={disabled}
         onClick={() => !disabled && setIsOpen((prev) => !prev)}
         onKeyDown={handleKeyNavigation}
-        className={`w-full h-10 bg-white border ${
-          isOpen ? 'border-[#1F4E79] ring-2 ring-[#1F4E79]/20' : 'border-slate-300'
-        } rounded-lg px-3 py-2 text-left text-sm flex items-center justify-between gap-2 transition hover:border-slate-400 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer`}
+        className={
+          triggerClassName
+            ? `${triggerClassName} flex items-center justify-between gap-2 text-left transition focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                isOpen ? 'border-[#1F4E79] ring-1 ring-[#1F4E79]' : ''
+              }`
+            : `w-full h-10 bg-white border ${
+                isOpen ? 'border-[#1F4E79] ring-2 ring-[#1F4E79]/20' : 'border-slate-300'
+              } rounded-lg px-3 py-2 text-left text-sm flex items-center justify-between gap-2 transition hover:border-slate-400 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer`
+        }
       >
         <span className="truncate flex-1 font-medium text-slate-800">
           {selectedOption ? (
@@ -339,7 +361,11 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         </span>
 
         <div className="flex items-center gap-1 shrink-0 text-slate-400">
-          {selectedOption && onClear && !disabled && (
+          {selectedOption &&
+            onClear &&
+            !disabled &&
+            selectedOption.id !== '' &&
+            selectedOption.id.toLowerCase() !== 'all' && (
             <span
               role="button"
               tabIndex={0}
